@@ -64,3 +64,27 @@ AXO-G CRM is a centralized platform that helps businesses:
 ---
 
 ## 📂 Project Structure
+axo-g-crm/
+│── src/
+│── controller/
+│── service/
+│── repository/
+│── entity/
+│── dto/
+│── security/
+│── resources/
+│── views/ (JSP)
+│── pom.xml
+
+###Key Learnings
+Built scalable backend using Spring Boot
+Implemented role-based authentication
+Designed modular JSP layout system
+Integrated REST APIs with frontend
+Managed real-world business workflows
+
+###🚀 Future Enhancements
+📊 Charts & analytics dashboard
+🔔 Notifications system
+📱 Mobile app integration
+🌐 API optimization & caching
