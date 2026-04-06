@@ -1,0 +1,57 @@
+package com.axog.crm.dto.request;
+
+import com.axog.crm.enums.PackagePlan;
+import lombok.Data;
+
+import javax.validation.constraints.*;
+import java.math.BigDecimal;
+
+@Data
+public class ContractorCreateRequest {
+
+    @NotBlank(message = "Name is required")
+    private String contractorName;
+
+    private String firmName;
+
+    @NotBlank(message = "Mobile is required")
+    @Size(min = 10, max = 10, message = "Mobile must be 10 digits")
+    @Pattern(regexp = "\\d{10}", message = "Mobile must be numeric")
+    private String mobile;
+
+    private String altMobile;
+    private String email;
+    private String homeAddress;
+    private String officeAddress;
+
+    @NotBlank(message = "Pincode is required")
+    @Size(min = 6, max = 6, message = "Pincode must be 6 digits")
+    private String pincode;
+
+    @NotBlank(message = "District is required")
+    private String district;
+
+    @NotBlank(message = "State is required")
+    private String state;
+
+    private BigDecimal latitude;
+    private BigDecimal longitude;
+
+    // "440001,440022,440023"
+    private String servicePincodes;
+
+    // "Nagpur,Wardha"
+    private String serviceDistricts;
+
+    private Integer experienceYears;
+    private String gstNumber;
+    private String workCategories; // "Civil,Structural"
+
+    private Integer grade = 0;
+    private PackagePlan packagePlan = PackagePlan.BASIC;
+    private Integer packageAmount = 0;
+
+    // Subscription dates
+    private String subscriptionStart; // YYYY-MM-DD
+    private String subscriptionExpiry; // YYYY-MM-DD
+}
