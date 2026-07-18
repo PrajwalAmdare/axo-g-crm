@@ -22,21 +22,28 @@ public class DashboardApiController {
     private LeadService leadService;
     @Autowired
     private EmployeeRepository employeeRepo;
+    @Autowired
+    private com.axog.crm.repository.ContractorRepository contractorRepo;
 
     @GetMapping("/stats")
     public ResponseEntity<?> stats() {
         String username = SecurityContextHolder.getContext()
                 .getAuthentication().getName();
-        Employee emp = employeeRepo.findByUsername(username).orElseThrow(null);
+        Employee emp = employeeRepo.findByUsername(username)
+                .orElseThrow(() -> new com.axog.crm.exception.ResourceNotFoundException("Employee", "username", username));
+
         boolean all = emp.getRole() == Role.SUPER_ADMIN
                 || "ALL".equalsIgnoreCase(emp.getAssignedDistricts());
-        List<String> d = all
-                ? Collections.singletonList("__NEVER_MATCH__")
-                : emp.getDistrictList();
+        
+        List<String> d = emp.getDistrictList();
+        if (all || d.isEmpty()) {
+            d = Collections.singletonList("__NEVER_MATCH__");
+        }
 
-        Map<String, Long> stats = leadService.getDashboardStats(all, d);
+        Map<String, Object> stats = leadService.getDashboardStats(all, d);
         stats.put("totalEmployees", employeeRepo.count());
-        stats.put("activeContractors", 0L); // wired when Contractor module is done
+        stats.put("activeContractors", contractorRepo.countByFilters(com.axog.crm.enums.ContractorStatus.ACTIVE, all, d));
+        stats.put("pendingRegistrations", contractorRepo.countRegistrations(com.axog.crm.enums.RegistrationStatus.PENDING, all, d));
 
         return ResponseEntity.ok(ApiResponse.ok("Success", stats));
     }

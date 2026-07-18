@@ -17,4 +17,16 @@ public class AdminLoginController {
     public String dashboard() {
         return "admin/dashboard";
     }
+
+    @GetMapping("/audit-logs")
+    public String auditLogs() {
+        return "admin/audit-logs";
+    }
+
+    @GetMapping("/access-denied")
+    public String accessDenied() {
+        return "admin/access-denied";
+    }
+
+
 }

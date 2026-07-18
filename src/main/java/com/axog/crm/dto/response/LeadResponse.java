@@ -1,6 +1,8 @@
 package com.axog.crm.dto.response;
 
 import com.axog.crm.entity.Lead;
+import com.axog.crm.enums.AssignmentStatus;
+import com.axog.crm.enums.ContractorAction;
 import com.axog.crm.enums.LeadStatus;
 import lombok.Data;
 
@@ -21,15 +23,28 @@ public class LeadResponse {
     private String constructionWork;
     private String budget;
     private LeadStatus status;
+    private AssignmentStatus assignmentStatus;
+    private ContractorAction lastContractorAction;
+    private String lastContractorNote;
+    private String workArea;
+    private String workDate;
     private String statusLabel;
+    @com.fasterxml.jackson.annotation.JsonFormat(pattern = "dd/MM/yyyy")
     private LocalDate followUpDate;
     private String note;
     private String source;
+    private String area;
     private Long assignedEmployeeId;
     private String assignedEmployeeName;
     private String createdBy;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private java.math.BigDecimal latitude;
+    private java.math.BigDecimal longitude;
+    private Long totalContractorsSent;
+    private String lastContractorName;
+    private LocalDateTime lastSentAt;
+    private String finalizedContractorName;
 
     public static LeadResponse from(Lead l) {
         LeadResponse r = new LeadResponse();
@@ -44,12 +59,20 @@ public class LeadResponse {
         r.constructionWork    = l.getConstructionWork();
         r.budget              = l.getBudget();
         r.status              = l.getStatus();
+        r.assignmentStatus    = l.getAssignmentStatus();
+        r.lastContractorAction = l.getLastContractorAction();
+        r.lastContractorNote   = l.getLastContractorNote();
+        r.workArea            = l.getWorkArea();
+        r.workDate            = l.getWorkDate();
         r.followUpDate        = l.getFollowUpDate();
         r.note                = l.getNote();
         r.source              = l.getSource();
+        r.area                = l.getArea();
         r.createdBy           = l.getCreatedBy();
         r.createdAt           = l.getCreatedAt();
         r.updatedAt           = l.getUpdatedAt();
+        r.latitude            = l.getLatitude();
+        r.longitude           = l.getLongitude();
         if (l.getAssignedEmployee() != null) {
             r.assignedEmployeeId   = l.getAssignedEmployee().getId();
             r.assignedEmployeeName = l.getAssignedEmployee().getName();

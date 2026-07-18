@@ -12,10 +12,7 @@ public class AdminContractorController {
         return "admin/contractors/list";
     }
 
-    @GetMapping("/create")
-    public String create() {
-        return "admin/contractors/create";
-    }
+
 
     @GetMapping("/{id}")
     public String detail() {

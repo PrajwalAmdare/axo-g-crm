@@ -14,11 +14,17 @@ public class SubscriptionRequest {
     @NotNull
     private Integer amount;
 
+    private Double discount;
+
+    private Double gst;
+
     @NotNull
     private String startDate; // YYYY-MM-DD
 
     @NotNull
     private String expiryDate; // YYYY-MM-DD
+
+    private Long packageId;
 
     private String paymentReference;
 }

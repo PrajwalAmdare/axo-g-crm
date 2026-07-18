@@ -71,6 +71,15 @@
                                                 placeholder="Civil, Structural, Interior">
                                             <div class="form-hint">Comma-separated</div>
                                         </div>
+                                        <div class="form-row">
+                                            <label class="form-label">Working Pattern</label>
+                                            <select id="f-pattern" class="form-input">
+                                                <option value="">Select Working Pattern</option>
+                                                <option value="Labour Rate">Labour Rate</option>
+                                                <option value="With Material">With Material</option>
+                                                <option value="Both">Both (Material + Labour)</option>
+                                            </select>
+                                        </div>
                                     </div>
 
                                     <!-- Location -->
@@ -82,29 +91,38 @@
                                                 maxlength="6">
                                             <div class="form-err" id="e-pin"></div>
                                         </div>
-                                        <div class="form-row">
+                                        <div class="form-row" id="state-row">
+                                            <label class="form-label req">State</label>
+                                            <div id="state-field-container">
+                                                <select id="f-state" class="form-input" onchange="onStateChange()">
+                                                    <option value="">Select state</option>
+                                                </select>
+                                            </div>
+                                            <div class="form-err" id="e-state"></div>
+                                        </div>
+                                        <div class="form-row" id="district-row">
                                             <label class="form-label req">District</label>
-                                            <input type="text" id="f-district" class="form-input"
-                                                placeholder="e.g. Nagpur">
+                                            <div id="district-field-container">
+                                                <select id="f-district" class="form-input">
+                                                    <option value="">Select district</option>
+                                                </select>
+                                            </div>
                                             <div class="form-err" id="e-district"></div>
                                         </div>
                                         <div class="form-row">
-                                            <label class="form-label req">State</label>
-                                            <select id="f-state" class="form-input">
-                                                <option value="">Select state</option>
-                                                <option value="Maharashtra">Maharashtra</option>
-                                                <option value="Madhya Pradesh">Madhya Pradesh</option>
-                                                <option value="Gujarat">Gujarat</option>
-                                                <option value="Delhi">Delhi</option>
-                                                <option value="Other">Other</option>
-                                            </select>
-                                            <div class="form-err" id="e-state"></div>
+                                            <label class="form-label req">Area</label>
+                                            <input type="text" id="f-area" class="form-input" placeholder="e.g. Sadar">
+                                            <div class="form-err" id="e-area"></div>
                                         </div>
                                         <div class="form-row">
-                                            <label class="form-label">Service Pincodes</label>
-                                            <input type="text" id="f-spins" class="form-input"
-                                                placeholder="440001, 440022, 440023">
-                                            <div class="form-hint">Where contractor takes work</div>
+                                            <label class="form-label">Service Districts <span style="font-weight:400;color:var(--text-3);">(max 2)</span></label>
+                                            <div id="sd-picker" style="display:flex;flex-wrap:wrap;gap:6px;min-height:38px;border:1px solid var(--border);border-radius:var(--radius-sm);padding:6px 8px;background:var(--input-bg);cursor:pointer;" onclick="openSdDropdown()"></div>
+                                            <div id="sd-dropdown" style="display:none;position:absolute;z-index:999;background:var(--card-bg);border:1px solid var(--border);border-radius:var(--radius-sm);box-shadow:var(--shadow-md);max-height:200px;overflow-y:auto;min-width:220px;padding:4px 0;"></div>
+                                            <div class="form-hint">Select up to 2 additional districts where contractor works</div>
+                                        </div>
+                                        <div class="form-row form-full">
+                                            <label class="form-label">Landmark</label>
+                                            <input type="text" id="f-landmark" class="form-input" placeholder="e.g. Near Temple / School">
                                         </div>
                                         <div class="form-row form-full">
                                             <label class="form-label">Home Address</label>
@@ -122,9 +140,14 @@
                                         <div class="form-row">
                                             <label class="form-label">Package Plan</label>
                                             <select id="f-plan" class="form-input" onchange="onPlanChange()">
+                                                <option value="COPPER">Copper Pack</option>
+                                                <option value="SILVER" selected>Silver Pack</option>
+                                                <option value="GOLDEN">Golden Pack</option>
+                                                <option value="PLATINUM">Platinum Pack</option>
+                                                <option value="DIMAND">Dimand Pack</option>
                                                 <option value="BASIC">Basic (Free)</option>
-                                                <option value="STANDARD">Standard (&#8377;2,000)</option>
-                                                <option value="PREMIUM">Premium (&#8377;5,000)</option>
+                                                <option value="STANDARD">Standard</option>
+                                                <option value="PREMIUM">Premium</option>
                                                 <option value="CUSTOM">Custom</option>
                                             </select>
                                         </div>
@@ -189,37 +212,140 @@
                         document.getElementById('topbar-name').textContent = u.name;
                         document.getElementById('topbar-role').textContent = u.role;
                         document.getElementById('topbar-avatar').textContent = u.name.charAt(0).toUpperCase();
+
+                        // Restricted logic for District / State
+                        if (u.role !== 'SUPER_ADMIN') {
+                            // 1. Districts
+                            var districts = u.districtList || [];
+                            var dCont = document.getElementById('district-field-container');
+                            if (districts.length === 1) {
+                                dCont.innerHTML = '<input type="text" id="f-district" class="form-input" value="' + districts[0] + '" readonly style="background:#f1f5f9;cursor:not-allowed">';
+                            } else if (districts.length > 1) {
+                                var html = '<select id="f-district" class="form-input">';
+                                districts.forEach(function(d) { html += '<option value="' + d + '">' + d + '</option>'; });
+                                html += '</select>';
+                                dCont.innerHTML = html;
+                            }
+
+                            // 2. States
+                            var states = u.stateList || [];
+                            var sCont = document.getElementById('state-field-container');
+                            if (states.length === 1) {
+                                sCont.innerHTML = '<input type="text" id="f-state" class="form-input" value="' + states[0] + '" readonly style="background:#f1f5f9;cursor:not-allowed">';
+                            } else if (states.length > 1) {
+                                var html = '<select id="f-state" class="form-input">';
+                                states.forEach(function(s) { html += '<option value="' + s + '">' + s + '</option>'; });
+                                html += '</select>';
+                                sCont.innerHTML = html;
+                            }
+                        } else {
+                            // SUPER_ADMIN: Load only regions where active admins exist
+                            loadActiveRegions();
+                        }
                     });
                     // Set default subscription start to today
                     document.getElementById('f-substart').value = new Date().toISOString().split('T')[0];
+                    
+                    document.getElementById('state-field-container').addEventListener('change', function(e) {
+                        if (e.target && e.target.id === 'f-state') {
+                            onPlanChange();
+                        }
+                    });
+                    document.getElementById('district-field-container').addEventListener('change', function(e) {
+                        if (e.target && e.target.id === 'f-district') {
+                            onPlanChange();
+                        }
+                    });
+
                     onPlanChange();
                 });
+
+                var activeData = { states: [], districts: [] };
+
+                function loadActiveRegions() {
+                    API.get('/api/public/active-regions').then(function(r) {
+                        activeData = r.data;
+                        var sSel = document.getElementById('f-state');
+                        sSel.innerHTML = '<option value="">Select state</option>';
+                        activeData.states.forEach(function(s) {
+                            sSel.innerHTML += '<option value="' + s + '">' + s + '</option>';
+                        });
+                    });
+                }
+
+                function onStateChange() {
+                    // Note: In your current structure, active-regions returns flat lists.
+                    // If you want state-dependent districts, you would need a tree-structured API.
+                    // For now, we will show all active districts if they are SUPER_ADMIN,
+                    // or keep them restricted if they are standard ADMIN.
+                    
+                    // However, to keep it simple and fulfill your "only where admin have" requirement:
+                    var dSel = document.getElementById('f-district');
+                    dSel.innerHTML = '<option value="">Select district</option>';
+                    activeData.districts.forEach(function(d) {
+                        dSel.innerHTML += '<option value="' + d + '">' + d + '</option>';
+                    });
+                }
 
                 function onPlanChange() {
                     var plan = document.getElementById('f-plan').value;
                     var exp = document.getElementById('f-subexpiry');
-                    if (plan === 'STANDARD') {
-                        document.getElementById('f-amount').value = 2000;
-                        var d = new Date(); d.setFullYear(d.getFullYear() + 1);
-                        exp.value = d.toISOString().split('T')[0];
-                    } else if (plan === 'PREMIUM') {
-                        document.getElementById('f-amount').value = 5000;
-                        var d = new Date(); d.setFullYear(d.getFullYear() + 1);
-                        exp.value = d.toISOString().split('T')[0];
-                    } else if (plan === 'BASIC') {
-                        document.getElementById('f-amount').value = 0;
-                        var d = new Date(); d.setFullYear(d.getFullYear() + 1);
-                        exp.value = d.toISOString().split('T')[0];
+                    var d = new Date(); d.setFullYear(d.getFullYear() + 1);
+                    var dateStr = d.toISOString().split('T')[0];
+                    exp.value = dateStr;
+                    
+                    var stateEl = document.getElementById('f-state');
+                    var distEl = document.getElementById('f-district');
+                    var state = stateEl ? (stateEl.value || '').trim() : '';
+                    var district = distEl ? (distEl.value || '').trim() : '';
+                    
+                    if (state && district && plan && plan !== 'BASIC' && plan !== 'CUSTOM') {
+                        API.get('/api/admin/packages?state=' + encodeURIComponent(state) + '&district=' + encodeURIComponent(district))
+                            .then(function (r) {
+                                var pkgs = r.data || [];
+                                var found = pkgs.find(function(p) { return p.planType === plan && p.isActive; });
+                                if (found) {
+                                    document.getElementById('f-amount').value = found.price || 0;
+                                } else {
+                                    setDefaultPrice(plan);
+                                }
+                            })
+                            .catch(function() {
+                                setDefaultPrice(plan);
+                            });
+                    } else {
+                        setDefaultPrice(plan);
                     }
                 }
 
-                function v(id) { return (document.getElementById(id).value || '').trim(); }
+                function setDefaultPrice(plan) {
+                    var amtEl = document.getElementById('f-amount');
+                    if (!amtEl) return;
+                    if (plan === 'STANDARD' || plan === 'SILVER') {
+                        amtEl.value = 2000;
+                    } else if (plan === 'PREMIUM' || plan === 'GOLDEN') {
+                        amtEl.value = 5000;
+                    } else if (plan === 'COPPER') {
+                        amtEl.value = 1000;
+                    } else if (plan === 'PLATINUM') {
+                        amtEl.value = 10000;
+                    } else if (plan === 'DIMAND') {
+                        amtEl.value = 15000;
+                    } else {
+                        amtEl.value = 0;
+                    }
+                }
+
+                function v(id) { 
+                    var el = document.getElementById('f-' + id);
+                    return el ? (el.value || '').trim() : '';
+                }
                 function setErr(id, msg) {
                     var e = document.getElementById('e-' + id); if (e) e.textContent = msg;
                     var i = document.getElementById('f-' + id); if (i) i.classList.toggle('err', !!msg);
                 }
                 function clearErrs() {
-                    ['name', 'mobile', 'pin', 'district', 'state'].forEach(function (k) { setErr(k, ''); });
+                    ['name', 'mobile', 'pin', 'district', 'state', 'area'].forEach(function (k) { setErr(k, ''); });
                     var b = document.getElementById('form-err'); b.style.display = 'none'; b.textContent = '';
                 }
                 function validate() {
@@ -231,11 +357,29 @@
                     if (!p || p.length !== 6 || !/^\d+$/.test(p)) { setErr('pin', 'Enter valid 6-digit pincode'); ok = false; }
                     if (!v('district')) { setErr('district', 'Required'); ok = false; }
                     if (!v('state')) { setErr('state', 'Select state'); ok = false; }
+                    if (!v('area')) { setErr('area', 'Required'); ok = false; }
                     return ok;
+                }
+
+                function isEnglishOnly(str) {
+                    if (!str) return true;
+                    return /^[\x00-\x7F]*$/.test(str);
                 }
 
                 function saveContractor() {
                     clearErrs();
+
+                    var allTexts = [v('name'), v('firm'), v('area'), v('cats'), v('home'), v('office'), v('landmark')];
+                    for (var i = 0; i < allTexts.length; i++) {
+                        if (!isEnglishOnly(allTexts[i])) {
+                            var errBox = document.getElementById('form-err');
+                            errBox.textContent = 'Please enter all information in English only. Marathi/other languages are not allowed.'; 
+                            errBox.style.display = 'flex';
+                            window.scrollTo(0, 0);
+                            return;
+                        }
+                    }
+
                     if (!validate()) return;
                     var btn = document.getElementById('save-btn');
                     btn.disabled = true; btn.textContent = 'Saving...';
@@ -249,12 +393,15 @@
                         gstNumber: v('gst'),
                         experienceYears: parseInt(v('exp')) || 0,
                         workCategories: v('cats'),
+                        workingPattern: v('pattern'),
                         pincode: v('pin'),
                         district: v('district'),
                         state: v('state'),
-                        servicePincodes: v('spins'),
+                        area: v('area'),
+                        serviceDistricts: window._selectedSd ? window._selectedSd.join(',') : '',
                         homeAddress: v('home'),
                         officeAddress: v('office'),
+                        landmark: v('landmark'),
                         packagePlan: v('plan'),
                         packageAmount: parseInt(v('amount')) || 0,
                         subscriptionStart: v('substart') || null,
@@ -270,6 +417,82 @@
                         window.scrollTo(0, 0);
                     });
                 }
+            </script>
+            <script>
+                // ── Service Districts Chip-Picker (max 2) ──────────────────────
+                window._selectedSd = [];
+                window._allDistricts = [];
+
+                function renderSdChips() {
+                    var picker = document.getElementById('sd-picker');
+                    picker.innerHTML = '';
+                    if (_selectedSd.length === 0) {
+                        picker.innerHTML = '<span style="color:var(--text-3);font-size:13px;">Click to select districts...</span>';
+                        return;
+                    }
+                    _selectedSd.forEach(function(d) {
+                        var chip = document.createElement('span');
+                        chip.style.cssText = 'display:inline-flex;align-items:center;gap:4px;background:var(--primary);color:#fff;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;';
+                        chip.innerHTML = d + ' <span onclick="removeSd(\'' + d + '\')" style="cursor:pointer;font-size:14px;line-height:1;">&#10005;</span>';
+                        picker.appendChild(chip);
+                    });
+                }
+
+                function removeSd(d) {
+                    _selectedSd = _selectedSd.filter(function(x) { return x !== d; });
+                    renderSdChips();
+                }
+
+                function openSdDropdown() {
+                    if (_selectedSd.length >= 2) { return; }
+                    var dd = document.getElementById('sd-dropdown');
+                    var picker = document.getElementById('sd-picker');
+                    dd.innerHTML = '';
+                    var primaryDistrict = (document.getElementById('f-district') ? document.getElementById('f-district').value : '').trim();
+                    var available = _allDistricts.filter(function(d) {
+                        return d !== primaryDistrict && _selectedSd.indexOf(d) === -1;
+                    });
+                    if (available.length === 0) {
+                        dd.innerHTML = '<div style="padding:8px 12px;color:var(--text-3);font-size:13px;">No more districts available</div>';
+                    } else {
+                        available.forEach(function(d) {
+                            var item = document.createElement('div');
+                            item.textContent = d;
+                            item.style.cssText = 'padding:8px 14px;cursor:pointer;font-size:13px;';
+                            item.onmouseover = function() { item.style.background = 'var(--hover-bg)'; };
+                            item.onmouseout = function() { item.style.background = ''; };
+                            item.onclick = function(e) {
+                                e.stopPropagation();
+                                if (_selectedSd.length < 2) { _selectedSd.push(d); }
+                                renderSdChips();
+                                dd.style.display = 'none';
+                            };
+                            dd.appendChild(item);
+                        });
+                    }
+                    var rect = picker.getBoundingClientRect();
+                    dd.style.left = rect.left + 'px';
+                    dd.style.top = (rect.bottom + window.scrollY) + 'px';
+                    dd.style.width = rect.width + 'px';
+                    dd.style.display = 'block';
+                    document.addEventListener('click', function hideDd(ev) {
+                        if (!dd.contains(ev.target) && ev.target !== picker) {
+                            dd.style.display = 'none';
+                            document.removeEventListener('click', hideDd);
+                        }
+                    });
+                }
+
+                // Load districts when active-regions loads
+                var _origLoadAR = window.loadActiveRegions;
+                window.loadActiveRegions = function() {
+                    if (_origLoadAR) _origLoadAR();
+                    API.get('/api/public/active-regions').then(function(r) {
+                        window._allDistricts = r.data && r.data.districts ? r.data.districts : [];
+                        renderSdChips();
+                    });
+                };
+                renderSdChips();
             </script>
     </body>
 

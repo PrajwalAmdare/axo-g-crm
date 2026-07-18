@@ -2,6 +2,8 @@ package com.axog.crm.entity;
 
 import com.axog.crm.enums.ContractorStatus;
 import com.axog.crm.enums.PackagePlan;
+import com.axog.crm.enums.RegistrationStatus;
+
 import lombok.Data;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
@@ -26,10 +28,10 @@ public class Contractor {
     @Column(name = "firm_name")
     private String firmName;
 
-    @Column(nullable = false, unique = true, length = 10)
+    @Column(nullable = false, length = 10)
     private String mobile;
 
-    @Column(name = "alt_mobile", length = 10)
+    @Column(name = "alt_mobile",nullable = false, unique = true, length = 10)
     private String altMobile;
 
     private String email;
@@ -41,6 +43,9 @@ public class Contractor {
     @Column(name = "office_address", columnDefinition = "TEXT")
     private String officeAddress;
 
+    @Column(name = "landmark")
+    private String landmark;
+
     @Column(nullable = false, length = 6)
     private String pincode;
 
@@ -49,6 +54,9 @@ public class Contractor {
 
     @Column(nullable = false)
     private String state;
+
+    @Column(name = "area")
+    private String area;
 
     // Location coordinates (for distance calculation)
     @Column(precision = 10, scale = 7)
@@ -77,6 +85,10 @@ public class Contractor {
     @Column(name = "work_categories", columnDefinition = "TEXT")
     private String workCategories;
 
+    // Working pattern: "With Material,Labour Rate"
+    @Column(name = "working_pattern", columnDefinition = "TEXT")
+    private String workingPattern;
+
     // Grade (0-5 stars, updated by admin)
     @Column(nullable = false)
     private Integer grade = 0;
@@ -86,9 +98,19 @@ public class Contractor {
     @Column(name = "package_plan")
     private PackagePlan packagePlan = PackagePlan.BASIC;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "subscription_package_id")
+    private SubscriptionPackage currentPackage;
+
     @Column(name = "package_amount")
     private Integer packageAmount = 0; // ₹ paid
 
+    @Column(name = "package_discount")
+    private Double packageDiscount;
+
+    @Column(name = "package_gst")
+    private Double packageGst;
+    
     @Column(name = "subscription_start")
     private LocalDate subscriptionStart;
 
@@ -125,6 +147,40 @@ public class Contractor {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+
+    // ── Self-registration fields ───────────────────────────────────────────
+    @Enumerated(EnumType.STRING)
+    @Column(name = "registration_status", nullable = false)
+    private RegistrationStatus registrationStatus = RegistrationStatus.PENDING;
+
+    @Column(name = "rejection_reason", columnDefinition = "TEXT")
+    private String rejectionReason;
+
+    // true = self-registered via website, false = admin-registered
+    @Column(name = "self_registered")
+    private Boolean selfRegistered = true;
+
+    // OTP-verified mobile (set during self-registration)
+    @Column(name = "mobile_verified")
+    private Boolean mobileVerified = false;
+
+    @Column(name = "reviewed_by")
+    private String reviewedBy; // admin username who approved/rejected
+
+    @Column(name = "reviewed_at")
+    private java.time.LocalDateTime reviewedAt;
+
+    @Column(name = "aadhar_image", length = 500)
+    private String aadharImage;
+    
+    @Column(name = "aadhar_back_image", length = 500)
+    private String aadharBackImage;
+
+    @Column(name = "electric_bill_image")
+    private String electricBillImage;
+
+    @Column(name = "profile_image")
+    private String profileImage;
 
     // ── helpers ────────────────────────────────────────────────────────────
     @Transient

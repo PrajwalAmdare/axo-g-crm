@@ -12,9 +12,9 @@ public class ApiResponse<T> {
     private boolean success;
     private String message;
     private T data;
-    private String error;
     private LocalDateTime timestamp = LocalDateTime.now();
 
+    // ✅ SUCCESS
     public static <T> ApiResponse<T> ok(String message, T data) {
         ApiResponse<T> r = new ApiResponse<>();
         r.success = true;
@@ -27,10 +27,29 @@ public class ApiResponse<T> {
         return ok(message, null);
     }
 
-    public static <T> ApiResponse<T> error(String message) {
+    // ❌ ERROR
+    public static <T> ApiResponse<T> error(String message, T data) {
         ApiResponse<T> r = new ApiResponse<>();
         r.success = false;
-        r.error = message;
+        r.message = message;
+        r.data = data;
         return r;
+    }
+
+    public static <T> ApiResponse<T> error(String message) {
+        return error(message, null);
+    }
+
+    // ⚠️ FAIL
+    public static <T> ApiResponse<T> fail(String message, T data) {
+        ApiResponse<T> r = new ApiResponse<>();
+        r.success = false;
+        r.message = message;
+        r.data = data;
+        return r;
+    }
+
+    public static <T> ApiResponse<T> fail(String message) {
+        return fail(message, null);
     }
 }

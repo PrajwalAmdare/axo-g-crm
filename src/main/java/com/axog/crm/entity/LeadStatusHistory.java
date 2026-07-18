@@ -1,6 +1,7 @@
 package com.axog.crm.entity;
 
 import com.axog.crm.enums.LeadStatus;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Data;
 import org.hibernate.annotations.CreationTimestamp;
 
@@ -18,7 +19,13 @@ public class LeadStatusHistory {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "lead_id", nullable = false)
+    @JsonIgnore
     private Lead lead;
+
+    @com.fasterxml.jackson.annotation.JsonProperty("leadId")
+    public Long getHistoryLeadId() {
+        return lead != null ? lead.getId() : null;
+    }
 
     @Enumerated(EnumType.STRING)
     @Column(name = "from_status")

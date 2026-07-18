@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy – AXO-G House Maker Service</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --orange: #E8500A;
+      --orange-light: #FF6B2B;
+      --orange-glow: rgba(232,80,10,0.12);
+      --dark: #0F0F0F;
+      --surface: #161616;
+      --card: #1E1E1E;
+      --border: #2A2A2A;
+      --text: #E8E8E8;
+      --muted: #888;
+      --white: #FFFFFF;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--dark);
+      color: var(--text);
+      font-family: 'Inter', sans-serif;
+      font-size: 15px;
+      line-height: 1.75;
+    }
+
+    /* ── HEADER ── */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .header-inner {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .logo {
+      font-family: 'Syne', sans-serif;
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--white);
+      letter-spacing: -0.5px;
+    }
+
+    .logo span { color: var(--orange); }
+
+    .lang-bar {
+      display: flex;
+      gap: 6px;
+    }
+
+    .lang-btn {
+      padding: 5px 14px;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-family: 'Inter', sans-serif;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .lang-btn.active {
+      background: var(--orange);
+      border-color: var(--orange);
+      color: var(--white);
+      font-weight: 600;
+    }
+
+    /* ── HERO ── */
+    .hero {
+      background: linear-gradient(135deg, var(--surface) 0%, #1a1008 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 60px 24px 48px;
+      text-align: center;
+    }
+
+    .hero-eyebrow {
+      display: inline-block;
+      background: var(--orange-glow);
+      border: 1px solid var(--orange);
+      color: var(--orange);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      padding: 4px 14px;
+      border-radius: 4px;
+      margin-bottom: 20px;
+    }
+
+    .hero h1 {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(32px, 6vw, 52px);
+      font-weight: 800;
+      color: var(--white);
+      line-height: 1.1;
+      letter-spacing: -1px;
+      margin-bottom: 14px;
+    }
+
+    .hero h1 em {
+      font-style: normal;
+      color: var(--orange);
+    }
+
+    .hero p {
+      color: var(--muted);
+      font-size: 15px;
+      max-width: 480px;
+      margin: 0 auto 28px;
+    }
+
+    .meta-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+    }
+
+    .chip {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 14px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .chip strong { color: var(--text); }
+
+    /* ── TOC ── */
+    .toc-wrap {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 36px 24px 0;
+    }
+
+    .toc {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--orange);
+      border-radius: 8px;
+      padding: 24px 28px;
+    }
+
+    .toc h2 {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--orange);
+      margin-bottom: 14px;
+    }
+
+    .toc ol {
+      list-style: none;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 6px 20px;
+    }
+
+    .toc li a {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 13px;
+      transition: color 0.2s;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .toc li a:hover { color: var(--orange); }
+
+    .toc-num {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--orange);
+      background: var(--orange-glow);
+      padding: 2px 6px;
+      border-radius: 3px;
+      min-width: 22px;
+      text-align: center;
+    }
+
+    /* ── MAIN CONTENT ── */
+    main {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 48px 24px 80px;
+    }
+
+    .section {
+      margin-bottom: 56px;
+      scroll-margin-top: 80px;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-num {
+      font-family: 'Syne', sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--orange);
+      background: var(--orange-glow);
+      border: 1px solid var(--orange);
+      padding: 4px 10px;
+      border-radius: 4px;
+      white-space: nowrap;
+      margin-top: 3px;
+    }
+
+    .section h2 {
+      font-family: 'Syne', sans-serif;
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--white);
+      line-height: 1.25;
+    }
+
+    .section p {
+      margin-bottom: 16px;
+      color: var(--text);
+    }
+
+    /* subsections */
+    .sub {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px 24px;
+      margin-bottom: 16px;
+    }
+
+    .sub h3 {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--white);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .sub h3::before {
+      content: '';
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      background: var(--orange);
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .sub p, .sub li {
+      color: #AAA;
+      font-size: 14px;
+      line-height: 1.7;
+    }
+
+    .sub ul { padding-left: 18px; }
+    .sub ul li { margin-bottom: 6px; }
+
+    /* numbered items */
+    .numbered-item {
+      display: flex;
+      gap: 14px;
+      padding: 16px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .numbered-item:last-child { border-bottom: none; }
+
+    .n-badge {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--orange);
+      background: var(--orange-glow);
+      border: 1px solid rgba(232,80,10,0.3);
+      padding: 3px 8px;
+      border-radius: 4px;
+      height: fit-content;
+      margin-top: 2px;
+      white-space: nowrap;
+    }
+
+    .n-content strong {
+      color: var(--white);
+      font-size: 14px;
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .n-content p {
+      color: #AAA;
+      font-size: 14px;
+      margin-bottom: 0;
+    }
+
+    /* warning box */
+    .warning-box {
+      background: rgba(232,80,10,0.08);
+      border: 1px solid rgba(232,80,10,0.4);
+      border-radius: 8px;
+      padding: 20px 24px;
+      margin: 16px 0;
+    }
+
+    .warning-box p {
+      color: #FFB48A;
+      font-size: 14px;
+      margin-bottom: 0;
+    }
+
+    .warning-box strong { color: var(--orange-light); }
+
+    /* ── FOOTER ── */
+    footer {
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 36px 24px;
+      text-align: center;
+    }
+
+    .footer-logo {
+      font-family: 'Syne', sans-serif;
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--white);
+      margin-bottom: 6px;
+    }
+
+    .footer-logo span { color: var(--orange); }
+
+    footer p {
+      color: var(--muted);
+      font-size: 13px;
+      margin-bottom: 4px;
+    }
+
+    .compliance-badge {
+      display: inline-block;
+      margin-top: 14px;
+      background: var(--orange-glow);
+      border: 1px solid var(--orange);
+      color: var(--orange);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      padding: 5px 14px;
+      border-radius: 4px;
+    }
+
+    @media (max-width: 600px) {
+      .header-inner { flex-direction: column; align-items: flex-start; }
+      .toc ol { grid-template-columns: 1fr; }
+      .section-header { flex-direction: column; gap: 8px; }
+      .numbered-item { flex-direction: column; gap: 6px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="header-inner">
+    <div class="logo">AXO<span>-G</span></div>
+    <div class="lang-bar">
+      <button class="lang-btn active">English</button>
+      <button class="lang-btn">हिंदी</button>
+      <button class="lang-btn">मराठी</button>
+    </div>
+  </div>
+</header>
+
+<!-- HERO -->
+<section class="hero">
+  <div class="hero-eyebrow">Official Platform Compliance Document</div>
+  <h1>Privacy <em>Policy</em></h1>
+  <p>How we collect, use, and protect your information across the AXO-G platform.</p>
+  <div class="meta-chips">
+    <div class="chip"><strong>Last Updated:</strong> June 06, 2026</div>
+    <div class="chip"><strong>Version:</strong> 1.0</div>
+    <div class="chip"><strong>Company:</strong> AXO-G House Maker Service Pvt. Ltd.</div>
+    <div class="chip"><strong>Applies to:</strong> Customers, Civil Contractors & Engineers</div>
+  </div>
+</section>
+
+<!-- TABLE OF CONTENTS -->
+<div class="toc-wrap">
+  <div class="toc">
+    <h2>Table of Contents</h2>
+    <ol>
+      <li><a href="#s1"><span class="toc-num">01</span> Information We Collect</a></li>
+      <li><a href="#s2"><span class="toc-num">02</span> How We Use Your Information</a></li>
+      <li><a href="#s3"><span class="toc-num">03</span> Data Sharing & Disclosure</a></li>
+      <li><a href="#s4"><span class="toc-num">04</span> Data Security & Lifecycle</a></li>
+      <li><a href="#s5"><span class="toc-num">05</span> Contractor Work Instructions</a></li>
+      <li><a href="#s6"><span class="toc-num">06</span> User Rights & Data Deletion</a></li>
+      <li><a href="#s7"><span class="toc-num">07</span> Revisions to This Policy</a></li>
+      <li><a href="#s8"><span class="toc-num">08</span> Contact Corporate Support</a></li>
+    </ol>
+  </div>
+</div>
+
+<!-- INTRO -->
+<main>
+  <p style="color:#AAA; margin-bottom: 48px; padding: 20px 24px; background: var(--card); border-radius: 8px; border: 1px solid var(--border); font-size:14px;">
+    AXO-G House Maker Service Private Limited ("Company", "we", "us", or "our") operates the AXO-G digital platform and mobile applications. We are deeply committed to protecting the personal data and privacy of all our users — including Property Owners/Customers ("Customers") and independent Civil Contractors, Builders, and Engineers ("Contractors"). By installing, downloading, registering with, or utilizing this App, you express explicit agreement and legal consent to the data practices outlined in this policy. If you do not agree with these terms, please do not download, register, or use the App.
+  </p>
+
+  <!-- SECTION 1 -->
+  <div class="section" id="s1">
+    <div class="section-header">
+      <span class="section-num">01</span>
+      <h2>Information We Collect</h2>
+    </div>
+    <p>To provide a fully automated, efficient, transparent, and secure construction aggregation platform, we collect several categories of information from and about our users:</p>
+
+    <div class="sub">
+      <h3>A. Personal Identification Data</h3>
+      <p><strong style="color:var(--text)">For Customers:</strong> Full name, active mobile/contact number, site location/geographic coordinates, postal address, and project parameters (budget, dimensions, construction type, commercial/residential specifications).</p>
+      <br/>
+      <p><strong style="color:var(--text)">For Contractors &amp; Engineers:</strong> Full name, authenticated mobile number, secondary contact details, structural engineering or contracting firm name, passport-size photographs, verified professional experience credentials (minimum 2 years of industry experience required), and government-issued identification such as Aadhaar Card, PAN Card, labor licenses, or corporate GST certificates.</p>
+    </div>
+
+    <div class="sub">
+      <h3>B. Device and Technical Data</h3>
+      <ul>
+        <li><strong>Log Information:</strong> Internet Protocol (IP) address, device operating system version, browser/device hardware type, system configuration parameters, crash logs, and exact timestamps of user activity within the App.</li>
+        <li><strong>Authentication Data:</strong> Transient tokens, session details, and security logs linked to login transactions.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- SECTION 2 -->
+  <div class="section" id="s2">
+    <div class="section-header">
+      <span class="section-num">02</span>
+      <h2>How We Use Your Information</h2>
+    </div>
+    <p>AXO-G processes collected information under valid legal frameworks to optimize, secure, and deliver premium construction matchmaking services. Specifically, your data is utilized to:</p>
+
+    <div class="sub" style="padding: 8px 24px;">
+      <div class="numbered-item">
+        <span class="n-badge">01</span>
+        <div class="n-content">
+          <strong>Secure Authentication</strong>
+          <p>Generate and deliver secure, instantaneous One-Time Passwords (OTPs) via automated communication channels, primarily our integrated WhatsApp Business API or fallback Firebase phone authentication protocols, preventing illegal or unauthorized access to user accounts.</p>
+        </div>
+      </div>
+      <div class="numbered-item">
+        <span class="n-badge">02</span>
+        <div class="n-content">
+          <strong>Fraud Prevention &amp; Verification</strong>
+          <p>Pre-screen and audit independent Contractors to ensure compliance with our platform's zero-tolerance policy against unauthorized, unskilled, or fraudulent entities.</p>
+        </div>
+      </div>
+      <div class="numbered-item">
+        <span class="n-badge">03</span>
+        <div class="n-content">
+          <strong>Dynamic Matchmaking &amp; Location Services</strong>
+          <p>Map customer construction requirements with geographically relevant, active, and verified Contractors operating within identical municipal districts or cities.</p>
+        </div>
+      </div>
+      <div class="numbered-item">
+        <span class="n-badge">04</span>
+        <div class="n-content">
+          <strong>Operations and Rules Enforcement</strong>
+          <p>Track lead updates, manage the platform's proprietary "Lead Lock" mechanism, calculate service fee schedules (including the mandatory 1% service charge due upon successful deal execution), and dynamically update internal Contractor Grades based on operational speed, professionalism, financial settlement transparency, and direct customer feedback.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SECTION 3 -->
+  <div class="section" id="s3">
+    <div class="section-header">
+      <span class="section-num">03</span>
+      <h2>Data Sharing, Protection, and Disclosure Limitations</h2>
+    </div>
+
+    <div class="sub">
+      <h3>A. The AXO-G Absolute Privacy Guarantee</h3>
+      <p>We do not sell, trade, lease, rent, or distribute your personal identification numbers, contact books, or profile data to any third-party marketing companies, data brokers, or external advertising networks under any circumstances. Your data is never treated as a commercial commodity.</p>
+    </div>
+
+    <div class="sub">
+      <h3>B. Operationally Necessary Disclosures</h3>
+      <p>Your information is shared strictly under the following controlled scenarios:</p>
+      <ul style="margin-top:12px;">
+        <li style="margin-bottom:12px;"><strong style="color:var(--text)">Customer-Contractor Project Matching:</strong> Personal contact details and structural requirements are shared between a Customer and a chosen Contractor only when a formal project connection is initiated or a "Lead Lock" protocol is confirmed. This enables direct physical site inspections, measurements, and precision quotation workflows.</li>
+        <li style="margin-bottom:12px;"><strong style="color:var(--text)">Integrated Third-Party Infrastructure:</strong> We share highly restricted transactional vectors with vetted, enterprise-grade technology partners — such as Meta (for WhatsApp Business API routing), cloud storage networks, and PCI-DSS compliant secure payment processing gateways — strictly to power automatic application infrastructure.</li>
+        <li><strong style="color:var(--text)">Legal and Regulatory Mandates:</strong> We reserve the unhindered right to disclose user profile details if compelled by the applicable statutory frameworks of the Republic of India or in strict coordination with authorized law enforcement agencies executing valid judicial decrees.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- SECTION 4 -->
+  <div class="section" id="s4">
+    <div class="section-header">
+      <span class="section-num">04</span>
+      <h2>Data Security and Lifecycle Retention</h2>
+    </div>
+    <p>The protection of your corporate and personal digital footprint is paramount. AXO-G deploys industry-standard administrative controls, multi-factor credential requirements, and encrypted data tunnels designed to shield metadata from structural exposure, unapproved alterations, or unauthorized duplication.</p>
+    <p>Your profile records are securely hosted and maintained within our network nodes for the entire lifespan of your active registry. Archived profiles or historical transactional ledgers are retained systematically to fulfill compliance audits, tax obligations, and ongoing anti-fraud cross-referencing checks.</p>
+  </div>
+
+  <!-- SECTION 5 -->
+  <div class="section" id="s5">
+    <div class="section-header">
+      <span class="section-num">05</span>
+      <h2>Compliance with 'Contractor Work Instructions'</h2>
+    </div>
+    <p>All registered Contractors and Engineers acknowledge that access to the AXO-G lead environment is a privilege governed strictly by the <strong>Contractor Work Instructions</strong> detailed inside our primary Terms &amp; Conditions.</p>
+
+    <div class="warning-box">
+      <p>Any malicious operational behavior — including but not limited to hiding successful matches, misrepresenting project finalization statuses, instructing customers to withhold validation data from our support team, aggressive verbal demeanor, or supplying substandard material quality — will execute an <strong>immediate, non-negotiable, permanent lifetime platform ban (Blacklisting)</strong>.</p>
+    </div>
+
+    <p style="color:#AAA; font-size:14px; margin-top:16px;">AXO-G's corporate legal division reserves all statutory rights to initiate financial recovery litigation or file formal police reports in instances involving systemic transaction manipulation or corporate deception.</p>
+  </div>
+
+  <!-- SECTION 6 -->
+  <div class="section" id="s6">
+    <div class="section-header">
+      <span class="section-num">06</span>
+      <h2>User Rights, Adjustments, and Data Deletion</h2>
+    </div>
+    <p>Users maintain absolute visibility over their operational profiles and can modify or update contact configurations natively inside the mobile application interface.</p>
+    <p>In strict compliance with modern mobile application ecosystem standards (including Google Play Store and Apple App Store data policies), users retain the unalienable right to request the permanent purge of their digital records. You may trigger an automated account deletion protocol directly through the App's account management dashboard or by filing an official request to our designated data security desk via corporate email support.</p>
+    <div class="sub">
+      <h3>Upon Confirmation</h3>
+      <p>All personal identifier data points will be permanently deleted or completely anonymized, subject to legal hold parameters.</p>
+    </div>
+  </div>
+
+  <!-- SECTION 7 -->
+  <div class="section" id="s7">
+    <div class="section-header">
+      <span class="section-num">07</span>
+      <h2>Revisions to This Policy</h2>
+    </div>
+    <p>AXO-G House Maker Service Private Limited holds the exclusive discretion to refine or alter this Privacy Policy layout to match evolving technological paradigms or updated legal legislation. Any material changes will be visible inside the application window immediately upon deployment.</p>
+    <p>Your ongoing access or active operational usage of the application environment post-revision constitutes complete, legally binding acceptance of the updated document guidelines.</p>
+  </div>
+
+  <!-- SECTION 8 -->
+  <div class="section" id="s8">
+    <div class="section-header">
+      <span class="section-num">08</span>
+      <h2>Contact Corporate Support</h2>
+    </div>
+    <p>For issues relating to data management, account deletion requests, or technical clarity surrounding your platform data profile, please reach out to our primary business cell or file an official ticket inside the support interface of the AXO-G mobile application.</p>
+    <div class="sub">
+      <h3>AXO-G House Maker Service Private Limited</h3>
+      <p>Nagpur, Maharashtra, India</p>
+      <p style="margin-top:8px; color: var(--muted);">Contact via the support interface in the AXO-G mobile application.</p>
+    </div>
+  </div>
+</main>
+
+<!-- FOOTER -->
+<footer>
+  <div class="footer-logo">AXO<span>-G</span></div>
+  <p>AXO-G House Maker Service Private Limited</p>
+  <p>Nagpur, Maharashtra, India</p>
+  <p style="margin-top:8px;">Privacy Policy &nbsp;·&nbsp; Version 1.0 &nbsp;·&nbsp; Last Updated: June 06, 2026</p>
+  <div class="compliance-badge">Official Platform Compliance Document</div>
+</footer>
+
+</body>
+</html>

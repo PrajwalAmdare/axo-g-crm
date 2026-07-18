@@ -23,7 +23,7 @@ var LeadsPage = (function () {
 
     // ===== LOAD COUNTS =====
     function loadCounts() {
-        API.get('/api/admin/leads/counts').then(function (res) {
+        API.get((window.CONTEXT_PATH || '') + '/api/admin/leads/counts').then(function (res) {
             var c = res.data;
             safeSet('cnt-all', c.all || 0);
             safeSet('cnt-urgent', c.URGENT || 0);
@@ -44,7 +44,7 @@ var LeadsPage = (function () {
         tbody.innerHTML = '<tr class="loading-row"><td colspan="10"><div class="spinner"></div> Loading...</td></tr>';
 
         var params = buildParams();
-        API.get('/api/admin/leads?' + params).then(function (res) {
+        API.get((window.CONTEXT_PATH || '') + '/api/admin/leads?' + params).then(function (res) {
             renderTable(res.data.content);
             renderPagination(res.data);
         }).catch(function (err) {
@@ -81,7 +81,7 @@ var LeadsPage = (function () {
 
     function renderRow(lead) {
         var rowClass = getRowClass(lead.status);
-        return '<tr class="clickable ' + rowClass + '" onclick="location.href=\'/admin/leads/' + lead.id + '\'">'
+        return '<tr class="clickable ' + rowClass + '" onclick="location.href=\'' + (window.CONTEXT_PATH || '') + '/admin/leads/' + lead.id + '\'">'
             + '<td class="text-muted">#' + lead.id + '</td>'
             + '<td>'
             + '<div class="fw-600">' + escHtml(lead.customerName) + '</div>'
@@ -101,7 +101,7 @@ var LeadsPage = (function () {
             + '<td class="text-muted">' + formatDate(lead.createdAt) + '</td>'
             + '<td onclick="event.stopPropagation()" style="white-space:nowrap">'
             + '<div class="actions">'
-            + '<a href="/admin/leads/' + lead.id + '" class="btn-action btn-view">View</a>'
+            + '<a href="' + (window.CONTEXT_PATH || '') + '/admin/leads/' + lead.id + '" class="btn-action btn-view">View</a>'
             + '<button onclick="openStatusModal(' + lead.id + ',\'' + lead.status + '\')" class="btn-action btn-status">Status</button>'
             + '</div>'
             + '</td>'
@@ -143,7 +143,7 @@ var LeadsPage = (function () {
         var stateFilter = document.getElementById('stateFilter');
 
         // Load districts from API
-        API.get('/api/admin/meta/districts').then(function (res) {
+        API.get((window.CONTEXT_PATH || '') + '/api/admin/meta/districts').then(function (res) {
             if (!distFilter) return;
             res.data.forEach(function (d) {
                 var opt = document.createElement('option');
@@ -241,7 +241,7 @@ function submitStatusChange() {
     var note = document.getElementById('statusNote').value;
     var followUp = document.getElementById('followUpDate').value;
 
-    API.put('/api/admin/leads/' + leadId + '/status', {
+    API.put((window.CONTEXT_PATH || '') + '/api/admin/leads/' + leadId + '/status', {
         status: status, note: note, followUpDate: followUp || null
     }).then(function () {
         Toast.success('Status updated successfully');

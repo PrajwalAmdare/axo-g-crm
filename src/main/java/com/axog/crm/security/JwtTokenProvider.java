@@ -1,5 +1,6 @@
 package com.axog.crm.security;
 
+import com.axog.crm.exception.UnauthorizedException;
 import io.jsonwebtoken.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -15,13 +16,27 @@ public class JwtTokenProvider {
     @Value("${app.jwt.expiration.ms}")
     private long jwtExpirationMs;
 
+    @Value("${app.jwt.refresh.expiration.ms}")
+    private long jwtRefreshExpirationMs;
+
     public String generateToken(String username, String role, String districts) {
         return Jwts.builder()
                 .setSubject(username)
                 .claim("role", role)
                 .claim("districts", districts)
+                .claim("type", "ACCESS")
                 .setIssuedAt(new Date())
                 .setExpiration(new Date(System.currentTimeMillis() + jwtExpirationMs))
+                .signWith(SignatureAlgorithm.HS512, jwtSecret)
+                .compact();
+    }
+
+    public String generateRefreshToken(String username) {
+        return Jwts.builder()
+                .setSubject(username)
+                .claim("type", "REFRESH")
+                .setIssuedAt(new Date())
+                .setExpiration(new Date(System.currentTimeMillis() + jwtRefreshExpirationMs))
                 .signWith(SignatureAlgorithm.HS512, jwtSecret)
                 .compact();
     }
@@ -55,9 +70,18 @@ public class JwtTokenProvider {
             Jwts.parser().setSigningKey(jwtSecret).parseClaimsJws(token);
             return true;
         } catch (ExpiredJwtException e) {
-            throw new RuntimeException("JWT token expired");
+            throw new UnauthorizedException("JWT token expired");
         } catch (JwtException | IllegalArgumentException e) {
-            throw new RuntimeException("Invalid JWT token");
+            throw new UnauthorizedException("Invalid JWT token");
         }
+    }
+
+    public Long getContractorIdFromToken(String token) {
+        String subject = getUsernameFromToken(token);
+        // subject format: "contractor_123"
+        if (subject != null && subject.startsWith("contractor_")) {
+            return Long.parseLong(subject.replace("contractor_", ""));
+        }
+        return null;
     }
 }

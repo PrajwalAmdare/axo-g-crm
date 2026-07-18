@@ -1,46 +1,89 @@
 package com.axog.crm.service;
 
-import com.axog.crm.dto.request.*;
+import com.axog.crm.dto.request.BlockRequest;
+import com.axog.crm.dto.request.ContractorCreateRequest;
+import com.axog.crm.dto.request.GradeUpdateRequest;
+import com.axog.crm.dto.request.SubscriptionRequest;
 import com.axog.crm.dto.response.ContractorResponse;
 import com.axog.crm.dto.response.PagedResponse;
 import com.axog.crm.entity.Contractor;
+import com.axog.crm.entity.Employee;
 import com.axog.crm.entity.Subscription;
+import com.axog.crm.enums.AssignmentStatus;
 import com.axog.crm.enums.ContractorStatus;
 import com.axog.crm.enums.PackagePlan;
+import com.axog.crm.exception.BadRequestException;
+import com.axog.crm.exception.ResourceNotFoundException;
 import com.axog.crm.repository.ContractorRepository;
 import com.axog.crm.repository.EmployeeRepository;
 import com.axog.crm.repository.SubscriptionRepository;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.*;
+import com.axog.crm.repository.SubscriptionPackageRepository;
+import com.axog.crm.repository.LeadAssignmentRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.*;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
 public class ContractorService {
 
-    @Autowired
-    private ContractorRepository contractorRepo;
-    @Autowired
-    private SubscriptionRepository subRepo;
-    @Autowired
-    private EmployeeRepository empRepo;
-    @Autowired
-    private AuditLogService audit;
+    @Value("${app.upload.dir}")
+    private String uploadDir;
+
+    private final ContractorRepository contractorRepo;
+    private final SubscriptionRepository subRepo;
+    private final EmployeeRepository empRepo;
+    private final SubscriptionPackageRepository packageRepo;
+    private final LeadAssignmentRepository assignRepo;
+    private final AuditLogService audit;
+    private final GeocodingService geocodingService;
+    private final PushNotificationService pushNotificationService;
+    private final WhatsAppService whatsAppService;
+
+    public ContractorService(ContractorRepository contractorRepo,
+            SubscriptionRepository subRepo,
+            EmployeeRepository empRepo,
+            SubscriptionPackageRepository packageRepo,
+            LeadAssignmentRepository assignRepo,
+            AuditLogService audit,
+            GeocodingService geocodingService,
+            PushNotificationService pushNotificationService,
+            WhatsAppService whatsAppService) {
+        this.contractorRepo = contractorRepo;
+        this.subRepo = subRepo;
+        this.empRepo = empRepo;
+        this.packageRepo = packageRepo;
+        this.assignRepo = assignRepo;
+        this.audit = audit;
+        this.geocodingService = geocodingService;
+        this.pushNotificationService = pushNotificationService;
+        this.whatsAppService = whatsAppService;
+    }
 
     private String currentUser() {
-        return SecurityContextHolder.getContext().getAuthentication().getName();
+        org.springframework.security.core.Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return (auth != null) ? auth.getName() : "anonymousUser";
     }
 
     // ── CREATE ────────────────────────────────────────────────────────────
     @Transactional
     public ContractorResponse create(ContractorCreateRequest req) {
         if (contractorRepo.existsByMobile(req.getMobile()))
-            throw new RuntimeException("Mobile '" + req.getMobile() + "' already registered");
+            throw new BadRequestException("Mobile '" + req.getMobile() + "' already registered");
+
+        validateEnglishOnly(req.getContractorName(), req.getFirmName(), req.getHomeAddress(), req.getOfficeAddress(), req.getArea(), req.getLandmark());
 
         Contractor c = new Contractor();
         c.setContractorName(req.getContractorName());
@@ -53,31 +96,46 @@ public class ContractorService {
         c.setPincode(req.getPincode());
         c.setDistrict(req.getDistrict());
         c.setState(req.getState());
+        c.setArea(req.getArea());
+        c.setLandmark(req.getLandmark());
         c.setLatitude(req.getLatitude());
         c.setLongitude(req.getLongitude());
         c.setServicePincodes(req.getServicePincodes());
-        c.setServiceDistricts(req.getServiceDistricts());
+        c.setServiceDistricts(cleanAndLimitDistricts(req.getServiceDistricts()));
         c.setExperienceYears(req.getExperienceYears());
         c.setGstNumber(req.getGstNumber());
         c.setWorkCategories(req.getWorkCategories());
+        c.setWorkingPattern(req.getWorkingPattern());
+        validateDistrictAccess(c.getDistrict());
         c.setGrade(req.getGrade() != null ? req.getGrade() : 0);
-        c.setPackagePlan(req.getPackagePlan() != null ? req.getPackagePlan() : PackagePlan.BASIC);
+        c.setPackagePlan(req.getPackagePlan());
         c.setPackageAmount(req.getPackageAmount() != null ? req.getPackageAmount() : 0);
-        c.setStatus(ContractorStatus.ACTIVE);
-        c.setRegisteredBy(currentUser());
-
-        // Set registered by employee
-        empRepo.findByUsername(currentUser()).ifPresent(c::setRegisteredByEmployee);
+        String username = currentUser();
+        if ("anonymousUser".equals(username)) {
+            c.setStatus(ContractorStatus.PENDING_APPROVAL);
+            c.setSelfRegistered(true);
+            c.setRegistrationStatus(com.axog.crm.enums.RegistrationStatus.PENDING);
+            c.setRegisteredBy("SELF");
+        } else {
+            c.setStatus(ContractorStatus.ACTIVE);
+            c.setRegisteredBy(username);
+            empRepo.findByUsername(username).ifPresent(c::setRegisteredByEmployee);
+        }
 
         // Subscription dates if provided
-        if (req.getSubscriptionStart() != null && !req.getSubscriptionStart().isEmpty())
-            c.setSubscriptionStart(LocalDate.parse(req.getSubscriptionStart()));
-        if (req.getSubscriptionExpiry() != null && !req.getSubscriptionExpiry().isEmpty())
-            c.setSubscriptionExpiry(LocalDate.parse(req.getSubscriptionExpiry()));
+        if (req.getSubscriptionStart() != null && !req.getSubscriptionStart().isEmpty()) {
+            try {
+                c.setSubscriptionStart(LocalDate.parse(req.getSubscriptionStart()));
+            } catch (Exception e) {
+            }
+        }
+        if (req.getSubscriptionExpiry() != null && !req.getSubscriptionExpiry().isEmpty()) {
+            try {
+                c.setSubscriptionExpiry(LocalDate.parse(req.getSubscriptionExpiry()));
+            } catch (Exception e) {
+            }
+        }
 
-        // Auto-set expiry for BASIC (no expiry needed)
-        if (c.getPackagePlan() == PackagePlan.BASIC && c.getSubscriptionExpiry() == null)
-            c.setSubscriptionExpiry(LocalDate.now().plusYears(1));
 
         Contractor saved = contractorRepo.save(c);
 
@@ -89,7 +147,9 @@ public class ContractorService {
 
     // ── LIST ──────────────────────────────────────────────────────────────
     public PagedResponse<ContractorResponse> list(
-            String search, String district, String status, int page, int size) {
+            String search, String district, String status,
+            String work, String fromDate, String toDate,
+            int page, int size) {
 
         ContractorStatus statusEnum = null;
         if (status != null && !status.isEmpty()) {
@@ -99,27 +159,104 @@ public class ContractorService {
             }
         }
 
+        Employee emp = empRepo.findByUsername(currentUser())
+                .orElseThrow(() -> new ResourceNotFoundException("Employee", "username", currentUser()));
+
+        boolean allDistricts = emp.getRole() == com.axog.crm.enums.Role.SUPER_ADMIN
+                || "ALL".equalsIgnoreCase(emp.getAssignedDistricts());
+        List<String> dList = Collections.singletonList("__NEVER_MATCH__");
+
+        if (!allDistricts) {
+            dList = emp.getDistrictList();
+            if (dList.isEmpty())
+                dList = Collections.singletonList("__NEVER_MATCH__");
+        }
+
+        // If a specific district is requested, check if it's allowed
+        if (!allDistricts && district != null && !district.trim().isEmpty()) {
+            if (!dList.contains(district.trim())) {
+                throw new BadRequestException("You are not assigned to the district: " + district);
+            }
+        }
+
+        java.time.LocalDateTime start = null;
+        if (fromDate != null && !fromDate.trim().isEmpty()) {
+            try {
+                start = LocalDate.parse(fromDate).atStartOfDay();
+            } catch (Exception e) {
+            }
+        }
+
+        java.time.LocalDateTime end = null;
+        if (toDate != null && !toDate.trim().isEmpty()) {
+            try {
+                end = LocalDate.parse(toDate).atTime(23, 59, 59);
+            } catch (Exception e) {
+            }
+        }
+
         Page<Contractor> pg = contractorRepo.findWithFilters(
                 blankNull(search), blankNull(district), statusEnum,
+                blankNull(work), start, end, allDistricts, dList,
                 PageRequest.of(page, size, Sort.by("createdAt").descending()));
 
-        return PagedResponse.from(pg.map(ContractorResponse::from));
+        return PagedResponse.from(pg.map(c -> {
+            ContractorResponse res = ContractorResponse.from(c);
+            populatePerformanceMetrics(res);
+            return res;
+        }));
     }
 
     // ── GET BY ID ─────────────────────────────────────────────────────────
     public ContractorResponse getById(Long id) {
-        return ContractorResponse.from(findOrThrow(id));
+        Contractor c = findOrThrow(id);
+        validateDistrictAccess(c.getDistrict());
+        ContractorResponse res = ContractorResponse.from(c);
+        populatePerformanceMetrics(res);
+        return res;
+    }
+
+    private void populatePerformanceMetrics(ContractorResponse res) {
+        Long id = res.getId();
+        res.setAssignedCount(assignRepo.countByContractorId(id));
+        res.setAcceptedCount(assignRepo.countByContractorIdAndStatus(id, AssignmentStatus.ACCEPTED));
+
+        List<Object[]> leadStatusCounts = assignRepo.countByContractorIdGroupedByLeadStatus(id);
+        res.setHotLeadsCount(0L);
+        res.setWarmLeadsCount(0L);
+        res.setColdLeadsCount(0L);
+
+        for (Object[] row : leadStatusCounts) {
+            String status = String.valueOf(row[0]);
+            long count = ((Number) row[1]).longValue();
+            if ("HOT".equals(status))
+                res.setHotLeadsCount(count);
+            else if ("WARM".equals(status))
+                res.setWarmLeadsCount(count);
+            else if ("COLD".equals(status))
+                res.setColdLeadsCount(count);
+        }
     }
 
     // ── UPDATE ────────────────────────────────────────────────────────────
     @Transactional
     public ContractorResponse update(Long id, ContractorCreateRequest req) {
         Contractor c = findOrThrow(id);
+        validateDistrictAccess(c.getDistrict());
 
         if (req.getContractorName() != null)
             c.setContractorName(req.getContractorName());
         if (req.getFirmName() != null)
             c.setFirmName(req.getFirmName());
+        if (req.getMobile() != null && !req.getMobile().trim().isEmpty() && !req.getMobile().equals(c.getMobile())) {
+            if (contractorRepo.existsByMobileAndIdNot(req.getMobile(), id)) {
+                throw new BadRequestException("Mobile number '" + req.getMobile() + "' is already registered by another contractor.");
+            }
+            c.setMobile(req.getMobile());
+        }
+
+        validateEnglishOnly(req.getContractorName(), req.getFirmName(), req.getHomeAddress(), req.getOfficeAddress(), req.getArea(), req.getLandmark());
+
         if (req.getAltMobile() != null)
             c.setAltMobile(req.getAltMobile());
         if (req.getEmail() != null)
@@ -128,28 +265,148 @@ public class ContractorService {
             c.setHomeAddress(req.getHomeAddress());
         if (req.getOfficeAddress() != null)
             c.setOfficeAddress(req.getOfficeAddress());
+        if (req.getLandmark() != null)
+            c.setLandmark(req.getLandmark());
         if (req.getServicePincodes() != null)
             c.setServicePincodes(req.getServicePincodes());
         if (req.getServiceDistricts() != null)
-            c.setServiceDistricts(req.getServiceDistricts());
+            c.setServiceDistricts(cleanAndLimitDistricts(req.getServiceDistricts()));
         if (req.getWorkCategories() != null)
             c.setWorkCategories(req.getWorkCategories());
+        if (req.getWorkingPattern() != null)
+            c.setWorkingPattern(req.getWorkingPattern());
         if (req.getExperienceYears() != null)
             c.setExperienceYears(req.getExperienceYears());
         if (req.getGstNumber() != null)
             c.setGstNumber(req.getGstNumber());
-        if (req.getLatitude() != null)
+
+        boolean locationChanged = false;
+        if (req.getPincode() != null && !req.getPincode().trim().isEmpty() && !req.getPincode().equals(c.getPincode())) {
+            c.setPincode(req.getPincode());
+            locationChanged = true;
+        }
+        if (req.getDistrict() != null && !req.getDistrict().trim().isEmpty() && !req.getDistrict().equals(c.getDistrict())) {
+            validateDistrictAccess(req.getDistrict());
+            c.setDistrict(req.getDistrict());
+            locationChanged = true;
+        }
+        if (req.getState() != null && !req.getState().trim().isEmpty() && !req.getState().equals(c.getState())) {
+            c.setState(req.getState());
+            locationChanged = true;
+        }
+        if (req.getArea() != null) {
+            c.setArea(req.getArea());
+            locationChanged = true;
+        }
+
+        if (req.getLatitude() != null) {
             c.setLatitude(req.getLatitude());
-        if (req.getLongitude() != null)
+        }
+        if (req.getLongitude() != null) {
             c.setLongitude(req.getLongitude());
+        }
+
+        if (locationChanged && req.getLatitude() == null && req.getLongitude() == null) {
+            String geoQuery = (c.getPincode() != null && !c.getPincode().isEmpty()) ? c.getPincode() : c.getDistrict();
+            if (geoQuery != null) {
+                double[] coords = geocodingService.geocode(geoQuery + ", " + c.getState() + ", India");
+                if (coords != null) {
+                    c.setLatitude(BigDecimal.valueOf(coords[0]));
+                    c.setLongitude(BigDecimal.valueOf(coords[1]));
+                }
+            }
+        }
 
         return ContractorResponse.from(contractorRepo.save(c));
+    }
+
+    // ── APPROVE ───────────────────────────────────────────────────────────
+    @Transactional
+    public ContractorResponse approve(Long id) {
+        Contractor c = findOrThrow(id);
+        validateDistrictAccess(c.getDistrict());
+        
+        if (!c.isSubscriptionActive()) {
+            throw new com.axog.crm.exception.BadRequestException("Cannot approve contractor without an active and valid membership plan");
+        }
+
+        c.setStatus(ContractorStatus.ACTIVE);
+        c.setRegistrationStatus(com.axog.crm.enums.RegistrationStatus.APPROVED);
+        c.setReviewedBy(currentUser());
+        c.setReviewedAt(java.time.LocalDateTime.now());
+
+
+        Contractor saved = contractorRepo.save(c);
+        audit.log("CONTRACTOR_APPROVED", "CONTRACTOR", saved.getId(), null, saved.getContractorName(), null);
+        
+        try {
+            pushNotificationService.notifyProfileApproved(saved);
+        } catch (Exception e) {
+            // Log but don't fail the approval transaction
+        }
+        
+        try {
+            whatsAppService.sendProfileApproved(saved);
+        } catch (Exception e) {
+            // Log but don't fail the approval transaction
+        }
+        
+        return ContractorResponse.from(saved);
+    }
+
+    // ── REJECT ────────────────────────────────────────────────────────────
+    @Transactional
+    public ContractorResponse reject(Long id, String reason) {
+        Contractor c = findOrThrow(id);
+        validateDistrictAccess(c.getDistrict());
+        c.setStatus(ContractorStatus.DEACTIVATED);
+        c.setRegistrationStatus(com.axog.crm.enums.RegistrationStatus.REJECTED);
+        c.setRejectionReason(reason);
+        c.setReviewedBy(currentUser());
+        c.setReviewedAt(java.time.LocalDateTime.now());
+        Contractor saved = contractorRepo.save(c);
+        audit.log("CONTRACTOR_REJECTED", "CONTRACTOR", saved.getId(), null, saved.getContractorName(), reason);
+
+        try {
+            pushNotificationService.notifyProfileRejected(saved, reason);
+        } catch (Exception e) {
+            // Log but don't fail the rejection transaction
+        }
+        
+        try {
+            whatsAppService.sendProfileRejected(saved, reason);
+        } catch (Exception e) {
+            // Log but don't fail the rejection transaction
+        }
+
+        return ContractorResponse.from(saved);
+    }
+
+    private void validateDistrictAccess(String contractorDistrict) {
+        if ("anonymousUser".equals(currentUser()))
+            return;
+        Employee emp = empRepo.findByUsername(currentUser()).orElse(null);
+        if (emp != null && emp.getRole() != com.axog.crm.enums.Role.SUPER_ADMIN
+                && !"ALL".equalsIgnoreCase(emp.getAssignedDistricts())) {
+            List<String> list = emp.getDistrictList();
+            boolean match = false;
+            for (String d : list) {
+                if (d.equalsIgnoreCase(contractorDistrict)) {
+                    match = true;
+                    break;
+                }
+            }
+            if (!match) {
+                throw new BadRequestException("You can only manage contractors in your assigned districts.");
+            }
+        }
     }
 
     // ── UPDATE GRADE ──────────────────────────────────────────────────────
     @Transactional
     public ContractorResponse updateGrade(Long id, GradeUpdateRequest req) {
         Contractor c = findOrThrow(id);
+        validateDistrictAccess(c.getDistrict());
         int old = c.getGrade();
         c.setGrade(req.getGrade());
         Contractor saved = contractorRepo.save(c);
@@ -169,6 +426,7 @@ public class ContractorService {
     @Transactional
     public ContractorResponse block(Long id, BlockRequest req) {
         Contractor c = findOrThrow(id);
+        validateDistrictAccess(c.getDistrict());
         c.setStatus(ContractorStatus.BLOCKED);
         c.setBlockReason(req.getReason());
         Contractor saved = contractorRepo.save(c);
@@ -181,24 +439,70 @@ public class ContractorService {
     @Transactional
     public ContractorResponse unblock(Long id) {
         Contractor c = findOrThrow(id);
+        validateDistrictAccess(c.getDistrict());
+        String oldStatus = c.getStatus() != null ? c.getStatus().name() : "UNKNOWN";
         c.setStatus(ContractorStatus.ACTIVE);
         c.setBlockReason(null);
         Contractor saved = contractorRepo.save(c);
         audit.log("UNBLOCK", "CONTRACTOR", id,
-                "BLOCKED", "ACTIVE", null);
+                oldStatus, "ACTIVE", "Unblocked by admin");
         return ContractorResponse.from(saved);
     }
+
+    // ── LAZY PROFILE ──────────────────────────────────────────────────────
+    @Transactional
+    public ContractorResponse markLazyProfile(Long id) {
+        Contractor c = findOrThrow(id);
+        validateDistrictAccess(c.getDistrict());
+        String oldStatus = c.getStatus() != null ? c.getStatus().name() : "UNKNOWN";
+        c.setStatus(ContractorStatus.LAZY_PROFILE);
+        Contractor saved = contractorRepo.save(c);
+        audit.log("LAZY_PROFILE", "CONTRACTOR", id,
+                oldStatus, "LAZY_PROFILE", "Marked as lazy profile");
+        return ContractorResponse.from(saved);
+    }
+
 
     // ── ACTIVATE SUBSCRIPTION ─────────────────────────────────────────────
     @Transactional
     public ContractorResponse activateSubscription(Long id, SubscriptionRequest req) {
         Contractor c = findOrThrow(id);
+        validateDistrictAccess(c.getDistrict());
 
-        LocalDate start = LocalDate.parse(req.getStartDate());
-        LocalDate expiry = LocalDate.parse(req.getExpiryDate());
+
+
+        LocalDate start, expiry;
+        try {
+            start = LocalDate.parse(req.getStartDate());
+            expiry = LocalDate.parse(req.getExpiryDate());
+        } catch (Exception e) {
+            throw new BadRequestException("Invalid date format. Required: YYYY-MM-DD");
+        }
 
         c.setPackagePlan(req.getPlan());
         c.setPackageAmount(req.getAmount());
+        c.setPackageDiscount(req.getDiscount());
+        c.setPackageGst(req.getGst());
+
+        if (req.getPackageId() != null) {
+            com.axog.crm.entity.SubscriptionPackage p = packageRepo.findById(req.getPackageId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Package", "id", req.getPackageId()));
+
+            // Package district must be "ALL" or match the contractor's district
+            if (!"ALL".equalsIgnoreCase(p.getDistrict()) && !p.getDistrict().equalsIgnoreCase(c.getDistrict())) {
+                throw new BadRequestException("Package '" + p.getPackageName() + "' is for " + p.getDistrict()
+                        + " but contractor is in " + c.getDistrict());
+            }
+
+            c.setCurrentPackage(p);
+            if (req.getPlan() == null) {
+                c.setPackagePlan(p.getPlanType());
+            }
+            if (req.getAmount() == null) {
+                c.setPackageAmount(p.getPrice());
+            }
+        }
+
         c.setSubscriptionStart(start);
         c.setSubscriptionExpiry(expiry);
         if (c.getStatus() == ContractorStatus.SUBSCRIPTION_EXPIRED)
@@ -206,11 +510,15 @@ public class ContractorService {
 
         Contractor saved = contractorRepo.save(c);
 
-        // Save subscription history record
         Subscription sub = new Subscription();
         sub.setContractor(saved);
-        sub.setPlan(req.getPlan());
-        sub.setAmount(req.getAmount());
+        sub.setPlan(saved.getPackagePlan());
+        sub.setAmount(saved.getPackageAmount());
+        sub.setDiscount(saved.getPackageDiscount());
+        sub.setGst(saved.getPackageGst());
+        if (req.getPackageId() != null) {
+            sub.setSubscriptionPackage(saved.getCurrentPackage());
+        }
         sub.setStartDate(start);
         sub.setExpiryDate(expiry);
         sub.setPaymentReference(req.getPaymentReference());
@@ -223,28 +531,18 @@ public class ContractorService {
         return ContractorResponse.from(saved);
     }
 
-    // ── GRANT 5-YEAR FREE MEMBERSHIP ──────────────────────────────────────
-    @Transactional
-    public ContractorResponse grantFreeYearMembership(Long id) {
-        Contractor c = findOrThrow(id);
-        c.setPackagePlan(PackagePlan.FREE_5YEAR);
-        c.setPackageAmount(0);
-        c.setSubscriptionStart(LocalDate.now());
-        c.setSubscriptionExpiry(LocalDate.now().plusYears(5));
-        Contractor saved = contractorRepo.save(c);
-        audit.log("FREE_MEMBERSHIP_GRANTED", "CONTRACTOR", id,
-                null, "FREE_5YEAR", "5-year free membership granted");
-        return ContractorResponse.from(saved);
-    }
-
     // ── SUBSCRIPTION HISTORY ──────────────────────────────────────────────
     public List<Map<String, Object>> getSubscriptionHistory(Long id) {
+        Contractor c = findOrThrow(id);
+        validateDistrictAccess(c.getDistrict());
         return subRepo.findByContractorIdOrderByCreatedAtDesc(id)
                 .stream().map(s -> {
                     Map<String, Object> m = new LinkedHashMap<>();
                     m.put("id", s.getId());
                     m.put("plan", s.getPlan());
                     m.put("amount", s.getAmount());
+                    m.put("discount", s.getDiscount() != null ? s.getDiscount() : 0.0);
+                    m.put("gst", s.getGst() != null ? s.getGst() : 0.0);
                     m.put("startDate", s.getStartDate());
                     m.put("expiry", s.getExpiryDate());
                     m.put("ref", s.getPaymentReference());
@@ -256,18 +554,30 @@ public class ContractorService {
 
     // ── STATS ─────────────────────────────────────────────────────────────
     public Map<String, Long> getStats() {
+        Employee emp = empRepo.findByUsername(currentUser())
+                .orElse(null);
+        boolean all = emp == null || emp.getRole() == com.axog.crm.enums.Role.SUPER_ADMIN
+                || "ALL".equalsIgnoreCase(emp.getAssignedDistricts());
+
+        List<String> d = emp != null ? emp.getDistrictList() : Collections.singletonList("__NEVER_MATCH__");
+        if (d.isEmpty())
+            d = Collections.singletonList("__NEVER_MATCH__");
+
         Map<String, Long> m = new LinkedHashMap<>();
-        m.put("total", contractorRepo.count());
-        m.put("active", contractorRepo.countByStatus(ContractorStatus.ACTIVE));
-        m.put("blocked", contractorRepo.countByStatus(ContractorStatus.BLOCKED));
-        m.put("expired", contractorRepo.countByStatus(ContractorStatus.SUBSCRIPTION_EXPIRED));
+        m.put("total", contractorRepo.countByFilters(null, all, d));
+        m.put("active", contractorRepo.countByFilters(ContractorStatus.ACTIVE, all, d));
+        m.put("blocked", contractorRepo.countByFilters(ContractorStatus.BLOCKED, all, d));
+        m.put("expired", contractorRepo.countByFilters(ContractorStatus.SUBSCRIPTION_EXPIRED, all, d));
+        m.put("pending", contractorRepo.countByFilters(ContractorStatus.PENDING_APPROVAL, all, d));
+        m.put("rejected", contractorRepo.countByFilters(ContractorStatus.DEACTIVATED, all, d));
+        m.put("lazyProfile", contractorRepo.countByFilters(ContractorStatus.LAZY_PROFILE, all, d));
         return m;
     }
 
     // ── helpers ───────────────────────────────────────────────────────────
     private Contractor findOrThrow(Long id) {
         return contractorRepo.findById(id)
-                .orElseThrow(() -> new RuntimeException("Contractor not found: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Contractor", "id", id));
     }
 
     private String blankNull(String s) {
@@ -283,5 +593,77 @@ public class ContractorService {
             audit.log("FREE_MEMBERSHIP_AUTO", "CONTRACTOR", c.getId(),
                     null, "FREE_5YEAR", "Auto-granted: 3 finals completed");
         }
+    }
+
+    private String saveFile(MultipartFile file) {
+        if (file == null || file.isEmpty()) return null;
+        try {
+            java.io.File dirFile = new java.io.File(uploadDir);
+            if (!dirFile.exists()) {
+                dirFile.mkdirs();
+            }
+            String fileName = java.util.UUID.randomUUID().toString() + "_" + file.getOriginalFilename().replaceAll("[^a-zA-Z0-9\\.\\-]", "_");
+            java.nio.file.Path path = java.nio.file.Paths.get(uploadDir, fileName);
+            java.nio.file.Files.copy(file.getInputStream(), path, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            return fileName;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+    @Transactional
+    public ContractorResponse updateDocuments(Long id, MultipartFile aadhar, MultipartFile aadharBack, MultipartFile bill, MultipartFile profile) {
+        Contractor c = findOrThrow(id);
+        validateDistrictAccess(c.getDistrict());
+
+        boolean updated = false;
+        if (aadhar != null && !aadhar.isEmpty()) {
+            c.setAadharImage(saveFile(aadhar));
+            updated = true;
+        }
+        if (aadharBack != null && !aadharBack.isEmpty()) {
+            c.setAadharBackImage(saveFile(aadharBack));
+            updated = true;
+        }
+        if (bill != null && !bill.isEmpty()) {
+            c.setElectricBillImage(saveFile(bill));
+            updated = true;
+        }
+        if (profile != null && !profile.isEmpty()) {
+            c.setProfileImage(saveFile(profile));
+            updated = true;
+        }
+
+        if (updated) {
+            c = contractorRepo.save(c);
+            audit.log("CONTRACTOR_DOCS_UPDATED", "CONTRACTOR", id,
+                    null, "Documents updated", null);
+        }
+
+        return ContractorResponse.from(c);
+    }
+    private void validateEnglishOnly(String... inputs) {
+        if (inputs == null) return;
+        for (String s : inputs) {
+            if (s != null && !s.trim().isEmpty()) {
+                if (!s.matches("^[\\x00-\\x7F]*$")) {
+                    throw new BadRequestException("Please enter information in English only. Marathi/Hindi or other languages are not allowed.");
+                }
+            }
+        }
+    }
+
+    private String cleanAndLimitDistricts(String val) {
+        if (val == null || val.trim().isEmpty()) return null;
+        String[] parts = val.split(",");
+        java.util.List<String> cleaned = java.util.Arrays.stream(parts)
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .collect(java.util.stream.Collectors.toList());
+        if (cleaned.size() > 2) {
+            throw new BadRequestException("You can select up to 2 service districts only.");
+        }
+        return String.join(",", cleaned);
     }
 }

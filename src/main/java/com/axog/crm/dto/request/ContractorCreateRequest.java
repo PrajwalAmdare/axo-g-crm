@@ -23,6 +23,7 @@ public class ContractorCreateRequest {
     private String email;
     private String homeAddress;
     private String officeAddress;
+    private String landmark;
 
     @NotBlank(message = "Pincode is required")
     @Size(min = 6, max = 6, message = "Pincode must be 6 digits")
@@ -33,6 +34,8 @@ public class ContractorCreateRequest {
 
     @NotBlank(message = "State is required")
     private String state;
+
+    private String area;
 
     private BigDecimal latitude;
     private BigDecimal longitude;
@@ -46,6 +49,7 @@ public class ContractorCreateRequest {
     private Integer experienceYears;
     private String gstNumber;
     private String workCategories; // "Civil,Structural"
+    private String workingPattern;
 
     private Integer grade = 0;
     private PackagePlan packagePlan = PackagePlan.BASIC;

@@ -1,0 +1,1166 @@
+<%@ page contentType="text/html;charset=UTF-8" %>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <%@ include file="/WEB-INF/views/layout/head.jsp" %>
+    <title>Smart Matching Engine — AXO-G CRM</title>
+</head>
+<body>
+    <div class="shell">
+        <%@ include file="/WEB-INF/views/layout/sidebar.jsp" %>
+        <div class="shell-main">
+            <%@ include file="/WEB-INF/views/layout/topbar.jsp" %>
+            <div class="page-body">
+
+                <div class="breadcrumb">
+                    <a href="${pageContext.request.contextPath}/admin/dashboard">Home</a>
+                    <span class="sep">/</span>
+                    <a href="${pageContext.request.contextPath}/admin/leads">Leads</a>
+                    <span class="sep">/</span>
+                    <span>Smart Matching Engine</span>
+                </div>
+
+                <div class="flex-between mb-3" style="align-items: center;">
+                    <div style="display: flex; align-items: center; gap: 12px;">
+                        <h2 class="page-title" style="margin-bottom: 0;">Smart Matching Engine</h2>
+                        <button class="btn btn-outline btn-xs" onclick="loadLeadQueue()" style="height: 28px; padding: 4px 10px; font-size: 11px; margin-bottom: 0;">Refresh</button>
+                    </div>
+                    <div class="muted small">Real-time ranking algorithm active</div>
+                </div>
+
+                <div class="card">
+                    <div class="card-body" style="padding: 0">
+                        <!-- Compact Filter Panel -->
+                        <div class="filter-panel">
+                            <!-- Search -->
+                            <div class="filter-item" style="flex: 1; min-width: 200px;">
+                                <input type="text" id="filter-search" class="form-input" placeholder="Search name, mobile, area..." style="font-size: 13px; height: 34px; padding: 6px 12px; margin-bottom: 0;">
+                            </div>
+                            
+                            <!-- Status Tabs -->
+                            <div class="filter-tabs">
+                                <button type="button" class="tab-btn active" data-status="ALL" onclick="setStatusTab('ALL')">
+                                    All <span class="badge-count" id="count-all">0</span>
+                                </button>
+                                <button type="button" class="tab-btn" data-status="HOT" onclick="setStatusTab('HOT')">
+                                    Hot <span class="badge-count" id="count-hot">0</span>
+                                </button>
+                                <button type="button" class="tab-btn" data-status="WARM" onclick="setStatusTab('WARM')">
+                                    Warm <span class="badge-count" id="count-warm">0</span>
+                                </button>
+                            </div>
+                            
+                            <!-- State Selector -->
+                            <div class="filter-item">
+                                <select id="filter-state" class="form-input" onchange="onFilterStateChange()" style="font-size: 12.5px; height: 34px; padding: 4px 8px; width: 140px; cursor: pointer; margin-bottom: 0;">
+                                    <option value="">All States</option>
+                                </select>
+                            </div>
+                            
+                            <!-- District Selector -->
+                            <div class="filter-item">
+                                <select id="filter-district" class="form-input" onchange="applyFilters()" style="font-size: 12.5px; height: 34px; padding: 4px 8px; width: 150px; cursor: pointer; margin-bottom: 0;">
+                                    <option value="">All Districts</option>
+                                </select>
+                            </div>
+                            
+                            <!-- Date Range -->
+                            <div class="filter-item" style="font-size: 12px; color: #64748b;">
+                                <span>Date:</span>
+                                <input type="date" id="filter-date-from" class="form-input" onchange="applyFilters()" style="font-size: 12px; height: 34px; padding: 4px 8px; width: 130px; margin-bottom: 0;">
+                                <span>to</span>
+                                <input type="date" id="filter-date-to" class="form-input" onchange="applyFilters()" style="font-size: 12px; height: 34px; padding: 4px 8px; width: 130px; margin-bottom: 0;">
+                            </div>
+
+                            <!-- Clear Button -->
+                            <button type="button" class="btn btn-outline btn-xs" onclick="resetFilters()" style="height: 34px; padding: 6px 10px; font-size: 12px; display: inline-flex; align-items: center; justify-content: center;">Reset</button>
+                        </div>
+
+                        <!-- Leads Queue List -->
+                        <div id="lead-queue">
+                            <div class="spin-wrap"><div class="spin"></div></div>
+                        </div>
+                        <div class="pagination" id="pg-bar" style="display:none; justify-content: center; align-items: center; gap: 15px; margin-top: 15px; padding-bottom: 15px;">
+                            <div class="pg-info" id="pg-info" style="font-size: 13px; color: #64748b;"></div>
+                            <button class="pg-btn" id="pg-prev" style="padding: 4px 10px;">&#8592;</button>
+                            <div id="pg-nums" style="display:flex;gap:4px"></div>
+                            <button class="pg-btn" id="pg-next" style="padding: 4px 10px;">&#8594;</button>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- Match Results Modal -->
+    <div class="modal-bg" id="mod-results">
+        <div class="modal" style="width: 98%; max-width: 98%;">
+            <div class="modal-hd" style="display: flex; align-items: center; justify-content: space-between; gap: 15px; width: 100%; box-sizing: border-box; flex-wrap: wrap;">
+                <div style="display: flex; align-items: center; gap: 12px; flex: 1; flex-wrap: wrap;">
+                    <div class="modal-title" style="white-space: nowrap; margin-bottom: 0; font-size: 14px; font-weight: 700;">Ranked Contractor Results</div>
+                    <div id="modal-header-details" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1;"></div>
+                </div>
+                <div class="modal-x" onclick="Modal.close('mod-results')" style="margin-left: auto;">&#10005;</div>
+            </div>
+            <div class="modal-bd" id="modal-results-body" style="max-height: 85vh; overflow-y: auto;">
+                <!-- Results will be rendered here -->
+            </div>
+            <div class="modal-ft">
+                <button class="btn btn-outline" onclick="Modal.close('mod-results')">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Lead Detail Modal -->
+    <div class="modal-bg" id="mod-lead-detail">
+        <div class="modal" style="max-width: 600px;">
+            <div class="modal-hd">
+                <div class="modal-title">Lead Details</div>
+                <div class="modal-x" onclick="Modal.close('mod-lead-detail')">&#10005;</div>
+            </div>
+            <div class="modal-bd" style="max-height: 70vh; overflow-y: auto; padding: 15px;">
+                <table style="width: 100%; border-collapse: collapse; text-align: left;">
+                    <tbody id="lead-detail-body">
+                    </tbody>
+                </table>
+            </div>
+            <div class="modal-ft">
+                <button class="btn btn-outline" onclick="Modal.close('mod-lead-detail')">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Follow-up History Modal -->
+    <div class="modal-bg" id="mod-history">
+        <div class="modal" style="max-width: 600px;">
+            <div class="modal-hd">
+                <div class="modal-title" id="history-modal-title">Follow-up History</div>
+                <div class="modal-x" onclick="Modal.close('mod-history')">&#10005;</div>
+            </div>
+            <div class="modal-bd" style="max-height: 70vh; overflow-y: auto; padding: 15px;">
+                <div id="history-timeline" style="position: relative; padding-left: 20px; border-left: 2px solid #e2e8f0; margin-left: 10px;">
+                    <!-- Timeline items will be rendered here dynamically -->
+                </div>
+            </div>
+            <div class="modal-ft">
+                <button class="btn btn-outline" onclick="Modal.close('mod-history')">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Reminder & Note Modal -->
+    <div class="modal-bg" id="mod-follow-up">
+        <div class="modal" style="max-width: 500px;">
+            <div class="modal-hd">
+                <div class="modal-title">Update Reminder & Note</div>
+                <div class="modal-x" onclick="Modal.close('mod-follow-up')">&#10005;</div>
+            </div>
+            <form id="follow-up-form" onsubmit="saveFollowUp(event)">
+                <div class="modal-bd">
+                    <input type="hidden" id="edit-lead-id">
+                    
+                    <div class="form-row mb-2">
+                        <label class="form-label">Reminder Date</label>
+                        <input type="date" id="edit-follow-date" class="form-input">
+                    </div>
+                    
+                    <div class="form-row mb-2">
+                        <label class="form-label">Note</label>
+                        <textarea id="edit-follow-note" class="form-input" rows="2" placeholder="Reason..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-ft">
+                    <button type="button" class="btn btn-outline" onclick="Modal.close('mod-follow-up')">Close</button>
+                    <button type="submit" class="btn btn-primary">Update Details</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <%@ include file="/WEB-INF/views/layout/scripts.jsp" %>
+    <script>
+                // Fallback for API, Toast, Modal if admin.js fails to load
+                if (typeof API === 'undefined') {
+                    var API = (function () {
+                        function token() { return sessionStorage.getItem('crm_token') || ''; }
+                        function hdr() { return { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token() }; }
+                        function go(url, opts) {
+                            var finalUrl = url;
+                            if (url.startsWith('/') && window.CONTEXT_PATH && !url.startsWith(window.CONTEXT_PATH + '/')) {
+                                if (url !== window.CONTEXT_PATH) finalUrl = window.CONTEXT_PATH + url;
+                            }
+                            return fetch(finalUrl, opts).then(function (r) {
+                                return r.json().then(function (d) {
+                                    if (!r.ok || !d.success) throw new Error(d.error || d.message || 'Error');
+                                    return d;
+                                });
+                            });
+                        }
+                        return {
+                            get: function (u) { return go(u, { headers: hdr() }); },
+                            post: function (u, b) { return go(u, { method: 'POST', headers: hdr(), body: JSON.stringify(b) }); },
+                            put: function (u, b) { return go(u, { method: 'PUT', headers: hdr(), body: JSON.stringify(b) }); },
+                            del: function (u) { return go(u, { method: 'DELETE', headers: hdr() }); }
+                        };
+                    })();
+                }
+                if (typeof Toast === 'undefined') {
+                    var Toast = (function () {
+                        var el;
+                        function box() {
+                            if (!el) { el = document.createElement('div'); el.id = 'toasts'; document.body.appendChild(el); }
+                            return el;
+                        }
+                        function show(msg, cls, ms) {
+                            var t = document.createElement('div');
+                            t.className = 'toast ' + cls;
+                            t.textContent = msg;
+                            box().appendChild(t);
+                            setTimeout(function () {
+                                t.style.transition = 'opacity .3s';
+                                t.style.opacity = '0';
+                                setTimeout(function () { t.remove(); }, 300);
+                            }, ms || 3500);
+                        }
+                        return {
+                            ok: function (m) { show(m, 'toast-ok'); },
+                            err: function (m) { show(m, 'toast-err'); },
+                            warn: function (m) { show(m, 'toast-warn'); },
+                            info: function (m) { show(m, 'toast-info'); }
+                        };
+                    })();
+                }
+                if (typeof Modal === 'undefined') {
+                    var Modal = {
+                        open: function (id) { var el = document.getElementById(id); if (el) el.classList.add('show'); },
+                        close: function (id) { var el = document.getElementById(id); if (el) el.classList.remove('show'); }
+                    };
+                }
+                
+        function fmtDate(dateStr) {
+            if (!dateStr) return '';
+            const date = new Date(dateStr);
+            const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+            return date.getDate() + ' ' + months[date.getMonth()] + ' ' + date.getFullYear();
+        }
+
+        let activeLeads = [];
+        let currentStatusTab = 'ALL';
+        let currentViewMode = 'grid'; // 'grid' or 'list'
+        let S = { page: 0, size: 20 };
+
+        document.addEventListener('DOMContentLoaded', function () {
+            document.getElementById('nav-leads-matching').classList.add('active');
+            if(document.getElementById('topbar-title')) document.getElementById('topbar-title').textContent = 'Matching Engine';
+            
+            // Fetch states for filter dropdown
+            loadStatesForFilter();
+            
+            // Wire up debounced search input
+            const searchInput = document.getElementById('filter-search');
+            if (searchInput) {
+                searchInput.addEventListener('input', debounce(function () {
+                    applyFilters();
+                }, 250));
+            }
+            
+            loadLeadQueue();
+            
+            document.getElementById('pg-prev').addEventListener('click', function () { if (S.page > 0) { S.page--; loadLeadQueue(); } });
+            document.getElementById('pg-next').addEventListener('click', function () { S.page++; loadLeadQueue(); });
+        });
+
+        function loadLeadQueue() {
+            const el = document.getElementById('lead-queue');
+            el.innerHTML = '<div class="spin-wrap"><div class="spin"></div></div>';
+            
+            let statusQuery = '';
+            if (currentStatusTab === 'ALL') statusQuery = 'HOT,WARM';
+            else statusQuery = currentStatusTab;
+            
+            const q = new URLSearchParams();
+            q.append('assignStatus', 'UNASSIGNED,EXPIRED,RECALLED,SEND,SENT');
+            q.append('status', statusQuery);
+            q.append('page', S.page);
+            q.append('size', S.size);
+            
+            const query = (document.getElementById('filter-search').value || '').trim();
+            if (query) q.append('search', query);
+            
+            const stateVal = document.getElementById('filter-state').value;
+            if (stateVal) q.append('stateName', stateVal);
+            
+            const districtVal = document.getElementById('filter-district').value;
+            if (districtVal) q.append('district', districtVal);
+            
+            const dateFromVal = document.getElementById('filter-date-from').value;
+            if (dateFromVal) q.append('fromDate', dateFromVal);
+            
+            const dateToVal = document.getElementById('filter-date-to').value;
+            if (dateToVal) q.append('toDate', dateToVal);
+            
+            API.get((window.CONTEXT_PATH || '') + '/api/admin/leads?' + q.toString()).then(r => {
+                activeLeads = r.data.content || [];
+                renderLeadsList(activeLeads);
+                renderPagination(r.data);
+                updateTabCounts();
+            }).catch(err => {
+                el.innerHTML = '<div class="muted text-center" style="padding:20px">Failed to load leads queue: ' + err.message + '</div>';
+            });
+        }
+
+        function updateTabCounts() {
+            API.get((window.CONTEXT_PATH || '') + '/api/admin/leads/counts').then(r => {
+                if (r.data) {
+                    const allCount = (r.data.HOT || 0) + (r.data.WARM || 0);
+                    const hotCount = r.data.HOT || 0;
+                    const warmCount = r.data.WARM || 0;
+
+                    document.getElementById('count-all').textContent = allCount;
+                    document.getElementById('count-hot').textContent = hotCount;
+                    document.getElementById('count-warm').textContent = warmCount;
+                }
+            });
+        }
+
+        function setStatusTab(status) {
+            currentStatusTab = status;
+            document.querySelectorAll('.filter-tabs .tab-btn').forEach(btn => {
+                if (btn.getAttribute('data-status') === status) {
+                    btn.classList.add('active');
+                } else {
+                    btn.classList.remove('active');
+                }
+            });
+            applyFilters();
+        }
+
+        function loadStatesForFilter() {
+            API.get((window.CONTEXT_PATH || '') + '/api/location/states').then(r => {
+                const sel = document.getElementById('filter-state');
+                sel.innerHTML = '<option value="">All States</option>';
+                if (r.data) {
+                    r.data.forEach(s => {
+                        const opt = document.createElement('option');
+                        opt.value = s.stateName;
+                        opt.textContent = s.stateName;
+                        opt.setAttribute('data-id', s.stateId);
+                        sel.appendChild(opt);
+                    });
+                }
+            }).catch(err => {
+                console.error("Failed to load states:", err);
+            });
+        }
+
+        function onFilterStateChange() {
+            const sel = document.getElementById('filter-state');
+            const opt = sel.options[sel.selectedIndex];
+            const stateId = opt ? opt.getAttribute('data-id') : null;
+            const dSel = document.getElementById('filter-district');
+
+            if (!stateId) {
+                dSel.innerHTML = '<option value="">All Districts</option>';
+                applyFilters();
+                return;
+            }
+
+            dSel.innerHTML = '<option value="">Loading...</option>';
+            API.get((window.CONTEXT_PATH || '') + '/api/location/districts/' + stateId).then(r => {
+                dSel.innerHTML = '<option value="">All Districts</option>';
+                if (r.data) {
+                    r.data.forEach(d => {
+                        const opt = document.createElement('option');
+                        opt.value = d.districtName;
+                        opt.textContent = d.districtName;
+                        dSel.appendChild(opt);
+                    });
+                }
+                applyFilters();
+            }).catch(err => {
+                console.error("Failed to load districts:", err);
+                dSel.innerHTML = '<option value="">All Districts</option>';
+                applyFilters();
+            });
+        }
+
+        function applyFilters() {
+            S.page = 0;
+            loadLeadQueue();
+        }
+
+        function renderLeadsList(list) {
+            const el = document.getElementById('lead-queue');
+            if (activeLeads.length === 0) {
+                el.innerHTML = '<div style="padding:40px;text-align:center" class="muted">No pending HOT or WARM leads needing assignment</div>';
+                return;
+            }
+            if (!list || list.length === 0) {
+                el.innerHTML = '<div style="padding:40px;text-align:center" class="muted">No matching leads found for the selected filters</div>';
+                return;
+            }
+            
+            let html = '<div class="tbl-wrap"><table><thead><tr><th>ID</th><th>Customer</th><th>Location</th><th>Work Details</th><th>Reminder and Contractor</th><th>Status</th><th>Action</th></tr></thead><tbody>';
+            
+            for (let i = 0; i < list.length; i++) {
+                let l = list[i];
+                let stCls = l.status === 'HOT' ? 'b-HOT' : 'b-WARM';
+                let stLbl = l.status || 'WARM';
+                
+                html += '<tr>' +
+                    '<td><a href="javascript:void(0);" onclick="openLeadDetail(' + l.id + ')" title="View Details" style="font-weight: 500;">#' + l.id + '</a></td>' +
+                    '<td>' +
+                        '<div class="fw">' + esc(l.customerName) + '</div>' +
+                        '<div class="xsmall" style="color: #4b5563; font-weight: 500; margin-top: 2px;">📞 ' + esc(l.mobile || '—') + (l.alternativeMobile ? ' / ' + esc(l.alternativeMobile) : '') + '</div>' +
+                        '<div class="muted xsmall" style="margin-top: 1px;">By: ' + esc(l.createdBy || 'System') + ' &middot; Created: ' + fmtDate(l.createdAt) + '</div>' +
+                        (l.assignedEmployeeName ? '<div class="muted xsmall" style="color: #6366f1; font-weight: 500; margin-top: 1px;">Agent: ' + esc(l.assignedEmployeeName) + '</div>' : '') +
+                    '</td>' +
+                    '<td>' +
+                        '<div>' + esc(l.district) + (l.pincode ? ' (' + esc(l.pincode) + ')' : '') + (l.state ? ', ' + esc(l.state) : '') + '</div>' +
+                        (l.address ? '<div class="muted xsmall lead-address" style="margin-top: 2px;" title="' + esc(l.address) + '">' + esc(l.address) + '</div>' : '') +
+                    '</td>' +
+                    '<td>' +
+                        '<div class="fw">' + esc(l.constructionWork || '—') + '</div>' +
+                        '<div class="muted xsmall" style="margin-top: 1px;">' + esc(l.workArea || '—') + ' Sq. ft &middot; ' + esc(l.workDate || '—') + ' &middot; ' + esc(l.budget || '—') + (l.workingPattern ? ' (' + esc(l.workingPattern) + ')' : '') + '</div>' +
+                    '</td>' +
+                    '<td>' +
+                        '<div class="xsmall" style="color: #475569; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">' +
+                            '<span>📅 Sent: <strong>' + (l.lastSentAt ? fmtDT(l.lastSentAt) : '—') + '</strong> (Total: <span class="badge" style="background:#e0e7ff; color:#4338ca; font-size:9.5px; padding:0.5px 4px; border-radius:3px; font-weight:600;">' + (l.totalContractorsSent || 0) + '</span>)</span>' +
+                            '<button class="btn btn-outline btn-xs" onclick="openHistoryModal(' + l.id + ', \'' + esc(l.customerName) + '\')" style="padding: 1px 4px !important; height: 18px; font-size: 9.5px !important; line-height: 1; margin-bottom: 0; display: inline-flex; align-items: center; gap: 3px;" title="View Follow-up History"><svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>History</button>' +
+                            (l.followUpDate 
+                                ? '<span style="color: #b45309; font-weight: 500; display: inline-flex; align-items: center; gap: 3px;">📅 ' + esc(l.followUpDate) + ' <button class="btn-icon" onclick="openFollowUpModal(' + l.id + ')" style="padding: 1px; color: #64748b; margin-bottom: 0;" title="Edit Reminder"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button></span>' 
+                                : '<span class="muted" style="display: inline-flex; align-items: center; gap: 3px;">📅 No Reminder <button class="btn-icon" onclick="openFollowUpModal(' + l.id + ')" style="padding: 1px; color: #6366f1; margin-bottom: 0;" title="Add Reminder"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v8"/><path d="M8 12h8"/></svg></button></span>') +
+                        '</div>' +
+                        (l.note ? '<div class="muted xsmall lead-note" style="margin-top: 3px; padding: 2px 4px;" title="' + esc(l.note) + '">📝 ' + esc(l.note) + '</div>' : '') +
+                    '</td>' +
+                    '<td><span class="badge ' + stCls + '">' + stLbl + '</span></td>' +
+                    '<td>' +
+                        '<button class="btn btn-primary btn-xs" onclick="runMatching(' + l.id + ')">' +
+                            'Match' +
+                        '</button>' +
+                    '</td>' +
+                '</tr>';
+            }
+            
+            html += '</tbody></table></div>';
+            el.innerHTML = html;
+        }
+
+        function openLeadDetail(id) {
+            const l = activeLeads.find(x => x.id === id);
+            if (!l) return;
+            
+            const tbody = document.getElementById('lead-detail-body');
+            tbody.innerHTML = 
+                '<tr><td style="padding: 10px 8px; font-weight: 600; width: 35%; border-bottom: 1px solid #e2e8f0; color: #475569;">ID</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0; font-weight: 500;">#' + l.id + '</td></tr>' +
+                '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Customer Name</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0;">' + esc(l.customerName) + '</td></tr>' +
+                '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Mobile</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0;">' + esc(l.mobile) + (l.alternativeMobile ? ' / ' + esc(l.alternativeMobile) : '') + '</td></tr>' +
+                '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Status</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0;"><span class="badge ' + (l.status === 'HOT' ? 'b-HOT' : 'b-WARM') + '">' + (l.status || 'WARM') + '</span></td></tr>' +
+                '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Location</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0;">' + esc(l.district) + (l.pincode ? ' - ' + esc(l.pincode) : '') + (l.state ? ', ' + esc(l.state) : '') + '</td></tr>' +
+                '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Address</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0;">' + esc(l.address || '—') + '</td></tr>' +
+                '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Construction Work</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0;">' + esc(l.constructionWork || '—') + '</td></tr>' +
+                '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Work Area</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0;">' + esc(l.workArea || '—') + ' Sq. ft</td></tr>' +
+                '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Working Pattern</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0;">' + esc(l.workingPattern || '—') + '</td></tr>' +
+                '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Budget</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0;">' + esc(l.budget || '—') + '</td></tr>' +
+                '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Work Start Date</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0;">' + esc(l.workDate || '—') + '</td></tr>' +
+                '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Assigned To (Agent)</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0;">' + esc(l.assignedEmployeeName || 'Unassigned') + '</td></tr>' +
+                '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Created At</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0;">' + fmtDate(l.createdAt) + '</td></tr>' +
+                '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Note</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0; white-space: pre-wrap;">' + esc(l.note || '—') + '</td></tr>';
+            
+            Modal.open('mod-lead-detail');
+        }
+
+        function resetFilters() {
+            document.getElementById('filter-search').value = '';
+            document.getElementById('filter-state').value = '';
+            document.getElementById('filter-district').value = '';
+            document.getElementById('filter-date-from').value = '';
+            document.getElementById('filter-date-to').value = '';
+            S.page = 0;
+            loadLeadQueue();
+        }
+        
+        function renderPagination(p) {
+            var bar = document.getElementById('pg-bar');
+            if (p.totalElements === 0) { bar.style.display = 'none'; return; }
+            bar.style.display = 'flex';
+            var from = p.number * p.size + 1, to = Math.min(from + p.size - 1, p.totalElements);
+            document.getElementById('pg-info').textContent = 'Showing ' + from + '–' + to + ' of ' + p.totalElements;
+            document.getElementById('pg-prev').disabled = p.first;
+            document.getElementById('pg-next').disabled = p.last;
+            var nums = document.getElementById('pg-nums'); nums.innerHTML = '';
+            var s = Math.max(0, p.number - 2), e = Math.min(p.totalPages - 1, s + 4);
+            for (var i = s; i <= e; i++) {
+                (function (pg) {
+                    var b = document.createElement('button');
+                    b.className = 'pg-btn' + (pg === p.number ? ' on' : '');
+                    b.textContent = pg + 1;
+                    b.addEventListener('click', function () { S.page = pg; loadLeadQueue(); });
+                    nums.appendChild(b);
+                })(i);
+            }
+        }
+
+        let currentLead = null;
+        let currentContractors = [];
+        let currentAssignedIds = [];
+
+        function runMatching(leadId) {
+            const body = document.getElementById('modal-results-body');
+            body.innerHTML = '<div class="spin-wrap"><div class="spin"></div>&nbsp; Running Algorithms...</div>';
+            Modal.open('mod-results');
+
+            Promise.all([
+                API.get((window.CONTEXT_PATH || '') + '/api/admin/leads/' + leadId),
+                API.get((window.CONTEXT_PATH || '') + '/api/admin/leads/' + leadId + '/contractors'),
+                API.get((window.CONTEXT_PATH || '') + '/api/admin/leads/' + leadId + '/assignments')
+            ]).then(responses => {
+                currentLead = responses[0].data;
+                currentContractors = responses[1].data || [];
+                const assignments = responses[2].data || [];
+                currentAssignedIds = assignments.map(a => a.contractorId);
+
+                if (currentContractors.length === 0) {
+                    body.innerHTML = '<div style="padding:60px;text-align:center" class="muted">No matching contractors in ' + esc(currentLead.district || 'this area') + '</div>';
+                    return;
+                }
+
+            // Render details into modal header beside title
+            const headerDetails = document.getElementById('modal-header-details');
+            if (headerDetails) {
+                headerDetails.innerHTML = 
+                    // Lead Main Info
+                    '<div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-left: 8px; border-left: 1px solid #e2e8f0; padding-left: 8px;">' +
+                        '<span style="font-size: 11.5px; color: #64748b; font-weight: 500;">Lead:</span>' +
+                        '<strong style="font-size: 12.5px; color: #0f172a;">' + esc(currentLead.customerName) + '</strong>' +
+                        '<span class="badge b-HOT" style="font-size: 9.5px; font-weight: 600; padding: 1.5px 5px; border-radius: 4px; line-height: 1;">' + esc(currentLead.district) + '</span>' +
+                    '</div>' +
+                    
+                    // Compact Metadata Tags
+                    '<div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 10.5px; color: #475569; margin-left: 4px;">' +
+                        '<span style="display: inline-flex; align-items: center; gap: 3px; background: #f1f5f9; padding: 1.5px 5px; border-radius: 4px;" title="Mobile">📞 <strong>' + esc(currentLead.mobile || '—') + '</strong></span>' +
+                        '<span style="display: inline-flex; align-items: center; gap: 3px; background: #f1f5f9; padding: 1.5px 5px; border-radius: 4px;" title="Work">🏗️ <span>' + esc(currentLead.constructionWork || '—') + '</span></span>' +
+                        '<span style="display: inline-flex; align-items: center; gap: 3px; background: #f1f5f9; padding: 1.5px 5px; border-radius: 4px;" title="Area">📐 <span>' + esc(currentLead.workArea ? currentLead.workArea + ' Sq. ft' : '— Sq. ft') + '</span></span>' +
+                        '<span style="display: inline-flex; align-items: center; gap: 3px; background: #f1f5f9; padding: 1.5px 5px; border-radius: 4px;" title="Month">📅 <span>' + esc(currentLead.workDate || '—') + '</span></span>' +
+                        '<span style="display: inline-flex; align-items: center; gap: 3px; background: #f1f5f9; padding: 1.5px 5px; border-radius: 4px;" title="Budget">💰 <strong>' + esc(currentLead.budget || '—') + '</strong></span>' +
+                        '<span style="display: inline-flex; align-items: center; gap: 3px; background: #f1f5f9; padding: 1.5px 5px; border-radius: 4px;" title="' + esc(currentLead.address || '—') + '">📍 <span>' + esc(currentLead.address || '—') + '</span></span>' +
+                    '</div>' +
+                    
+                    // Count Badge
+                    '<div class="badge b-WARM" id="contractor-count-badge" style="font-weight: 600; padding: 2px 6px; border-radius: 4px; font-size: 10px; line-height: 1; margin-left: 6px;">' + currentContractors.length + ' Found</div>';
+            }
+
+            let html = '<div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px; width: 100%;">' +
+                    '<div style="flex: 1; position: relative;">' +
+                        '<input type="text" id="contractor-search" placeholder="Search contractor name, firm, package, score..." oninput="filterContractors()" ' +
+                               'style="width: 100%; height: 34px; padding: 6px 12px 6px 32px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 12.5px; outline: none; transition: border-color 0.2s; box-sizing: border-box;">' +
+                        '<svg style="position: absolute; left: 10px; top: 9px; color: #94a3b8;" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>' +
+                    '</div>' +
+                    '<div style="display: flex; align-items: center; background: #f1f5f9; padding: 2px; border-radius: 8px; border: 1px solid #e2e8f0; height: 34px; box-sizing: border-box; flex-shrink: 0;">' +
+                        '<button class="view-mode-btn ' + (currentViewMode === 'grid' ? 'active' : '') + '" data-mode="grid" onclick="setViewMode(\'grid\')" title="Compact Grid View">' +
+                            '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:block; margin:0;"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>' +
+                            '<span style="font-size:11px; font-weight:600;">Grid</span>' +
+                        '</button>' +
+                        '<button class="view-mode-btn ' + (currentViewMode === 'list' ? 'active' : '') + '" data-mode="list" onclick="setViewMode(\'list\')" title="Dense List View">' +
+                            '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:block; margin:0;"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>' +
+                            '<span style="font-size:11px; font-weight:600;">List</span>' +
+                        '</button>' +
+                    '</div>' +
+                '</div>' +
+                '<div id="contractors-display-container"></div>';
+                
+                body.innerHTML = html;
+                filterContractors();
+            }).catch(e => {
+                body.innerHTML = '<div class="muted text-center" style="padding:20px">Failed to load: ' + e.message + '</div>';
+            });
+        }
+
+        function setViewMode(mode) {
+            currentViewMode = mode;
+            document.querySelectorAll('.view-mode-btn').forEach(btn => {
+                if (btn.getAttribute('data-mode') === mode) {
+                    btn.classList.add('active');
+                } else {
+                    btn.classList.remove('active');
+                }
+            });
+            filterContractors();
+        }
+
+        function filterContractors() {
+            const query = (document.getElementById('contractor-search').value || '').toLowerCase().trim();
+            let filtered = currentContractors;
+            
+            if (query) {
+                filtered = currentContractors.filter(c => {
+                    return (c.contractorName && c.contractorName.toLowerCase().includes(query)) ||
+                           (c.firmName && c.firmName.toLowerCase().includes(query)) ||
+                           (c.packageName && c.packageName.toLowerCase().includes(query)) ||
+                           (c.matchScore && c.matchScore.toString().includes(query)) ||
+                           (c.grade && c.grade.toString().includes(query));
+                });
+                document.getElementById('contractor-count-badge').textContent = filtered.length + ' / ' + currentContractors.length + ' Filtered';
+            } else {
+                document.getElementById('contractor-count-badge').textContent = currentContractors.length + ' Found';
+            }
+            
+            renderContractorResults(filtered);
+        }
+
+        function renderContractorResults(list) {
+            if (currentViewMode === 'grid') {
+                renderContractorGrid(list);
+            } else {
+                renderContractorList(list);
+            }
+        }
+
+        function fmtDateShort(dateStr) {
+            if (!dateStr) return '';
+            const date = new Date(dateStr);
+            const d = date.getDate();
+            const m = date.getMonth() + 1;
+            const y = date.getFullYear().toString().substr(-2);
+            return (d < 10 ? '0' + d : d) + '/' + (m < 10 ? '0' + m : m) + '/' + y;
+        }
+
+        function renderContractorGrid(list) {
+            const container = document.getElementById('contractors-display-container');
+            if (!list || list.length === 0) {
+                container.innerHTML = '<div style="padding: 40px; text-align: center;" class="muted">No matching contractors found for current search.</div>';
+                return;
+            }
+            
+            let html = '<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 8px;">';
+            html += list.map((c, i) => {
+                let stars = '';
+                for (let j = 1; j <= 5; j++) stars += '<span style="color:' + (j <= c.grade ? '#f59e0b' : '#d1d5db') + '; font-size: 11px;">★</span>';
+                
+                var isSent = currentAssignedIds.includes(c.id);
+                var btnText = isSent ? 'Send Again' : 'Send';
+                var btnClass = isSent ? 'btn btn-outline btn-xs' : 'btn btn-primary btn-xs';
+                
+                const origIndex = currentContractors.findIndex(item => item.id === c.id);
+                const displayNum = origIndex !== -1 ? (origIndex + 1) : (i + 1);
+
+                return '<div class="contractor-grid-card">' +
+                    '<div class="flex-between" style="align-items: flex-start; width: 100%;">' +
+                      '<div style="width: 100%;">' +
+                        '<div class="fw" style="font-size: 12.5px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">' +
+                          '<span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:' + (c.packageColor || '#cbd5e1') + '; flex-shrink:0;"></span>' +
+                          '<span class="contractor-title-text" style="word-break: break-word;" title="' + esc(c.contractorName) + '">' + displayNum + '. ' + esc(c.contractorName || 'Unknown') + '</span>' +
+                          (isSent ? '<span class="badge" style="background:#fee2e2;color:#991b1b;font-size:9.5px;padding:1px 4px;margin-left:auto;flex-shrink:0; line-height: 1;">Sent</span>' : '') +
+                        '</div>' +
+                        '<div class="muted small" style="font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px;" title="' + esc(c.firmName) + '">' + esc(c.firmName || '—') + '</div>' +
+                        '<div class="muted small" style="font-size: 10px; color: #64748b; margin-top: 1px;">' + esc(c.packageName || 'Basic') + (c.subscriptionExpiry ? ' &middot; Exp ' + fmtDateShort(c.subscriptionExpiry) : '') + '</div>' +
+                        '<div class="small mt-1" style="font-size: 11px; color: #4b5563; padding-top: 4px; border-top: 1px dashed #f1f5f9; margin-top: 4px;">' +
+                          'Score: <strong style="color:#4f46e5;">' + (c.matchScore || 0) + '%</strong>' +
+                          ' &middot; ' + stars +
+                          '<br>' +
+                          'Dist: <strong>' + (c.distanceKm ? c.distanceKm + ' km' : '0 km') + '</strong>' +
+                          ' &middot; Sent: <strong>' + (c.totalLeadsSent || 0) + '</strong>' +
+                        '</div>' +
+                      '</div>' +
+                    '</div>' +
+                    '<div style="margin-top: 6px;">' +
+                      '<button onclick="assign(' + currentLead.id + ', ' + c.id + ')" class="' + btnClass + '" style="padding: 3px 8px; font-size: 10.5px; width: 100%; justify-content: center; height: 26px; line-height: 1;">' + btnText + '</button>' +
+                    '</div>' +
+                '</div>';
+            }).join('');
+            html += '</div>';
+            container.innerHTML = html;
+        }
+
+        function renderContractorList(list) {
+            const container = document.getElementById('contractors-display-container');
+            if (!list || list.length === 0) {
+                container.innerHTML = '<div style="padding: 40px; text-align: center;" class="muted">No matching contractors found for current search.</div>';
+                return;
+            }
+            
+            let html = '<div class="tbl-wrap dense-tbl" style="max-height: calc(85vh - 200px); overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px;">' +
+                '<table style="width:100%; border-collapse:collapse; font-size:12px;">' +
+                '<thead>' +
+                    '<tr style="background:#f8fafc; border-bottom:1px solid #e2e8f0; position:sticky; top:0; z-index:5; box-shadow: inset 0 -1px 0 #e2e8f0;">' +
+                        '<th style="padding:6px 8px; text-align:left; width:35px;">#</th>' +
+                        '<th style="padding:6px 8px; text-align:left;">Contractor & Firm</th>' +
+                        '<th style="padding:6px 8px; text-align:left; width:100px;">Package</th>' +
+                        '<th style="padding:6px 8px; text-align:center; width:90px;">Match Score</th>' +
+                        '<th style="padding:6px 8px; text-align:center; width:90px;">Rating</th>' +
+                        '<th style="padding:6px 8px; text-align:center; width:80px;">Distance</th>' +
+                        '<th style="padding:6px 8px; text-align:center; width:65px;">Leads</th>' +
+                        '<th style="padding:6px 8px; text-align:center; width:75px;">Status</th>' +
+                        '<th style="padding:6px 8px; text-align:center; width:85px;">Action</th>' +
+                    '</tr>' +
+                '</thead>' +
+                '<tbody>';
+                
+            for (let i = 0; i < list.length; i++) {
+                let c = list[i];
+                let stars = '';
+                for (let j = 1; j <= 5; j++) {
+                    stars += '<span style="color:' + (j <= c.grade ? '#f59e0b' : '#d1d5db') + '; font-size:10.5px;">★</span>';
+                }
+                
+                var isSent = currentAssignedIds.includes(c.id);
+                var btnText = isSent ? 'Send Again' : 'Send';
+                var btnClass = isSent ? 'btn btn-outline btn-xs' : 'btn btn-primary btn-xs';
+                
+                const origIndex = currentContractors.findIndex(item => item.id === c.id);
+                const displayNum = origIndex !== -1 ? (origIndex + 1) : (i + 1);
+                
+                let rowBg = isSent ? 'rgba(239, 246, 255, 0.25)' : '#ffffff';
+                
+                html += '<tr style="background:' + rowBg + ';">' +
+                    '<td style="padding:6px 8px; font-weight:600; color:#64748b;">' + displayNum + '</td>' +
+                    '<td style="padding:6px 8px;">' +
+                        '<div style="display:flex; align-items:center; gap:6px; font-weight:600; color:#1e293b;">' +
+                            '<span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:' + (c.packageColor || '#cbd5e1') + '; flex-shrink:0;"></span>' +
+                            '<span>' + esc(c.contractorName || 'Unknown') + '</span>' +
+                        '</div>' +
+                        (c.firmName ? '<div class="muted" style="font-size:10.5px; padding-left:13px; color:#64748b;">' + esc(c.firmName) + '</div>' : '') +
+                    '</td>' +
+                    '<td style="padding:6px 8px;">' +
+                        '<div style="font-weight:500; color:#475569;">' + esc(c.packageName || 'Basic') + '</div>' +
+                        (c.subscriptionExpiry ? '<div class="muted" style="font-size:9.5px; color:#94a3b8;">Exp: ' + fmtDateShort(c.subscriptionExpiry) + '</div>' : '') +
+                    '</td>' +
+                    '<td style="padding:6px 8px; text-align:center; font-weight:700; color:#4f46e5; font-size:12.5px;">' +
+                        (c.matchScore || 0) + '%' +
+                    '</td>' +
+                    '<td style="padding:6px 8px; text-align:center; white-space:nowrap;">' +
+                        stars +
+                    '</td>' +
+                    '<td style="padding:6px 8px; text-align:center; font-weight:500; color:#334155;">' +
+                        (c.distanceKm ? c.distanceKm + ' km' : '0 km') +
+                    '</td>' +
+                    '<td style="padding:6px 8px; text-align:center; font-weight:500; color:#64748b;">' +
+                        (c.totalLeadsSent || 0) +
+                    '</td>' +
+                    '<td style="padding:6px 8px; text-align:center;">' +
+                        (isSent ? '<span class="badge" style="background:#fee2e2; color:#991b1b; font-size:9px; padding:1px 4px; border-radius:4px; line-height: 1;">Sent</span>' : '<span class="badge" style="background:#f1f5f9; color:#64748b; font-size:9px; padding:1px 4px; border-radius:4px; line-height: 1;">Pending</span>') +
+                    '</td>' +
+                    '<td style="padding:6px 8px; text-align:center;">' +
+                        '<button onclick="assign(' + currentLead.id + ', ' + c.id + ')" class="' + btnClass + '" style="padding: 2px 6px; font-size: 10px; width: 100%; height: 22px; justify-content: center; line-height: 1; margin-bottom:0;">' + btnText + '</button>' +
+                    '</td>' +
+                '</tr>';
+            }
+            
+            html += '</tbody></table></div>';
+            container.innerHTML = html;
+        }
+
+        function assign(leadId, contractorId) {
+            API.post((window.CONTEXT_PATH || '') + '/api/admin/leads/' + leadId + '/assign', {
+                contractorIds: [contractorId],
+                note: 'Assigned via Smart Matching Engine'
+            })
+                .then(() => { 
+                    Toast.ok('Lead assigned successfully!'); 
+                    loadLeadQueue(); 
+                    runMatching(leadId);
+                })
+                .catch(e => Toast.err(e.message));
+        }
+
+        function formatToDDMMYYYY(d) {
+            if (!d) return null;
+            var p = d.split('-');
+            if (p.length === 3) return p[2] + '/' + p[1] + '/' + p[0];
+            return d;
+        }
+
+        function openHistoryModal(leadId, customerName) {
+            document.getElementById('history-modal-title').textContent = 'Follow-up History — ' + customerName;
+            const container = document.getElementById('history-timeline');
+            container.innerHTML = '<div class="spin-wrap"><div class="spin"></div>&nbsp; Loading History...</div>';
+            Modal.open('mod-history');
+            
+            API.get((window.CONTEXT_PATH || '') + '/api/admin/leads/' + leadId + '/history').then(r => {
+                const list = r.data || [];
+                if (list.length === 0) {
+                    container.innerHTML = '<div style="padding: 20px 0; text-align: center;" class="muted">No follow-up history yet.</div>';
+                    return;
+                }
+                
+                let html = '';
+                list.forEach((h, index) => {
+                    let fromStatus = h.fromStatus || 'CREATED';
+                    let toStatus = h.toStatus || 'CREATED';
+                    let statusLabel = fromStatus === toStatus ? toStatus : fromStatus + ' ➔ ' + toStatus;
+                    let note = h.note || 'No notes provided.';
+                    let changedBy = h.changedBy || 'System';
+                    let changedAtStr = h.changedAt ? fmtDT(h.changedAt) : '—';
+                    
+                    html += '<div style="position: relative; margin-bottom: 20px;">' +
+                        // Timeline Dot
+                        '<div style="position: absolute; left: -26px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: #4f46e5; border: 2px solid #ffffff; box-shadow: 0 0 0 2px #e2e8f0;"></div>' +
+                        // Content card
+                        '<div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; box-shadow: 0 1px 2px rgba(0,0,0,0.01);">' +
+                            '<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">' +
+                                '<span class="badge" style="background: #e0e7ff; color: #4338ca; font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 4px;">' + statusLabel + '</span>' +
+                                '<span class="muted" style="font-size: 10.5px;">' + changedAtStr + '</span>' +
+                            '</div>' +
+                            '<div class="lead-note" style="font-size: 11.5px; color: #334155; margin-top: 6px; font-style: normal; max-height: none; display: block; background: #ffffff; border: 1px solid #f1f5f9; padding: 6px 8px; border-radius: 4px; line-height: 1.35; white-space: pre-wrap;">' + esc(note) + '</div>' +
+                            '<div style="font-size: 10px; color: #94a3b8; text-align: right; margin-top: 4px;">Updated by: <strong>' + esc(changedBy) + '</strong></div>' +
+                        '</div>' +
+                    '</div>';
+                });
+                container.innerHTML = html;
+            }).catch(err => {
+                container.innerHTML = '<div style="padding: 20px 0; text-align: center; color: #ef4444;">Failed to load history: ' + err.message + '</div>';
+            });
+        }
+
+        function openFollowUpModal(leadId) {
+            try {
+                console.log("Opening follow-up modal for lead ID:", leadId);
+                console.log("Active leads cached count:", activeLeads.length);
+                
+                const l = activeLeads.find(item => item.id == leadId);
+                if (!l) {
+                    console.error("Lead not found in activeLeads cache for ID:", leadId);
+                    Toast.err("Error: Lead data not found in cache!");
+                    return;
+                }
+                
+                document.getElementById('edit-lead-id').value = l.id;
+                document.getElementById('edit-follow-note').value = l.note || '';
+                
+                let htmlDate = '';
+                const dateStr = l.followUpDate;
+                if (dateStr && typeof dateStr === 'string' && dateStr.includes('/')) {
+                    const parts = dateStr.split('/');
+                    if (parts.length === 3) {
+                        const dd = parts[0].length === 1 ? '0' + parts[0] : parts[0];
+                        const mm = parts[1].length === 1 ? '0' + parts[1] : parts[1];
+                        htmlDate = parts[2] + '-' + mm + '-' + dd;
+                    }
+                } else if (dateStr && typeof dateStr === 'string' && dateStr.includes('-')) {
+                    const parts = dateStr.split('-');
+                    if (parts.length === 3 && parts[0].length === 4) {
+                        htmlDate = dateStr;
+                    } else if (parts.length === 3) {
+                        const dd = parts[0].length === 1 ? '0' + parts[0] : parts[0];
+                        const mm = parts[1].length === 1 ? '0' + parts[1] : parts[1];
+                        htmlDate = parts[2] + '-' + mm + '-' + dd;
+                    }
+                }
+                
+                document.getElementById('edit-follow-date').value = htmlDate;
+                Modal.open('mod-follow-up');
+            } catch (err) {
+                console.error("Error in openFollowUpModal:", err);
+                Toast.err("Error opening modal: " + err.message);
+            }
+        }
+
+        function saveFollowUp(e) {
+            try {
+                e.preventDefault();
+                const leadId = parseInt(document.getElementById('edit-lead-id').value);
+                const l = activeLeads.find(item => item.id == leadId);
+                if (!l) {
+                    Toast.err("Error: Lead not found in cache!");
+                    return;
+                }
+                
+                const followUpDateVal = document.getElementById('edit-follow-date').value; // yyyy-MM-dd
+                const noteVal = document.getElementById('edit-follow-note').value;
+                
+                API.put((window.CONTEXT_PATH || '') + '/api/admin/leads/' + leadId + '/status', {
+                    status: l.status,
+                    assignmentStatus: l.assignmentStatus || null,
+                    workArea: l.workArea || null,
+                    workDate: l.workDate || null,
+                    note: noteVal,
+                    followUpDate: formatToDDMMYYYY(followUpDateVal)
+                }).then(() => {
+                    Toast.ok('Lead reminder and notes updated successfully!');
+                    Modal.close('mod-follow-up');
+                    loadLeadQueue();
+                }).catch(err => {
+                    Toast.err('Failed to update: ' + err.message);
+                });
+            } catch (err) {
+                console.error("Error in saveFollowUp:", err);
+                Toast.err("Error saving details: " + err.message);
+            }
+        }
+    </script>
+    <style>
+        /* Maximum Page Real-Estate Optimization */
+        .page-body {
+            padding: 8px 12px !important;
+        }
+        .card {
+            margin-bottom: 0 !important;
+        }
+        .breadcrumb {
+            margin-bottom: 6px !important;
+        }
+        .badge.btn-xs { padding: 4px 8px !important; }
+        .btn-xs { padding: 6px 10px !important; font-size: 11px !important; }
+        
+        /* View Toggle Mode Buttons */
+        .view-mode-btn {
+            border: none;
+            background: transparent;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 10px;
+            border-radius: 6px;
+            cursor: pointer;
+            color: #64748b;
+            transition: all 0.15s ease;
+            height: 28px;
+            margin-bottom: 0;
+        }
+        .view-mode-btn:hover {
+            color: #1e293b;
+            background: rgba(241, 245, 249, 0.5);
+        }
+        .view-mode-btn.active {
+            background: #ffffff;
+            color: #4f46e5;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+        }
+        
+        /* Grid card optimizations */
+        .contractor-grid-card {
+            padding: 8px 10px;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            background: #ffffff;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.02);
+            transition: all 0.2s ease;
+        }
+        .contractor-grid-card:hover {
+            border-color: #cbd5e1;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+            transform: translateY(-1px);
+        }
+        .contractor-title-text {
+            color: #1e293b;
+            font-weight: 600;
+        }
+        
+        /* High density list view styling */
+        .dense-tbl table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        .dense-tbl th {
+            font-size: 11.5px;
+            font-weight: 600;
+            color: #475569;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+            background: #f8fafc;
+            border-bottom: 1px solid #e2e8f0;
+            padding: 6px 8px !important;
+        }
+        .dense-tbl td {
+            padding: 6px 8px !important;
+            vertical-align: middle !important;
+            border-bottom: 1px solid #f1f5f9;
+        }
+        .dense-tbl tbody tr {
+            transition: background-color 0.15s ease;
+        }
+        .dense-tbl tbody tr:hover {
+            background-color: #f8fafc !important;
+        }
+        
+        /* Premium Compact Filter Panel */
+        .filter-panel {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            padding: 6px 12px;
+            background: #f8fafc;
+            border-bottom: 1px solid #e2e8f0;
+            margin-bottom: 8px;
+        }
+        
+        .filter-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        
+        /* Sleek Status Tabs */
+        .filter-tabs {
+            display: inline-flex;
+            background: #f1f5f9;
+            padding: 3px;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+        }
+        
+        .tab-btn {
+            border: none;
+            background: transparent;
+            font-size: 12.5px;
+            font-weight: 500;
+            padding: 5px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            color: #475569;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 0;
+            line-height: 1;
+            height: 28px;
+        }
+        
+        .tab-btn:hover {
+            color: #0f172a;
+            background: rgba(255, 255, 255, 0.4);
+        }
+        
+        .tab-btn.active {
+            background: #ffffff;
+            color: #0f172a;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+            font-weight: 600;
+        }
+        
+        .tab-btn .badge-count {
+            font-size: 10px;
+            font-weight: 600;
+            padding: 1px 5px;
+            border-radius: 4px;
+            background: #cbd5e1;
+            color: #475569;
+            transition: all 0.2s ease;
+        }
+        
+        .tab-btn.active .badge-count {
+            background: #3b82f6;
+            color: #ffffff;
+        }
+
+        /* Optimize table for full visibility with locked sticky header */
+        #lead-queue .tbl-wrap {
+            max-height: calc(100vh - 180px);
+            min-height: 580px;
+            overflow-y: auto;
+            position: relative;
+        }
+        #lead-queue .tbl-wrap::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        #lead-queue .tbl-wrap::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        #lead-queue .tbl-wrap::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+        #lead-queue .tbl-wrap::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        #lead-queue .tbl-wrap table {
+            width: 100%;
+            table-layout: fixed;
+            border-collapse: collapse;
+        }
+        #lead-queue .tbl-wrap th {
+            position: sticky;
+            top: 0;
+            background: #ffffff;
+            z-index: 10;
+            box-shadow: inset 0 -1.5px 0 #e2e8f0;
+        }
+        #lead-queue .tbl-wrap th,
+        #lead-queue .tbl-wrap td {
+            white-space: normal !important;
+            word-break: break-word;
+            vertical-align: top;
+            padding: 5px 8px !important;
+            font-size: 12px;
+            line-height: 1.25;
+        }
+        /* Column Width Allocations */
+        #lead-queue .tbl-wrap th:nth-child(1),
+        #lead-queue .tbl-wrap td:nth-child(1) { width: 55px; } /* ID */
+        #lead-queue .tbl-wrap th:nth-child(2),
+        #lead-queue .tbl-wrap td:nth-child(2) { width: 22%; } /* Customer */
+        #lead-queue .tbl-wrap th:nth-child(3),
+        #lead-queue .tbl-wrap td:nth-child(3) { width: 18%; } /* Location */
+        #lead-queue .tbl-wrap th:nth-child(4),
+        #lead-queue .tbl-wrap td:nth-child(4) { width: 24%; } /* Work Details */
+        #lead-queue .tbl-wrap th:nth-child(5),
+        #lead-queue .tbl-wrap td:nth-child(5) { width: 24%; } /* Reminder and Contractor */
+        #lead-queue .tbl-wrap th:nth-child(6),
+        #lead-queue .tbl-wrap td:nth-child(6) { width: 85px; text-align: center; } /* Status */
+        #lead-queue .tbl-wrap th:nth-child(7),
+        #lead-queue .tbl-wrap td:nth-child(7) { width: 80px; text-align: center; } /* Action */
+
+        /* Centered status and action columns */
+        #lead-queue .tbl-wrap td:nth-child(6),
+        #lead-queue .tbl-wrap td:nth-child(7) {
+            text-align: center;
+        }
+
+        /* Styling for address and notes to allow controlled line wrap or clean look */
+        .lead-address {
+            margin-top: 4px;
+            color: #64748b;
+            font-style: italic;
+            max-height: 4.2em;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            display: -webkit-box;
+            -webkit-line-clamp: 3;
+            line-clamp: 3;
+            -webkit-box-orient: vertical;
+        }
+        .lead-note {
+            margin-top: 4px;
+            color: #475569;
+            background: rgba(241, 245, 249, 0.5);
+            padding: 4px 6px;
+            border-radius: 4px;
+            border-left: 2px solid #94a3b8;
+            max-height: 4.2em;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            display: -webkit-box;
+            -webkit-line-clamp: 3;
+            line-clamp: 3;
+            -webkit-box-orient: vertical;
+        }
+
+        /* Edit Follow-up Button Styling */
+        .btn-edit-follow {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            font-size: 11px;
+            color: var(--primary);
+            font-weight: 600;
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            padding: 2px 6px;
+            border-radius: 4px;
+            transition: var(--transition-fast);
+        }
+        .btn-edit-follow:hover {
+            background: var(--primary-light);
+            color: var(--primary-dark);
+        }
+    </style>
+</body>
+</html>

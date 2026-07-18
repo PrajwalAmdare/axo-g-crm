@@ -25,8 +25,18 @@ public class Subscription {
     @Column(nullable = false)
     private PackagePlan plan;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "subscription_package_id")
+    private SubscriptionPackage subscriptionPackage;
+
     @Column(nullable = false)
     private Integer amount;
+
+    @Column(nullable = true)
+    private Double discount;
+
+    @Column(nullable = true)
+    private Double gst;
 
     @Column(name = "start_date", nullable = false)
     private LocalDate startDate;

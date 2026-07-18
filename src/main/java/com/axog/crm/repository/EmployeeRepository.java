@@ -37,4 +37,6 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
     long countByIsActive(boolean isActive);
 
     long countByRole(Role role);
+
+    java.util.List<Employee> findByRoleAndIsActiveTrue(Role role);
 }
