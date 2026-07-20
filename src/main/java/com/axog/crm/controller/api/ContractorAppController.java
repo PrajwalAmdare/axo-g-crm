@@ -1,0 +1,494 @@
+package com.axog.crm.controller.api;
+
+import com.axog.crm.dto.request.ContractorActionRequest;
+import com.axog.crm.dto.response.ApiResponse;
+import com.axog.crm.dto.response.AssignmentResponse;
+import com.axog.crm.dto.response.ContractorResponse;
+import com.axog.crm.entity.Contractor;
+import com.axog.crm.entity.FcmToken;
+import com.axog.crm.entity.Lead;
+import com.axog.crm.entity.LeadMessage;
+import com.axog.crm.enums.ContractorStatus;
+import com.axog.crm.exception.ResourceNotFoundException;
+import com.axog.crm.repository.ContractorRepository;
+import com.axog.crm.repository.FcmTokenRepository;
+import com.axog.crm.repository.LeadMessageRepository;
+import com.axog.crm.repository.LeadRepository;
+import com.axog.crm.repository.SubscriptionPackageRepository;
+import com.axog.crm.security.JwtTokenProvider;
+import com.axog.crm.service.ContractorService;
+import com.axog.crm.service.ContractorNoteService;
+import com.axog.crm.service.LeadAssignmentService;
+import com.axog.crm.service.PaymentService;
+import com.axog.crm.entity.ContractorNote;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+import java.util.stream.Collectors;
+
+/**
+ * REST controller for the Flutter Contractor Mobile App.
+ * All endpoints require a valid contractor JWT (role=CONTRACTOR).
+ * Base path: /api/contractor
+ */
+@RestController
+@RequestMapping("/api/contractor")
+public class ContractorAppController {
+
+    @Autowired
+    private LeadAssignmentService assignmentService;
+
+    @Autowired
+    private ContractorRepository contractorRepo;
+
+    @Autowired
+    private FcmTokenRepository fcmTokenRepo;
+
+    @Autowired
+    private LeadMessageRepository messageRepo;
+
+    @Autowired
+    private LeadRepository leadRepo;
+
+    @Autowired
+    private SubscriptionPackageRepository packageRepo;
+
+    @Autowired
+    private PaymentService paymentService;
+
+    @Autowired
+    private JwtTokenProvider jwtProvider;
+
+    @Autowired
+    private ContractorService contractorService;
+
+    @Autowired
+    private ContractorNoteService noteService;
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Helper — extract contractor ID from JWT subject ("contractor_<id>")
+    // ─────────────────────────────────────────────────────────────────────────
+    private Long getContractorId() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null) throw new RuntimeException("Unauthorized");
+        String username = auth.getName();
+        if (username != null && username.startsWith("contractor_")) {
+            return Long.parseLong(username.substring("contractor_".length()));
+        }
+        throw new RuntimeException("Invalid token subject");
+    }
+
+    private Contractor getContractor() {
+        Long id = getContractorId();
+        return contractorRepo.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Contractor", "id", id));
+    }
+
+    private <T> ResponseEntity<ApiResponse<T>> ok(T data) {
+        return ResponseEntity.ok(ApiResponse.ok("Success", data));
+    }
+
+    private <T> ResponseEntity<ApiResponse<T>> ok(String msg, T data) {
+        return ResponseEntity.ok(ApiResponse.ok(msg, data));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // GET /api/contractor/profile
+    // Returns the contractor's own profile (name, grade, subscription status)
+    // ─────────────────────────────────────────────────────────────────────────
+    @GetMapping("/profile")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getProfile() {
+        Contractor c = getContractor();
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", c.getId());
+        data.put("name", c.getContractorName());
+        data.put("firmName", c.getFirmName());
+        data.put("mobile", c.getMobile());
+        data.put("altMobile", c.getAltMobile());
+        data.put("email", c.getEmail());
+        data.put("grade", c.getGrade());
+        data.put("pincode", c.getPincode());
+        data.put("district", c.getDistrict());
+        data.put("state", c.getState());
+        data.put("workCategories", c.getWorkCategories());
+        data.put("experienceYears", c.getExperienceYears());
+        data.put("packagePlan", c.getPackagePlan());
+        data.put("subscriptionActive", c.isSubscriptionActive());
+        data.put("subscriptionStart", c.getSubscriptionStart());
+        data.put("subscriptionExpiry", c.getSubscriptionExpiry());
+        data.put("totalLeadsSent", c.getTotalLeadsSent());
+        data.put("hotLeadsSent", c.getHotLeadsSent());
+        data.put("warmLeadsSent", c.getWarmLeadsSent());
+        data.put("coldLeadsSent", c.getColdLeadsSent());
+        data.put("totalLeadsAccepted", c.getTotalLeadsAccepted());
+        data.put("totalFinals", c.getTotalFinals());
+        data.put("status", c.getStatus());
+        data.put("profileImage", c.getProfileImage());
+        data.put("gstNumber", c.getGstNumber());
+        data.put("homeAddress", c.getHomeAddress());
+        data.put("officeAddress", c.getOfficeAddress());
+        data.put("aadharImage", c.getAadharImage());
+        data.put("aadharBackImage", c.getAadharBackImage());
+        data.put("electricBillImage", c.getElectricBillImage());
+        data.put("servicePincodes", c.getServicePincodes());
+        data.put("serviceDistricts", c.getServiceDistricts());
+        data.put("area", c.getArea());
+        data.put("landmark", c.getLandmark());
+        return ok(data);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // POST /api/contractor/profile/update
+    // Contractor can update personal info only.
+    // serviceDistricts & servicePincodes are ADMIN-ONLY fields — not editable here.
+    // ─────────────────────────────────────────────────────────────────────────
+    @PostMapping("/profile/update")
+    @Transactional
+    public ResponseEntity<ApiResponse<Map<String, Object>>> updateProfile(
+            @RequestBody Map<String, String> body) {
+        Contractor c = getContractor();
+
+        if (body.containsKey("contractorName") && body.get("contractorName") != null)
+            c.setContractorName(body.get("contractorName").trim());
+        if (body.containsKey("firmName") && body.get("firmName") != null)
+            c.setFirmName(body.get("firmName").trim());
+        if (body.containsKey("email") && body.get("email") != null)
+            c.setEmail(body.get("email").trim());
+        if (body.containsKey("homeAddress") && body.get("homeAddress") != null)
+            c.setHomeAddress(body.get("homeAddress").trim());
+        if (body.containsKey("officeAddress") && body.get("officeAddress") != null)
+            c.setOfficeAddress(body.get("officeAddress").trim());
+        if (body.containsKey("area") && body.get("area") != null)
+            c.setArea(body.get("area").trim());
+        if (body.containsKey("landmark") && body.get("landmark") != null)
+            c.setLandmark(body.get("landmark").trim());
+        if (body.containsKey("workCategories") && body.get("workCategories") != null)
+            c.setWorkCategories(body.get("workCategories").trim());
+        if (body.containsKey("gstNumber") && body.get("gstNumber") != null)
+            c.setGstNumber(body.get("gstNumber").trim());
+
+        // NOTE: serviceDistricts and servicePincodes are intentionally NOT updatable
+        // from the contractor app. Only admins can manage these via the admin panel.
+
+        contractorRepo.save(c);
+
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("id", c.getId());
+        resp.put("contractorName", c.getContractorName());
+        resp.put("district", c.getDistrict());
+        resp.put("workCategories", c.getWorkCategories());
+        return ok("Profile updated successfully", resp);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Upload contractor documents (Aadhar front/back, profile, bill)
+    // ─────────────────────────────────────────────────────────────────────────
+    @PostMapping("/documents")
+    public ResponseEntity<ApiResponse<ContractorResponse>> uploadDocuments(
+            @RequestParam(value = "aadharImage", required = false) org.springframework.web.multipart.MultipartFile aadhar,
+            @RequestParam(value = "aadharBackImage", required = false) org.springframework.web.multipart.MultipartFile aadharBack,
+            @RequestParam(value = "electricBillImage", required = false) org.springframework.web.multipart.MultipartFile bill,
+            @RequestParam(value = "profileImage", required = false) org.springframework.web.multipart.MultipartFile profile) {
+        Long contractorId = getContractorId();
+        return ResponseEntity.ok(ApiResponse.ok("Documents uploaded successfully",
+                contractorService.updateDocuments(contractorId, aadhar, aadharBack, bill, profile)));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // GET /api/contractor/subscription
+    // Returns subscription status with days remaining
+    // ─────────────────────────────────────────────────────────────────────────
+    @GetMapping("/subscription")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getSubscriptionStatus() {
+        Contractor c = getContractor();
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("subscriptionActive", c.isSubscriptionActive());
+        data.put("packagePlan", c.getPackagePlan());
+        data.put("subscriptionStart", c.getSubscriptionStart());
+        data.put("subscriptionExpiry", c.getSubscriptionExpiry());
+        data.put("state", c.getState());
+        data.put("district", c.getDistrict());
+
+        long daysRemaining = 0;
+        if (c.getSubscriptionExpiry() != null) {
+            daysRemaining = ChronoUnit.DAYS.between(java.time.LocalDate.now(), c.getSubscriptionExpiry());
+            if (daysRemaining < 0) daysRemaining = 0;
+        }
+        data.put("daysRemaining", daysRemaining);
+
+        return ok(data);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // GET /api/contractor/packages
+    // Browse available subscription packages filtered by contractor's region
+    // ─────────────────────────────────────────────────────────────────────────
+    @GetMapping("/packages")
+    public ResponseEntity<ApiResponse<Object>> getPackages() {
+        Contractor c = getContractor();
+        String state = c.getState() != null ? c.getState() : "";
+        String district = c.getDistrict() != null ? c.getDistrict() : "";
+        return ok(packageRepo.findPackagesByLocation(state, district));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // GET /api/contractor/notes
+    // Returns notes for the contractor's district
+    // ─────────────────────────────────────────────────────────────────────────
+    @GetMapping("/notes")
+    public ResponseEntity<ApiResponse<List<ContractorNote>>> getNotes() {
+        Contractor c = getContractor();
+        return ok(noteService.getNotesForContractor(c.getDistrict()));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // GET /api/contractor/leads?page=0&size=20
+    // Returns assigned leads (phone number masked until accepted)
+    // ─────────────────────────────────────────────────────────────────────────
+    @GetMapping("/leads")
+    public ResponseEntity<ApiResponse<List<AssignmentResponse>>> getLeads(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        Long contractorId = getContractorId();
+        return ok(assignmentService.getContractorLeads(contractorId, page, size));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // GET /api/contractor/leads/starred
+    // Returns leads with active engagement (CALLED, MEETING_FIXED, VISIT_FIXED)
+    // ─────────────────────────────────────────────────────────────────────────
+    @GetMapping("/leads/starred")
+    public ResponseEntity<ApiResponse<List<AssignmentResponse>>> getStarredLeads() {
+        Long contractorId = getContractorId();
+        return ok(assignmentService.getStarredLeads(contractorId));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // GET /api/contractor/leads/{leadId}/messages
+    // Get all messages for a lead (contractor ↔ admin communication)
+    // ─────────────────────────────────────────────────────────────────────────
+    @GetMapping("/leads/{leadId}/messages")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getMessages(@PathVariable Long leadId) {
+        // Verify contractor has access to this lead
+        Long contractorId = getContractorId();
+        boolean hasAccess = assignmentService.getAssignmentsForLead(leadId)
+                .stream().anyMatch(a -> a.getContractorId() != null && a.getContractorId().equals(contractorId));
+        if (!hasAccess) {
+            return ResponseEntity.status(403).body(ApiResponse.error("Access denied to this lead"));
+        }
+
+        List<LeadMessage> messages = messageRepo.findByLeadIdOrderByCreatedAtAsc(leadId);
+        List<Map<String, Object>> data = messages.stream().map(m -> {
+            Map<String, Object> map = new LinkedHashMap<>();
+            map.put("id", m.getId());
+            map.put("message", m.getMessage());
+            map.put("senderType", m.getSenderType());
+            map.put("createdAt", m.getCreatedAt());
+            map.put("status", m.getStatus() != null ? m.getStatus() : "SENT");
+            return map;
+        }).collect(Collectors.toList());
+
+        return ok(data);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // POST /api/contractor/leads/{leadId}/messages
+    // Send a message to admin from contractor app
+    // ─────────────────────────────────────────────────────────────────────────
+    @PostMapping("/leads/{leadId}/messages")
+    @Transactional
+    public ResponseEntity<ApiResponse<Map<String, Object>>> sendMessage(
+            @PathVariable Long leadId,
+            @RequestBody Map<String, String> body) {
+        Long contractorId = getContractorId();
+        // Verify contractor has access
+        boolean hasAccess = assignmentService.getAssignmentsForLead(leadId)
+                .stream().anyMatch(a -> a.getContractorId() != null && a.getContractorId().equals(contractorId));
+        if (!hasAccess) {
+            return ResponseEntity.status(403).body(ApiResponse.error("Access denied to this lead"));
+        }
+
+        String messageText = body.get("message");
+        if (messageText == null || messageText.trim().isEmpty()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Message cannot be empty"));
+        }
+
+        Lead lead = leadRepo.findById(leadId)
+                .orElseThrow(() -> new ResourceNotFoundException("Lead", "id", leadId));
+
+        LeadMessage msg = new LeadMessage();
+        msg.setLead(lead);
+        msg.setSenderType("CONTRACTOR");
+        msg.setSenderId(contractorId);
+        msg.setMessage(messageText.trim());
+        msg.setStatus("SENT");
+        LeadMessage saved = messageRepo.save(msg);
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", saved.getId());
+        data.put("message", saved.getMessage());
+        data.put("senderType", saved.getSenderType());
+        data.put("status", saved.getStatus());
+        data.put("createdAt", saved.getCreatedAt());
+        return ok("Message sent", data);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // POST /api/contractor/leads/{assignmentId}/accept
+    // Accept a lead (reveals the customer's phone number)
+    // ─────────────────────────────────────────────────────────────────────────
+    @PostMapping("/leads/{assignmentId}/accept")
+    public ResponseEntity<ApiResponse<AssignmentResponse>> acceptLead(@PathVariable Long assignmentId) {
+        Long contractorId = getContractorId();
+        return ok("Lead accepted", assignmentService.acceptLead(assignmentId, contractorId));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // POST /api/contractor/leads/{assignmentId}/action
+    // Record a contractor action: CALLED, MEETING_FIXED, VISIT_FIXED, SITE_FINAL, NOT_INTERESTED, TOO_FAR
+    // ─────────────────────────────────────────────────────────────────────────
+    @PostMapping("/leads/{assignmentId}/action")
+    public ResponseEntity<ApiResponse<AssignmentResponse>> contractorAction(
+            @PathVariable Long assignmentId,
+            @RequestBody ContractorActionRequest req) {
+        Long contractorId = getContractorId();
+        return ok("Action updated", assignmentService.contractorAction(assignmentId, contractorId, req));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // POST /api/contractor/leads/{assignmentId}/reject
+    // Reject/decline a lead assignment
+    // ─────────────────────────────────────────────────────────────────────────
+    @PostMapping("/leads/{assignmentId}/reject")
+    public ResponseEntity<ApiResponse<AssignmentResponse>> rejectLead(
+            @PathVariable Long assignmentId,
+            @RequestBody(required = false) Map<String, String> body) {
+        Long contractorId = getContractorId();
+        String reason = (body != null) ? body.getOrDefault("reason", "No reason provided") : "No reason provided";
+        return ok("Lead rejected", assignmentService.rejectLead(assignmentId, contractorId, reason));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // POST /api/contractor/fcm-token
+    // Register / refresh Firebase Cloud Messaging token for push notifications
+    // ─────────────────────────────────────────────────────────────────────────
+    @PostMapping("/fcm-token")
+    @Transactional
+    public ResponseEntity<ApiResponse<Map<String, Object>>> registerFcmToken(
+            @RequestBody Map<String, String> body) {
+        Contractor c = getContractor();
+
+        String token = body.get("token");
+        String deviceId = body.getOrDefault("deviceId", "unknown");
+        String deviceModel = body.getOrDefault("deviceModel", "Unknown device");
+
+        if (token == null || token.trim().isEmpty()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("FCM token is required"));
+        }
+
+        // Deactivate any tokens belonging to other contractors that match this device/token
+        fcmTokenRepo.deactivateOtherContractorsTokens(token, deviceId, c.getId());
+
+        // Upsert: update existing entry for this contractor + device, or create new
+        FcmToken fcmToken = fcmTokenRepo.findByContractorIdAndDeviceId(c.getId(), deviceId)
+                .orElse(new FcmToken());
+
+        fcmToken.setContractor(c);
+        fcmToken.setFcmToken(token);
+        fcmToken.setDeviceId(deviceId);
+        fcmToken.setDeviceModel(deviceModel);
+        fcmToken.setIsActive(true);
+        fcmTokenRepo.save(fcmToken);
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("registered", true);
+        data.put("deviceId", deviceId);
+        return ok("FCM token registered", data);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // POST /api/contractor/payment/create
+    // Create a Razorpay order for a package purchase
+    // ─────────────────────────────────────────────────────────────────────────
+    @PostMapping("/payment/create")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> createPaymentOrder(@RequestBody Map<String, Object> body) {
+        Long contractorId = getContractorId();
+        try {
+            Object packageIdObj = body.get("packageId");
+            Object planObj = body.get("plan");
+            Map<String, Object> result;
+            if (packageIdObj != null) {
+                Long packageId = Long.valueOf(packageIdObj.toString());
+                result = paymentService.createOrderFromPackage(contractorId, packageId);
+            } else if (planObj != null) {
+                result = paymentService.createOrder(contractorId, planObj.toString());
+            } else {
+                return ResponseEntity.badRequest().body(ApiResponse.error("Either packageId or plan is required"));
+            }
+            return ok("Order created", result);
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // POST /api/contractor/payment/verify
+    // Verify Razorpay payment and activate subscription
+    // ─────────────────────────────────────────────────────────────────────────
+    @PostMapping("/payment/verify")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> verifyPayment(@RequestBody Map<String, String> body) {
+        try {
+            String orderId = body.get("razorpay_order_id");
+            String paymentId = body.get("razorpay_payment_id");
+            String signature = body.get("razorpay_signature");
+
+            if (orderId == null || paymentId == null || signature == null) {
+                return ResponseEntity.badRequest().body(
+                        ApiResponse.error("razorpay_order_id, razorpay_payment_id and razorpay_signature are required"));
+            }
+            Map<String, Object> result = paymentService.verifyAndActivate(orderId, paymentId, signature);
+            return ok("Payment verified and subscription activated", result);
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // GET /api/contractor/payment/history
+    // Contractor's own payment history
+    // ─────────────────────────────────────────────────────────────────────────
+    @GetMapping("/payment/history")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getPaymentHistory() {
+        Long contractorId = getContractorId();
+        return ok(paymentService.getHistory(contractorId));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Legacy aliases: /assignments/{id}/... — kept for backward compatibility
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @PostMapping("/assignments/{assignmentId}/accept")
+    public ResponseEntity<ApiResponse<AssignmentResponse>> acceptLeadLegacy(@PathVariable Long assignmentId) {
+        return acceptLead(assignmentId);
+    }
+
+    @PostMapping("/assignments/{assignmentId}/action")
+    public ResponseEntity<ApiResponse<AssignmentResponse>> contractorActionLegacy(
+            @PathVariable Long assignmentId,
+            @RequestBody ContractorActionRequest req) {
+        return contractorAction(assignmentId, req);
+    }
+
+    @PostMapping("/assignments/{assignmentId}/reject")
+    public ResponseEntity<ApiResponse<AssignmentResponse>> rejectLeadLegacy(
+            @PathVariable Long assignmentId,
+            @RequestBody(required = false) Map<String, String> body) {
+        return rejectLead(assignmentId, body);
+    }
+}

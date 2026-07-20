@@ -27,7 +27,7 @@ public class EmployeeCreateRequest {
 
     private String email;
 
-    private Role role = Role.EMPLOYEE;
+    private Role role = Role.ADMIN;
 
     // comma-separated: "Nagpur,Wardha" or "ALL"
     private String assignedDistricts;

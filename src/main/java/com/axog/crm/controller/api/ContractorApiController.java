@@ -1,0 +1,177 @@
+package com.axog.crm.controller.api;
+
+import com.axog.crm.dto.request.BlockRequest;
+import com.axog.crm.dto.request.ContractorCreateRequest;
+import com.axog.crm.dto.request.GradeUpdateRequest;
+import com.axog.crm.dto.request.SubscriptionRequest;
+import com.axog.crm.dto.response.AssignmentResponse;
+import com.axog.crm.dto.response.ContractorResponse;
+import com.axog.crm.dto.response.PagedResponse;
+import com.axog.crm.dto.response.ApiResponse;
+import com.axog.crm.service.ContractorService;
+import com.axog.crm.service.LeadAssignmentService;
+import com.axog.crm.service.PaymentService;
+import com.axog.crm.service.ContractorNoteService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/admin/contractors")
+public class ContractorApiController {
+
+    private final ContractorService contractorService;
+
+    @Autowired
+    private LeadAssignmentService assignmentService;
+
+    @Autowired
+    private PaymentService paymentService;
+
+    @Autowired
+    private ContractorNoteService noteService;
+
+    public ContractorApiController(ContractorService contractorService) {
+        this.contractorService = contractorService;
+    }
+
+    private <T> ResponseEntity<ApiResponse<T>> ok(T data) {
+        return ResponseEntity.ok(ApiResponse.ok("Success", data));
+    }
+
+    private <T> ResponseEntity<ApiResponse<T>> ok(String msg, T data) {
+        return ResponseEntity.ok(ApiResponse.ok(msg, data));
+    }
+
+    @PostMapping
+    public ResponseEntity<ApiResponse<ContractorResponse>> create(@RequestBody ContractorCreateRequest req) {
+        return ok("Contractor created", contractorService.create(req));
+    }
+
+    @GetMapping("/notes")
+    public ResponseEntity<ApiResponse<List<com.axog.crm.entity.ContractorNote>>> getNotes() {
+        return ok(noteService.getAllNotes());
+    }
+
+    @PostMapping("/notes")
+    public ResponseEntity<ApiResponse<com.axog.crm.entity.ContractorNote>> createNote(@RequestBody Map<String, String> body) {
+        String name = body.containsKey("name") ? body.get("name") : body.get("title");
+        String description = body.containsKey("description") ? body.get("description") : body.get("message");
+        if (name == null || name.trim().isEmpty() || description == null || description.trim().isEmpty()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("name (or title) and description (or message) are required"));
+        }
+        return ok("Note created", noteService.createNote(name, description));
+    }
+
+    @GetMapping
+    public ResponseEntity<ApiResponse<PagedResponse<ContractorResponse>>> list(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String district,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String work,
+            @RequestParam(required = false) String fromDate,
+            @RequestParam(required = false) String toDate,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ok(contractorService.list(search, district, status, work, fromDate, toDate, page, size));
+    }
+
+    @GetMapping("/stats")
+    public ResponseEntity<ApiResponse<Map<String, Long>>> getStats() {
+        return ok(contractorService.getStats());
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<ApiResponse<ContractorResponse>> getById(@PathVariable Long id) {
+        return ok(contractorService.getById(id));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<ApiResponse<ContractorResponse>> update(@PathVariable Long id, @RequestBody ContractorCreateRequest req) {
+        return ok("Contractor updated", contractorService.update(id, req));
+    }
+
+    @PutMapping("/{id}/approve")
+    public ResponseEntity<ApiResponse<ContractorResponse>> approve(@PathVariable Long id) {
+        return ok("Contractor approved", contractorService.approve(id));
+    }
+
+    @PutMapping("/{id}/reject")
+    public ResponseEntity<ApiResponse<ContractorResponse>> reject(@PathVariable Long id, @RequestBody Map<String, String> payload) {
+        return ok("Contractor rejected", contractorService.reject(id, payload.get("reason")));
+    }
+
+    @PutMapping("/{id}/grade")
+    public ResponseEntity<ApiResponse<ContractorResponse>> updateGrade(@PathVariable Long id, @RequestBody GradeUpdateRequest req) {
+        return ok("Grade updated", contractorService.updateGrade(id, req));
+    }
+
+    @PutMapping("/{id}/block")
+    public ResponseEntity<ApiResponse<ContractorResponse>> block(@PathVariable Long id, @RequestBody BlockRequest req) {
+        return ok("Contractor blocked", contractorService.block(id, req));
+    }
+
+    @PutMapping("/{id}/unblock")
+    public ResponseEntity<ApiResponse<ContractorResponse>> unblock(@PathVariable Long id) {
+        return ok("Contractor unblocked", contractorService.unblock(id));
+    }
+
+    @PutMapping("/{id}/lazy-profile")
+    public ResponseEntity<ApiResponse<ContractorResponse>> markLazyProfile(@PathVariable Long id) {
+        return ok("Profile marked as lazy", contractorService.markLazyProfile(id));
+    }
+
+    @PutMapping("/{id}/subscription")
+    public ResponseEntity<ApiResponse<ContractorResponse>> activateSubscription(@PathVariable Long id, @RequestBody SubscriptionRequest req) {
+        return ok("Subscription activated", contractorService.activateSubscription(id, req));
+    }
+
+    // Supports both /membership (Postman/original) and /free-year paths
+    @GetMapping("/{id}/subscriptions")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getSubscriptionHistory(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.ok("Success", contractorService.getSubscriptionHistory(id)));
+    }
+
+    // GET /api/admin/contractors/{id}/assignments — Contractor's full lead assignment history
+    @GetMapping("/{id}/assignments")
+    public ResponseEntity<ApiResponse<List<AssignmentResponse>>> getAssignments(@PathVariable Long id) {
+        return ok(assignmentService.getAssignmentsForContractor(id));
+    }
+
+    // POST /api/admin/contractors/{id}/payment/create — Admin creates Razorpay order on behalf of contractor
+    @PostMapping("/{id}/payment/create")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> createPaymentOrder(
+            @PathVariable Long id,
+            @RequestBody Map<String, String> body) {
+        try {
+            String plan = body.get("plan");
+            if (plan == null || plan.trim().isEmpty()) {
+                return ResponseEntity.badRequest().body(ApiResponse.error("plan is required"));
+            }
+            Map<String, Object> result = paymentService.createOrder(id, plan);
+            return ok("Order created", result);
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
+        }
+    }
+
+    // GET /api/admin/contractors/{id}/payment/history — Admin views contractor's payment records
+    @GetMapping("/{id}/payment/history")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getPaymentHistory(@PathVariable Long id) {
+        return ok(paymentService.getHistory(id));
+    }
+
+    @PutMapping("/{id}/documents")
+    public ResponseEntity<ApiResponse<ContractorResponse>> updateDocuments(
+            @PathVariable Long id,
+            @RequestParam(value = "aadharImage", required = false) MultipartFile aadhar,
+            @RequestParam(value = "aadharBackImage", required = false) MultipartFile aadharBack,
+            @RequestParam(value = "electricBillImage", required = false) MultipartFile bill,
+            @RequestParam(value = "profileImage", required = false) MultipartFile profile) {
+        return ok("Documents updated", contractorService.updateDocuments(id, aadhar, aadharBack, bill, profile));
+    }
+}

@@ -1,0 +1,241 @@
+package com.axog.crm.controller.api;
+
+import com.axog.crm.dto.request.SendOtpRequest;
+import com.axog.crm.dto.request.VerifyOtpRequest;
+import com.axog.crm.dto.response.ApiResponse;
+import com.axog.crm.dto.response.ContractorAuthResponse;
+import com.axog.crm.entity.Contractor;
+import com.axog.crm.enums.ContractorStatus;
+import com.axog.crm.enums.PackagePlan;
+import com.axog.crm.enums.RegistrationStatus;
+import com.axog.crm.exception.ResourceNotFoundException;
+import com.axog.crm.repository.ContractorRepository;
+import com.axog.crm.security.JwtTokenProvider;
+import com.axog.crm.service.OtpService;
+import com.axog.crm.service.WhatsAppService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import javax.validation.Valid;
+import java.util.HashMap;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/auth/contractor")
+public class ContractorAuthController {
+
+    @Value("${app.otp.expose-dev:true}")
+    private boolean exposeDevOtp;
+
+    @Autowired
+    private OtpService otpService;
+    @Autowired
+    private ContractorRepository contractorRepo;
+    @Autowired
+    private WhatsAppService whatsAppService;
+    @Autowired
+    private JwtTokenProvider jwtProvider;
+
+    private void ensureDummyContractorExists(String mobile) {
+        if ("9999999999".equals(mobile)) {
+            java.util.Optional<Contractor> existingByAlt = contractorRepo.findByAltMobile("9999999999");
+            java.util.Optional<Contractor> existingByMobile = contractorRepo.findByMobile("9999999999");
+            
+            if (existingByAlt.isPresent()) {
+                Contractor c = existingByAlt.get();
+                boolean changed = false;
+                if (!"9999999999".equals(c.getMobile())) {
+                    c.setMobile("9999999999");
+                    changed = true;
+                }
+                if (c.getStatus() != ContractorStatus.ACTIVE) {
+                    c.setStatus(ContractorStatus.ACTIVE);
+                    changed = true;
+                }
+                if (c.getRegistrationStatus() != RegistrationStatus.APPROVED) {
+                    c.setRegistrationStatus(RegistrationStatus.APPROVED);
+                    changed = true;
+                }
+                if (c.getPackagePlan() != PackagePlan.FREE_5YEAR) {
+                    c.setPackagePlan(PackagePlan.FREE_5YEAR);
+                    changed = true;
+                }
+                if (changed) {
+                    contractorRepo.save(c);
+                }
+            } else if (existingByMobile.isPresent()) {
+                Contractor c = existingByMobile.get();
+                c.setAltMobile("9999999999");
+                c.setStatus(ContractorStatus.ACTIVE);
+                c.setRegistrationStatus(RegistrationStatus.APPROVED);
+                c.setPackagePlan(PackagePlan.FREE_5YEAR);
+                contractorRepo.save(c);
+            } else {
+                Contractor c = new Contractor();
+                c.setContractorName("Play Store Tester");
+                c.setFirmName("AXO-G Tester Firm");
+                c.setMobile("9999999999");
+                c.setAltMobile("9999999999");
+                c.setPincode("440001");
+                c.setDistrict("Nagpur");
+                c.setState("Maharashtra");
+                c.setStatus(ContractorStatus.ACTIVE);
+                c.setRegistrationStatus(RegistrationStatus.APPROVED);
+                c.setSelfRegistered(true);
+                c.setMobileVerified(true);
+                c.setPackagePlan(PackagePlan.FREE_5YEAR);
+                c.setTotalLeadsSent(0);
+                c.setTotalFinals(0);
+                contractorRepo.save(c);
+                System.out.println("=== DUMMY CONTRACTOR FOR PLAY STORE REVIEW CREATED ===");
+            }
+        }
+    }
+
+    // POST /api/auth/contractor/send-otp
+    @PostMapping("/send-otp")
+    public ResponseEntity<?> sendOtp(@Valid @RequestBody SendOtpRequest req) {
+        ensureDummyContractorExists(req.getMobile());
+        // Verify contractor exists via WhatsApp (alt) number
+        Contractor c = contractorRepo.findByAltMobile(req.getMobile())
+                .orElseThrow(() -> new ResourceNotFoundException("Contractor", "altMobile", req.getMobile()));
+
+        if (c.getStatus() == ContractorStatus.BLOCKED)
+            return ResponseEntity.status(403)
+                    .body(ApiResponse.error("Your account is blocked. Contact AXO-G support."));
+
+        if (c.getStatus() == ContractorStatus.PENDING_APPROVAL)
+            return ResponseEntity.status(403)
+                    .body(ApiResponse.error("Your registration is under review."));
+
+        if (c.getStatus() == ContractorStatus.DEACTIVATED
+                && c.getRegistrationStatus() == RegistrationStatus.REJECTED)
+            return ResponseEntity.status(403)
+                    .body(ApiResponse.error("Your registration was rejected. Reason: "
+                            + (c.getRejectionReason() != null ? c.getRejectionReason() : "Contact AXO-G support.")));
+
+        // Generate OTP for the provided (WhatsApp) number
+        String otp = otpService.generateOtp(req.getMobile());
+
+        // Send OTP via WhatsApp (or log in dev)
+        whatsAppService.sendOtp(req.getMobile(), otp);
+
+        // Log OTP for dev mode
+        System.out.println("====================================");
+        System.out.println("OTP for " + req.getMobile() + " : " + otp);
+        System.out.println("====================================");
+
+        Map<String, Object> resp = new HashMap<>();
+        resp.put("message", "OTP sent to " + maskMobile(req.getMobile()));
+        resp.put("expiresIn", 300);
+        // Expose OTP only in dev mode
+        if (exposeDevOtp) {
+            resp.put("devOtp", otp);
+        }
+
+        return ResponseEntity.ok(ApiResponse.ok("OTP sent", resp));
+    }
+
+    // POST /api/auth/contractor/verify-otp
+    @PostMapping("/verify-otp")
+    public ResponseEntity<?> verifyOtp(@Valid @RequestBody VerifyOtpRequest req) {
+        ensureDummyContractorExists(req.getMobile());
+        // Verify OTP for the provided number (WhatsApp alt mobile)
+        if (!otpService.verifyOtp(req.getMobile(), req.getOtp()))
+            return ResponseEntity.status(401)
+                    .body(ApiResponse.error("Invalid or expired OTP"));
+
+        // Login identifier is the WhatsApp (alt) number. Try to locate contractor by altMobile,
+        Contractor c = contractorRepo.findByAltMobile(req.getMobile())
+                .orElseThrow(() -> new ResourceNotFoundException("Contractor", "mobile/altMobile", req.getMobile()));
+
+        // In verifyOtp(), after finding contractor, REPLACE the blocked check:
+        if (c.getStatus() == ContractorStatus.BLOCKED)
+            return ResponseEntity.status(403)
+                    .body(ApiResponse.error("Your account is blocked. Contact AXO-G support."));
+
+        // ADD these checks:
+        if (c.getStatus() == ContractorStatus.PENDING_APPROVAL)
+            return ResponseEntity.status(403)
+                    .body(ApiResponse.error(
+                            "Your registration is under review. " +
+                                    "We will notify you once approved."));
+
+        if (c.getStatus() == ContractorStatus.DEACTIVATED
+                && c.getRegistrationStatus() == RegistrationStatus.REJECTED)
+            return ResponseEntity.status(403)
+                    .body(ApiResponse.error(
+                            "Your registration was rejected. Reason: "
+                                    + (c.getRejectionReason() != null
+                                            ? c.getRejectionReason()
+                                            : "Contact AXO-G support.")));
+        // Generate JWT with role CONTRACTOR
+        // Mark mobile as verified
+        if (!Boolean.TRUE.equals(c.getMobileVerified())) {
+            c.setMobileVerified(true);
+            contractorRepo.save(c);
+        }
+
+        // Generate JWT with role CONTRACTOR
+        String token = jwtProvider.generateToken(
+                "contractor_" + c.getId(),
+                "CONTRACTOR",
+                c.getDistrict());
+
+        String refreshToken = jwtProvider.generateRefreshToken("contractor_" + c.getId());
+
+        ContractorAuthResponse resp = new ContractorAuthResponse();
+        resp.setToken(token);
+        resp.setRefreshToken(refreshToken);
+        resp.setContractorId(c.getId());
+        resp.setName(c.getContractorName());
+        resp.setFirmName(c.getFirmName());
+        resp.setStatus(c.getStatus());
+        resp.setPackagePlan(c.getPackagePlan());
+        resp.setSubscriptionExpiry(c.getSubscriptionExpiry());
+        resp.setSubscriptionActive(c.isSubscriptionActive());
+        resp.setGrade(c.getGrade());
+
+        return ResponseEntity.ok(ApiResponse.ok("Login successful", resp));
+    }
+
+    // POST /api/auth/contractor/refresh
+    @PostMapping("/refresh")
+    public ResponseEntity<?> refresh(@RequestBody Map<String, String> body) {
+        String refreshToken = body.get("refreshToken");
+        if (refreshToken == null || !jwtProvider.validateToken(refreshToken)) {
+            return ResponseEntity.status(401).body(ApiResponse.error("Invalid or expired refresh token"));
+        }
+
+        String subject = jwtProvider.getUsernameFromToken(refreshToken); // "contractor_ID"
+        if (!subject.startsWith("contractor_")) {
+            return ResponseEntity.status(401).body(ApiResponse.error("Invalid token type"));
+        }
+        
+        Long cid = Long.parseLong(subject.substring("contractor_".length()));
+        
+        Contractor c = contractorRepo.findById(cid)
+                .orElseThrow(() -> new ResourceNotFoundException("Contractor", "id", cid));
+
+        if (c.getStatus() == ContractorStatus.BLOCKED)
+            return ResponseEntity.status(403).body(ApiResponse.error("Account blocked"));
+
+        // Generate new tokens
+        String newToken = jwtProvider.generateToken("contractor_" + c.getId(), "CONTRACTOR", c.getDistrict());
+        String newRefreshToken = jwtProvider.generateRefreshToken("contractor_" + c.getId());
+
+        Map<String, Object> data = new HashMap<>();
+        data.put("token", newToken);
+        data.put("refreshToken", newRefreshToken);
+
+        return ResponseEntity.ok(ApiResponse.ok("Token refreshed", data));
+    }
+
+    private String maskMobile(String m) {
+        if (m == null || m.length() < 10)
+            return m;
+        return m.substring(0, 2) + "••••••" + m.substring(8);
+    }
+}

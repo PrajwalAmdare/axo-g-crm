@@ -1,5 +1,7 @@
 package com.axog.crm.entity;
 
+import com.axog.crm.enums.AssignmentStatus;
+import com.axog.crm.enums.ContractorAction;
 import com.axog.crm.enums.LeadStatus;
 import lombok.Data;
 import org.hibernate.annotations.CreationTimestamp;
@@ -8,6 +10,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 import javax.persistence.*;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import com.fasterxml.jackson.annotation.JsonFormat;
 
 @Data
 @Entity
@@ -46,11 +49,31 @@ public class Lead {
     @Column(nullable = false)
     private LeadStatus status = LeadStatus.UNASSIGNED;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "assignment_status")
+    private AssignmentStatus assignmentStatus = AssignmentStatus.UNASSIGNED;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "last_contractor_action")
+    private ContractorAction lastContractorAction;
+
+    @Column(name = "last_contractor_note", columnDefinition = "TEXT")
+    private String lastContractorNote;
+
+    @Column(name = "work_area")
+    private String workArea;
+
+    @Column(name = "work_date")
+    private String workDate;
+
     @Column(name = "follow_up_date")
+    @JsonFormat(pattern = "dd/MM/yyyy")
     private LocalDate followUpDate;
 
     @Column(columnDefinition = "TEXT")
     private String note;
+
+    private String area;
 
     private String source = "MANUAL";
 
@@ -68,4 +91,10 @@ public class Lead {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+
+    @Column(precision = 10, scale = 7)
+    private java.math.BigDecimal latitude;
+
+    @Column(precision = 10, scale = 7)
+    private java.math.BigDecimal longitude;
 }

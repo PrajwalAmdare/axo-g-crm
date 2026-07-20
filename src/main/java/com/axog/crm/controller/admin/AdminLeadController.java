@@ -16,10 +16,33 @@ public class AdminLeadController {
     }
 
     @GetMapping("/create")
-    public ModelAndView createForm() {
-        ModelAndView mv = new ModelAndView("admin/leads/create");
-        mv.addObject("pageTitle", "New Lead");
-        return mv;
+    public String createForm(org.springframework.ui.Model model) {
+        model.addAttribute("pageTitle", "New Lead");
+        return "admin/leads/create";
+    }
+
+    @GetMapping("/matching")
+    public String matchingList(org.springframework.ui.Model model) {
+        model.addAttribute("pageTitle", "Smart Matching");
+        return "admin/leads/matching";
+    }
+
+    @GetMapping("/follow-ups")
+    public String followUps(org.springframework.ui.Model model) {
+        model.addAttribute("pageTitle", "Follow-up Reminders");
+        return "admin/leads/follow-ups";
+    }
+
+    @GetMapping("/work-tracking")
+    public String workTracking(org.springframework.ui.Model model) {
+        model.addAttribute("pageTitle", "Work Tracking");
+        return "admin/leads/work-tracking";
+    }
+
+    @GetMapping("/test")
+    @ResponseBody
+    public String test() {
+        return "AdminLeadController is reachable at /admin/leads/test";
     }
 
     @GetMapping("/{id}")

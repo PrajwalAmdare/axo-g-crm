@@ -1,7 +1,10 @@
 package com.axog.crm.dto.request;
 
+import com.axog.crm.enums.AssignmentStatus;
 import com.axog.crm.enums.LeadStatus;
 import lombok.Data;
+import java.time.LocalDate;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import javax.validation.constraints.*;
 
 @Data
@@ -35,7 +38,16 @@ public class LeadCreateRequest {
 
     private String budget;
     private LeadStatus status = LeadStatus.UNASSIGNED;
-    private String followUpDate;
+    @JsonFormat(pattern = "dd/MM/yyyy")
+    private LocalDate followUpDate;
     private String note;
     private String source = "MANUAL";
+    private String area;
+
+    private AssignmentStatus assignmentStatus;
+    private String workArea;
+    private String workDate;
+
+    private java.math.BigDecimal latitude;
+    private java.math.BigDecimal longitude;
 }

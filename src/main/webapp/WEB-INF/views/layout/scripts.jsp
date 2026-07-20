@@ -1,2 +1,2 @@
 <div id="toasts"></div>
-<script src="/static/js/admin.js"></script>
+<script src="${pageContext.request.contextPath}/static/js/admin.js?v=2.2"></script>

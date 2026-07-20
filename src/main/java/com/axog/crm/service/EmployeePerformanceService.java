@@ -1,0 +1,119 @@
+package com.axog.crm.service;
+
+import com.axog.crm.dto.response.EmployeePerformanceResponse;
+import com.axog.crm.entity.Employee;
+import com.axog.crm.enums.Role;
+import com.axog.crm.repository.EmployeeRepository;
+import com.axog.crm.repository.LeadAssignmentRepository;
+import com.axog.crm.repository.LeadRepository;
+import com.axog.crm.repository.LeadStatusHistoryRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.TemporalAdjusters;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+public class EmployeePerformanceService {
+
+    @Autowired
+    private EmployeeRepository employeeRepo;
+
+    @Autowired
+    private LeadRepository leadRepo;
+
+    @Autowired
+    private LeadStatusHistoryRepository historyRepo;
+
+    @Autowired
+    private LeadAssignmentRepository assignmentRepo;
+
+    public List<EmployeePerformanceResponse> getPerformance(String range, String startDateStr, String endDateStr) {
+        LocalDateTime start;
+        LocalDateTime end;
+
+        LocalDate today = LocalDate.now();
+
+        if ("day".equalsIgnoreCase(range)) {
+            start = today.atStartOfDay();
+            end = start.plusDays(1);
+        } else if ("week".equalsIgnoreCase(range)) {
+            start = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).atStartOfDay();
+            end = start.plusWeeks(1);
+        } else if ("month".equalsIgnoreCase(range)) {
+            start = today.with(TemporalAdjusters.firstDayOfMonth()).atStartOfDay();
+            end = start.plusMonths(1);
+        } else if ("custom".equalsIgnoreCase(range) && startDateStr != null && !startDateStr.isEmpty() && endDateStr != null && !endDateStr.isEmpty()) {
+            try {
+                start = LocalDate.parse(startDateStr).atStartOfDay();
+                end = LocalDate.parse(endDateStr).atStartOfDay().plusDays(1); // inclusive of end date
+            } catch (Exception e) {
+                // Fallback to month if parsing fails
+                start = today.with(TemporalAdjusters.firstDayOfMonth()).atStartOfDay();
+                end = start.plusMonths(1);
+            }
+        } else {
+            // Default to current month
+            start = today.with(TemporalAdjusters.firstDayOfMonth()).atStartOfDay();
+            end = start.plusMonths(1);
+        }
+
+        // Fetch grouped metrics from repositories
+        List<Object[]> createdLeads = leadRepo.countCreatedLeadsGroupedByEmployee(start, end);
+        List<Object[]> statusUpdates = historyRepo.countStatusUpdatesGroupedByEmployee(start, end);
+        List<Object[]> assignments = assignmentRepo.countAssignmentsGroupedByEmployee(start, end);
+
+        // Convert lists to maps for direct lookup (key is lowercase username)
+        Map<String, Long> createdMap = toCountMap(createdLeads);
+        Map<String, Long> statusMap = toCountMap(statusUpdates);
+        Map<String, Long> assignmentMap = toCountMap(assignments);
+
+        // Fetch all system users (Employees / Admins / Super Admins)
+        List<Employee> employees = employeeRepo.findAll();
+
+        return employees.stream()
+                // exclude CONTRACTOR roles from performance metrics
+                .filter(e -> e.getRole() != Role.CONTRACTOR)
+                .map(e -> {
+                    String username = e.getUsername() != null ? e.getUsername().toLowerCase().trim() : "";
+                    
+                    long createdCount = createdMap.getOrDefault(username, 0L);
+                    long statusCount = statusMap.getOrDefault(username, 0L);
+                    long assignCount = assignmentMap.getOrDefault(username, 0L);
+
+                    EmployeePerformanceResponse resp = new EmployeePerformanceResponse();
+                    resp.setId(e.getId());
+                    resp.setName(e.getName());
+                    resp.setUsername(e.getUsername());
+                    resp.setRole(e.getRole().name());
+                    resp.setLeadsCreated(createdCount);
+                    resp.setStatusUpdates(statusCount);
+                    resp.setLeadsAssigned(assignCount);
+                    resp.setTotalActions(createdCount + statusCount + assignCount);
+
+                    return resp;
+                })
+                .sorted(Comparator.comparingLong(EmployeePerformanceResponse::getTotalActions).reversed())
+                .collect(Collectors.toList());
+    }
+
+    private Map<String, Long> toCountMap(List<Object[]> queryResult) {
+        if (queryResult == null) {
+            return Collections.emptyMap();
+        }
+        Map<String, Long> map = new HashMap<>();
+        for (Object[] row : queryResult) {
+            if (row != null && row.length >= 2 && row[0] != null && row[1] != null) {
+                String username = row[0].toString().toLowerCase().trim();
+                Long count = ((Number) row[1]).longValue();
+                map.put(username, count);
+            }
+        }
+        return map;
+    }
+}

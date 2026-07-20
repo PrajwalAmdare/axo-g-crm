@@ -4,5 +4,7 @@ public enum ContractorStatus {
     ACTIVE,
     BLOCKED,
     DEACTIVATED,
-    SUBSCRIPTION_EXPIRED
+    SUBSCRIPTION_EXPIRED,
+    PENDING_APPROVAL,
+    LAZY_PROFILE
 }

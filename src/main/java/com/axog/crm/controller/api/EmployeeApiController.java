@@ -5,6 +5,7 @@ import com.axog.crm.dto.request.EmployeeCreateRequest;
 import com.axog.crm.dto.request.EmployeeUpdateRequest;
 import com.axog.crm.dto.response.ApiResponse;
 import com.axog.crm.service.EmployeeService;
+import com.axog.crm.service.EmployeePerformanceService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -14,10 +15,14 @@ import javax.validation.Valid;
 
 @RestController
 @RequestMapping("/api/admin/employees")
+@PreAuthorize("hasRole('SUPER_ADMIN')")
 public class EmployeeApiController {
 
     @Autowired
     private EmployeeService svc;
+
+    @Autowired
+    private EmployeePerformanceService performanceService;
 
     // GET /api/admin/employees
     @GetMapping
@@ -48,7 +53,7 @@ public class EmployeeApiController {
 
     // POST /api/admin/employees
     @PostMapping
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
+    // Removed method-level PreAuthorizes since Class-level protects it
     public ResponseEntity<?> create(@Valid @RequestBody EmployeeCreateRequest req) {
         try {
             return ok("Employee created", svc.create(req));
@@ -59,7 +64,7 @@ public class EmployeeApiController {
 
     // PUT /api/admin/employees/{id}
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
+    // Removed method-level PreAuthorizes since Class-level protects it
     public ResponseEntity<?> update(@PathVariable Long id,
             @RequestBody EmployeeUpdateRequest req) {
         try {
@@ -71,7 +76,7 @@ public class EmployeeApiController {
 
     // PUT /api/admin/employees/{id}/districts
     @PutMapping("/{id}/districts")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN')")
+    // Removed method-level PreAuthorizes since Class-level protects it
     public ResponseEntity<?> assignDistricts(@PathVariable Long id,
             @RequestBody AssignDistrictsRequest req) {
         try {
@@ -87,6 +92,19 @@ public class EmployeeApiController {
     public ResponseEntity<?> toggle(@PathVariable Long id) {
         try {
             return ok("Status toggled", svc.toggleActive(id));
+        } catch (RuntimeException e) {
+            return err(e.getMessage(), 400);
+        }
+    }
+
+    // GET /api/admin/employees/performance
+    @GetMapping("/performance")
+    public ResponseEntity<?> performance(
+            @RequestParam(defaultValue = "month") String range,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        try {
+            return ok(performanceService.getPerformance(range, startDate, endDate));
         } catch (RuntimeException e) {
             return err(e.getMessage(), 400);
         }

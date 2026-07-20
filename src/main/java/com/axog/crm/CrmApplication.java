@@ -6,8 +6,11 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.servlet.support.SpringBootServletInitializer;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
-@SpringBootApplication
+@SpringBootApplication(exclude = {
+    org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration.class
+})
 @EnableScheduling
+@org.springframework.data.jpa.repository.config.EnableJpaRepositories(basePackages = "com.axog.crm.repository")
 public class CrmApplication extends SpringBootServletInitializer {
 
     @Override

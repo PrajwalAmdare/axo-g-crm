@@ -10,6 +10,7 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Data
 @Entity
@@ -23,7 +24,7 @@ public class Employee {
     @Column(nullable = false)
     private String name;
 
-    @Column(nullable = false, unique = true)
+    @Column(nullable = false, unique = true, length = 100)
     private String username;
 
     @Column(nullable = false)
@@ -36,7 +37,7 @@ public class Employee {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private Role role = Role.EMPLOYEE;
+    private Role role = Role.ADMIN;
 
     // Comma-separated district names: "Nagpur,Wardha,Amravati"
     // or "ALL" for SUPER_ADMIN
@@ -65,20 +66,28 @@ public class Employee {
     // ── helpers ────────────────────────────────────────────────────────────
     @Transient
     public List<String> getDistrictList() {
-        if (assignedDistricts == null || assignedDistricts.trim().isEmpty()
-                || "ALL".equalsIgnoreCase(assignedDistricts)) {
+        if (assignedDistricts == null || assignedDistricts.trim().isEmpty()) {
             return Collections.emptyList();
         }
-        return Arrays.asList(assignedDistricts.split(","));
+        if ("ALL".equalsIgnoreCase(assignedDistricts.trim())) {
+            return Collections.singletonList("ALL");
+        }
+        return Arrays.stream(assignedDistricts.split(","))
+                .map(String::trim)
+                .collect(Collectors.toList());
     }
 
     @Transient
     public List<String> getStateList() {
-        if (assignedStates == null || assignedStates.trim().isEmpty()
-                || "ALL".equalsIgnoreCase(assignedStates)) {
+        if (assignedStates == null || assignedStates.trim().isEmpty()) {
             return Collections.emptyList();
         }
-        return Arrays.asList(assignedStates.split(","));
+        if ("ALL".equalsIgnoreCase(assignedStates.trim())) {
+            return Collections.singletonList("ALL");
+        }
+        return Arrays.stream(assignedStates.split(","))
+                .map(String::trim)
+                .collect(Collectors.toList());
     }
 
     @Transient
