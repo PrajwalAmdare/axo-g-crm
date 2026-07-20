@@ -13,7 +13,7 @@ public class ApproveRejectRequest {
     private String reason;
 
     // Optional: set initial package on approval
-    private String packagePlan;   // BASIC | STANDARD | PREMIUM
+    private String packagePlan;   // COPPER | SILVER | GOLDEN | PLATINUM | DIAMOND
     private Long packageId;
     private Integer packageAmount;
     private Double packageDiscount;

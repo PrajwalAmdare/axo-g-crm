@@ -84,7 +84,7 @@ public class LeadReassignmentTest {
                 contractor.setDistrict("Nagpur");
                 contractor.setState("Maharashtra");
                 contractor.setPincode("440001");
-                contractor.setPackagePlan(PackagePlan.PREMIUM);
+                contractor.setPackagePlan(PackagePlan.GOLDEN);
                 contractor.setSubscriptionStart(LocalDate.now().minusDays(5));
                 contractor.setSubscriptionExpiry(LocalDate.now().plusDays(360));
                 contractor.setStatus(ContractorStatus.ACTIVE);

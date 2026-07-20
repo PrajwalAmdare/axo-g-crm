@@ -52,7 +52,7 @@ public class ContractorCreateRequest {
     private String workingPattern;
 
     private Integer grade = 0;
-    private PackagePlan packagePlan = PackagePlan.BASIC;
+    private PackagePlan packagePlan;
     private Integer packageAmount = 0;
 
     // Subscription dates

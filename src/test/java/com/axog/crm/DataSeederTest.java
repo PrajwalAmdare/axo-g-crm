@@ -69,7 +69,7 @@ public class DataSeederTest {
             }
 
             // 3. Create 3 Contractors per district with different packages
-            PackagePlan[] plans = {PackagePlan.BASIC, PackagePlan.STANDARD, PackagePlan.PREMIUM};
+            PackagePlan[] plans = {PackagePlan.COPPER, PackagePlan.SILVER, PackagePlan.GOLDEN};
             for (int i = 0; i < 3; i++) {
                 String mobile = "98" + district.substring(0,2).toUpperCase() + contractorIdCounter++;
                 if (!contractorRepo.existsByMobile(mobile)) {
@@ -81,7 +81,8 @@ public class DataSeederTest {
                     c.setDistrict(district);
                     c.setState("Maharashtra");
                     c.setPackagePlan(plans[i]);
-                    c.setPackageAmount(plans[i] == PackagePlan.BASIC ? 0 : (plans[i] == PackagePlan.STANDARD ? 2000 : 5000));
+                    int amt = (plans[i] == PackagePlan.COPPER) ? 0 : (plans[i] == PackagePlan.SILVER ? 2000 : 5000);
+                    c.setPackageAmount(amt);
                     c.setStatus(ContractorStatus.ACTIVE);
                     c.setRegistrationStatus(RegistrationStatus.APPROVED);
                     c.setSubscriptionStart(LocalDate.now().minusDays(10));
@@ -110,8 +111,8 @@ public class DataSeederTest {
             contractorIdCounter += 5;
 
             // 5. Create Subscription Packages for district
-            createPackage(district, "Standard " + district, 2000, 365, PackagePlan.STANDARD);
-            createPackage(district, "Premium " + district, 5000, 365, PackagePlan.PREMIUM);
+            createPackage(district, "Silver " + district, 2000, 365, PackagePlan.SILVER);
+            createPackage(district, "Golden " + district, 5000, 365, PackagePlan.GOLDEN);
         }
     }
 

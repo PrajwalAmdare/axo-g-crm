@@ -134,6 +134,85 @@ public class PushNotificationService {
                 contractor.getId());
     }
 
+    @Autowired
+    private com.axog.crm.repository.LeadAssignmentRepository assignmentRepo;
+
+    // ── Send new chat message notification ────────────────────────────────
+    public void notifyNewChatMessage(Lead lead, String messageText) {
+        String title = "New Message (Lead #" + lead.getId() + ")";
+        String body = messageText;
+
+        List<LeadAssignment> assignments = assignmentRepo.findByLeadIdOrderByCreatedAtDesc(lead.getId());
+        if (assignments != null) {
+            for (LeadAssignment assignment : assignments) {
+                if (assignment.getContractor() != null) {
+                    sendToContractor(assignment.getContractor().getId(), title, body,
+                            "type", "CHAT_MESSAGE",
+                            "leadId", String.valueOf(lead.getId()));
+                }
+            }
+        }
+    }
+
+    // ── Send broadcast notification ───────────────────────────────────────
+    public void sendBroadcast(String title, String message, String targetDistricts) {
+        if (FirebaseApp.getApps().isEmpty()) {
+            log.warn("[FCM] Firebase not initialized — skipping broadcast");
+            return;
+        }
+
+        List<FcmToken> allActiveTokens = fcmTokenRepo.findAllByIsActiveTrue();
+        if (allActiveTokens.isEmpty()) {
+            return;
+        }
+
+        boolean sendToAll = "ALL".equalsIgnoreCase(targetDistricts) || targetDistricts == null || targetDistricts.trim().isEmpty();
+        List<String> districts = sendToAll ? null : java.util.Arrays.asList(targetDistricts.split("\\s*,\\s*"));
+
+        java.util.Map<String, String> data = new java.util.HashMap<>();
+        data.put("type", "BROADCAST");
+
+        for (FcmToken ft : allActiveTokens) {
+            if (ft.getContractor() == null || !ft.getContractor().isAvailable()) {
+                continue;
+            }
+
+            if (!sendToAll) {
+                String contractorDistrict = ft.getContractor().getDistrict();
+                if (contractorDistrict == null || !districts.contains(contractorDistrict)) {
+                    continue;
+                }
+            }
+
+            try {
+                Message msg = Message.builder()
+                        .setToken(ft.getFcmToken())
+                        .setNotification(Notification.builder()
+                                .setTitle(title)
+                                .setBody(message)
+                                .build())
+                        .putAllData(data)
+                        .setAndroidConfig(AndroidConfig.builder()
+                                .setPriority(AndroidConfig.Priority.HIGH)
+                                .setNotification(AndroidNotification.builder()
+                                        .setSound("default")
+                                        .setChannelId("default_channel")
+                                        .build())
+                                .build())
+                        .build();
+
+                FirebaseMessaging.getInstance().send(msg);
+            } catch (FirebaseMessagingException e) {
+                if ("registration-token-not-registered".equals(e.getMessagingErrorCode().name())) {
+                    ft.setIsActive(false);
+                    fcmTokenRepo.save(ft);
+                } else {
+                    log.error("[FCM] Broadcast failed for token: {}", e.getMessage());
+                }
+            }
+        }
+    }
+
     // ── Core send method ──────────────────────────────────────────────────
     private void sendToContractor(Long contractorId,
             String title, String body,

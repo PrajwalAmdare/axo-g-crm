@@ -44,6 +44,12 @@ public class LeadApiController {
     @Autowired
     private LeadMessageRepository messageRepo;
 
+    @Autowired
+    private com.axog.crm.repository.ContractorRepository contractorRepo;
+
+    @Autowired
+    private com.axog.crm.service.PushNotificationService pushService;
+
     // ───────────── LIST LEADS ─────────────
     @GetMapping
     public ResponseEntity<ApiResponse<?>> list(
@@ -197,6 +203,12 @@ public class LeadApiController {
         
         LeadMessage saved = messageRepo.save(msg);
         
+        try {
+            pushService.notifyNewChatMessage(lead, messageText);
+        } catch (Exception e) {
+            // Ignore push failure
+        }
+        
         java.util.Map<String, Object> data = new java.util.HashMap<>();
         data.put("id", saved.getId());
         data.put("message", saved.getMessage());
@@ -205,6 +217,66 @@ public class LeadApiController {
         data.put("createdAt", saved.getCreatedAt());
 
         return ResponseEntity.ok(ApiResponse.ok("Message sent", data));
+    }
+
+    @GetMapping("/messages/unread")
+    public ResponseEntity<ApiResponse<?>> getUnreadMessages() {
+        org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        String username = (auth != null) ? auth.getName() : "";
+        com.axog.crm.entity.Employee emp = employeeRepo.findByUsername(username).orElse(null);
+
+        if (emp == null) {
+            return ResponseEntity.status(401).body(ApiResponse.error("Unauthorized"));
+        }
+
+        boolean allStates = emp.isSuperAdmin() || emp.getStateList().contains("ALL");
+        boolean allDistricts = emp.isSuperAdmin() || emp.getDistrictList().contains("ALL");
+        java.util.List<String> states = emp.getStateList().isEmpty() ? java.util.Collections.singletonList("NONE") : emp.getStateList();
+        java.util.List<String> districts = emp.getDistrictList().isEmpty() ? java.util.Collections.singletonList("NONE") : emp.getDistrictList();
+
+        java.util.List<LeadMessage> unread = messageRepo.findUnreadMessages(
+                "CONTRACTOR", "SENT", 
+                allStates, states, 
+                allDistricts, districts
+        );
+
+        java.util.List<java.util.Map<String, Object>> data = unread.stream().map(m -> {
+            java.util.Map<String, Object> map = new java.util.HashMap<>();
+            map.put("id", m.getId());
+            map.put("message", m.getMessage());
+            map.put("leadId", m.getLead().getId());
+            map.put("customerName", m.getLead().getCustomerName());
+            map.put("createdAt", m.getCreatedAt());
+
+            if ("CONTRACTOR".equals(m.getSenderType())) {
+                if (m.getSenderId() != null) {
+                    map.put("contractorId", m.getSenderId());
+                    contractorRepo.findById(m.getSenderId()).ifPresent(c -> {
+                        map.put("contractorName", c.getContractorName());
+                        map.put("district", c.getDistrict());
+                        map.put("state", c.getState());
+                    });
+                } else {
+                    java.util.List<com.axog.crm.dto.response.AssignmentResponse> assignments = assignmentService.getAssignmentsForLead(m.getLead().getId());
+                    if (!assignments.isEmpty() && assignments.get(0).getContractorId() != null) {
+                        Long cId = assignments.get(0).getContractorId();
+                        map.put("contractorId", cId);
+                        map.put("contractorName", assignments.get(0).getContractorName());
+                        contractorRepo.findById(cId).ifPresent(c -> {
+                            map.put("district", c.getDistrict());
+                            map.put("state", c.getState());
+                        });
+                    } else {
+                        map.put("contractorName", "Unknown");
+                    }
+                }
+            } else {
+                map.put("contractorName", "Unknown");
+            }
+            return map;
+        }).collect(java.util.stream.Collectors.toList());
+
+        return ResponseEntity.ok(ApiResponse.ok("Success", data));
     }
 
     @PutMapping("/messages/{messageId}/status")

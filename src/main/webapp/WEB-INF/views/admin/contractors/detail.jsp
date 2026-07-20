@@ -1457,12 +1457,12 @@
                                     }
                                 }
 
-                                document.getElementById('p-assigned').textContent = c.assignedCount || 0;
-                                document.getElementById('p-accepted').textContent = c.acceptedCount || 0;
-                                document.getElementById('p-hot').textContent = c.hotLeadsCount || 0;
-                                document.getElementById('p-warm').textContent = c.warmLeadsCount || 0;
-                                document.getElementById('p-cold').textContent = c.coldLeadsCount || 0;
-                                var ratio = c.assignedCount > 0 ? Math.round((c.acceptedCount / c.assignedCount) * 100) : 0;
+                                document.getElementById('p-assigned').textContent = c.totalLeadsSent || 0;
+                                document.getElementById('p-accepted').textContent = c.totalLeadsAccepted || 0;
+                                document.getElementById('p-hot').textContent = c.hotLeadsSent || 0;
+                                document.getElementById('p-warm').textContent = c.warmLeadsSent || 0;
+                                document.getElementById('p-cold').textContent = c.coldLeadsSent || 0;
+                                var ratio = c.totalLeadsSent > 0 ? Math.round((c.totalLeadsAccepted / c.totalLeadsSent) * 100) : 0;
                                 document.getElementById('p-ratio').textContent = ratio + '%';
                             }
 
@@ -1540,10 +1540,10 @@
                                     '</thead>' +
                                     '<tbody>' +
                                     list.map(function (l) {
-                                        var isAccepted = l.assignmentStatus === 'ACCEPTED';
-                                        var btn = isAccepted
+                                        var canChat = l.assignmentStatus !== 'EXPIRED' && l.assignmentStatus !== 'RECALLED';
+                                        var btn = canChat
                                             ? '<button class="btn btn-xs btn-primary" onclick="openChat(' + l.leadId + ')">Chat</button>'
-                                            : '<button class="btn btn-xs btn-outline" style="opacity: 0.5;" disabled>Chat</button>';
+                                            : '<button class="btn btn-xs btn-outline" style="opacity: 0.5;" onclick="openChat(' + l.leadId + ')">Chat</button>';
 
                                         var stStyle = l.assignmentStatus === 'ACCEPTED' ? 'background:rgba(16, 185, 129, 0.08);color:#10b981;border:1px solid rgba(16, 185, 129, 0.2)'
                                             : l.assignmentStatus === 'REJECTED' ? 'background:rgba(239, 68, 68, 0.08);color:#ef4444;border:1px solid rgba(239, 68, 68, 0.2)'
@@ -2679,7 +2679,18 @@
                                     }
                                 });
                             }
+
+                            // Automatically open chat if specified in URL
+                            document.addEventListener('DOMContentLoaded', function() {
+                                var urlParams = new URLSearchParams(window.location.search);
+                                var chatLeadId = urlParams.get('openChatLeadId');
+                                if (chatLeadId) {
+                                    // Slight delay to ensure modals are initialized
+                                    setTimeout(function() {
+                                        openChat(chatLeadId);
+                                    }, 500);
+                                }
+                            });
                         </script>
     </body>
-
     </html>

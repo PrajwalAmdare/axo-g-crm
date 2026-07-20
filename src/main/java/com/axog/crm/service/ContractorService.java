@@ -146,6 +146,7 @@ public class ContractorService {
     }
 
     // ── LIST ──────────────────────────────────────────────────────────────
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public PagedResponse<ContractorResponse> list(
             String search, String district, String status,
             String work, String fromDate, String toDate,
@@ -208,6 +209,7 @@ public class ContractorService {
     }
 
     // ── GET BY ID ─────────────────────────────────────────────────────────
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public ContractorResponse getById(Long id) {
         Contractor c = findOrThrow(id);
         validateDistrictAccess(c.getDistrict());

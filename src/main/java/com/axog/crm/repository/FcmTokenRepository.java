@@ -13,6 +13,8 @@ public interface FcmTokenRepository extends JpaRepository<FcmToken, Long> {
 
     List<FcmToken> findByContractorIdAndIsActiveTrue(Long contractorId);
 
+    List<FcmToken> findAllByIsActiveTrue();
+
     Optional<FcmToken> findByContractorIdAndDeviceId(
             Long contractorId, String deviceId);
 

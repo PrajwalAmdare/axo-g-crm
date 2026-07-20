@@ -37,10 +37,16 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             FilterChain filterChain)
             throws ServletException, IOException {
 
-        String path = request.getRequestURI();
+        String path = request.getServletPath();
 
         // ✅ Skip admin UI
         if (path.startsWith("/admin")) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+
+        // ✅ Skip token validation for refresh endpoints so expired access tokens don't block the request
+        if (path.equals("/api/auth/refresh") || path.equals("/api/auth/contractor/refresh")) {
             filterChain.doFilter(request, response);
             return;
         }
@@ -116,4 +122,4 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
         objectMapper.writeValue(response.getOutputStream(), body);
     }
-}
+}

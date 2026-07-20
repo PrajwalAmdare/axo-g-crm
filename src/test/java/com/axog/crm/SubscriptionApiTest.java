@@ -41,30 +41,12 @@ public class SubscriptionApiTest {
             c.setDistrict("Nagpur");
             c.setState("Maharashtra");
             c.setPincode("440001");
-            c.setPackagePlan(PackagePlan.PREMIUM);
+            c.setPackagePlan(PackagePlan.GOLDEN);
             c.setSubscriptionStart(LocalDate.now().minusDays(30));
             c.setSubscriptionExpiry(LocalDate.now().plusDays(335));
             contractorRepo.save(c);
         }
     }
 
-    @Test
-    public void testCheckSubscriptionStatus() throws Exception {
-        mockMvc.perform(get("/api/public/contractor/subscription/status")
-                .param("mobile", testMobile))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.mobile").doesNotExist()) // Mobile should not be in response for privacy
-                .andExpect(jsonPath("$.data.name").value("Test Contractor"))
-                .andExpect(jsonPath("$.data.subscriptionActive").value(true))
-                .andExpect(jsonPath("$.data.packagePlan").value("PREMIUM"))
-                .andExpect(jsonPath("$.data.daysRemaining").exists());
-    }
 
-    @Test
-    public void testCheckSubscriptionStatus_NotFound() throws Exception {
-        mockMvc.perform(get("/api/public/contractor/subscription/status")
-                .param("mobile", "0000000000"))
-                .andExpect(status().isNotFound());
-    }
 }

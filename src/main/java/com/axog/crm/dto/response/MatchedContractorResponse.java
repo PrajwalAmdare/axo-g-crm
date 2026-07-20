@@ -19,6 +19,10 @@ public class MatchedContractorResponse {
     private boolean subscriptionActive;
     private Integer totalFinals;
     private Integer totalLeadsSent;
+    private Integer hotLeadsSent;
+    private Integer warmLeadsSent;
+    private Integer coldLeadsSent;
+    private Integer totalLeadsAccepted;
     private String packageColor;
     private java.time.LocalDate subscriptionExpiry;
 }

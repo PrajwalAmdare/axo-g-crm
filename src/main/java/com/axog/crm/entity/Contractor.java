@@ -95,8 +95,8 @@ public class Contractor {
 
     // Subscription
     @Enumerated(EnumType.STRING)
-    @Column(name = "package_plan")
-    private PackagePlan packagePlan = PackagePlan.BASIC;
+    @Column(length = 20)
+    private PackagePlan packagePlan ;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "subscription_package_id")
@@ -124,6 +124,17 @@ public class Contractor {
     @Column(name = "total_finals")
     private Integer totalFinals = 0; // leads marked Site Final
 
+    @Column(name = "hot_leads_sent")
+    private Integer hotLeadsSent = 0;
+
+    @Column(name = "warm_leads_sent")
+    private Integer warmLeadsSent = 0;
+
+    @Column(name = "cold_leads_sent")
+    private Integer coldLeadsSent = 0;
+
+    @Column(name = "total_leads_accepted")
+    private Integer totalLeadsAccepted = 0;
     // Status
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -196,4 +207,12 @@ public class Contractor {
     public boolean isAvailable() {
         return status == ContractorStatus.ACTIVE && isSubscriptionActive();
     }
+
+    // null-safe getters for metrics
+    public Integer getTotalLeadsSent() { return totalLeadsSent != null ? totalLeadsSent : 0; }
+    public Integer getTotalFinals() { return totalFinals != null ? totalFinals : 0; }
+    public Integer getHotLeadsSent() { return hotLeadsSent != null ? hotLeadsSent : 0; }
+    public Integer getWarmLeadsSent() { return warmLeadsSent != null ? warmLeadsSent : 0; }
+    public Integer getColdLeadsSent() { return coldLeadsSent != null ? coldLeadsSent : 0; }
+    public Integer getTotalLeadsAccepted() { return totalLeadsAccepted != null ? totalLeadsAccepted : 0; }
 }

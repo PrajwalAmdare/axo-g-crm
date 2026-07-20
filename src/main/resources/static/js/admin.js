@@ -610,3 +610,141 @@ document.addEventListener('keydown', function(e) {
         }
     }
 });
+
+/* ── Real-time Notifications ── */
+(function initNotifications() {
+    var knownMessageIds = new Set();
+    var bellIcon = document.getElementById('topbarBellIcon');
+    var notifBadge = document.getElementById('notifBadge');
+    var notifDropdown = document.getElementById('notifDropdown');
+    var notifList = document.getElementById('notifList');
+    var notifCountText = document.getElementById('notifCountText');
+    var contextPath = window.CONTEXT_PATH || '';
+
+    if (!bellIcon || !notifDropdown) return;
+
+    // Toggle dropdown
+    bellIcon.addEventListener('click', function(e) {
+        // Toggle only if clicked on the bell itself, not inside the dropdown
+        if (!notifDropdown.contains(e.target)) {
+            var isShowing = notifDropdown.style.display === 'block';
+            notifDropdown.style.display = isShowing ? 'none' : 'block';
+        }
+    });
+
+    // Close when clicking outside
+    document.addEventListener('click', function(e) {
+        if (!bellIcon.contains(e.target)) {
+            notifDropdown.style.display = 'none';
+        }
+    });
+
+    function formatTimeAgo(dateString) {
+        var date = new Date(dateString);
+        var seconds = Math.floor((new Date() - date) / 1000);
+        var interval = seconds / 31536000;
+        if (interval > 1) return Math.floor(interval) + " years ago";
+        interval = seconds / 2592000;
+        if (interval > 1) return Math.floor(interval) + " months ago";
+        interval = seconds / 86400;
+        if (interval > 1) return Math.floor(interval) + " days ago";
+        interval = seconds / 3600;
+        if (interval > 1) return Math.floor(interval) + " hours ago";
+        interval = seconds / 60;
+        if (interval > 1) return Math.floor(interval) + " minutes ago";
+        return Math.floor(seconds) + " seconds ago";
+    }
+
+    function fetchNotifications() {
+        API.get(contextPath + '/api/admin/leads/messages/unread').then(function(r) {
+            var messages = r.data || [];
+            
+            // Update badge
+            if (messages.length > 0) {
+                notifBadge.textContent = messages.length;
+                notifBadge.style.display = 'block';
+                notifCountText.textContent = messages.length + ' unread';
+            } else {
+                notifBadge.style.display = 'none';
+                notifCountText.textContent = '0 unread';
+            }
+
+            // Update dropdown UI
+            if (messages.length === 0) {
+                notifList.innerHTML = '<div style="padding: 16px; text-align: center; color: #94a3b8; font-size: 14px;">No new messages</div>';
+            } else {
+                var html = '';
+                var newCount = 0;
+                messages.forEach(function(m) {
+                    if (!knownMessageIds.has(m.id)) {
+                        knownMessageIds.add(m.id);
+                        newCount++;
+                        if (newCount === 1) { // Only show toast for one to prevent spam
+                            Toast.info('New message from ' + (m.contractorName || 'Contractor'));
+                        }
+                    }
+
+                    var initials = (m.contractorName || 'C').charAt(0).toUpperCase();
+                    var timeStr = formatTimeAgo(m.createdAt);
+                    
+                    var districtStr = m.district ? m.district : 'Unknown';
+                    var stateStr = m.state ? m.state : 'Unknown';
+                    var locationStr = districtStr + ', ' + stateStr;
+                    var cName = m.contractorName || 'Contractor';
+                    var custName = m.customerName || 'Unknown';
+                    var cId = m.contractorId || '';
+
+                    html += '<div class="notif-item" data-id="' + m.id + '" data-lead-id="' + m.leadId + '" data-contractor-id="' + cId + '" style="padding: 12px 16px; border-bottom: 1px solid #f1f5f9; cursor: pointer; display: flex; gap: 12px; transition: background 0.2s;">' +
+                            '  <div style="width: 32px; height: 32px; border-radius: 50%; background: #e0e7ff; color: #4f46e5; display: flex; align-items: center; justify-content: center; font-weight: 600; flex-shrink: 0;">' + initials + '</div>' +
+                            '  <div style="flex: 1; min-width: 0;">' +
+                            '    <div style="font-size: 13px; font-weight: 600; color: #1e293b; margin-bottom: 2px;">' + esc(cName) + ' <span style="font-weight: 400; color: #64748b;">(' + esc(locationStr) + ')</span></div>' +
+                            '    <div style="font-size: 12px; color: #64748b; margin-bottom: 2px;">Lead #' + m.leadId + ' <span style="font-weight: 400;">(' + esc(custName) + ')</span></div>' +
+                            '    <div style="font-size: 13px; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 4px;">' + esc(m.message) + '</div>' +
+                            '    <div style="font-size: 11px; color: #94a3b8;">' + timeStr + '</div>' +
+                            '  </div>' +
+                            '</div>';
+                });
+                notifList.innerHTML = html;
+            }
+        }).catch(function(e) {
+            console.error("Failed to fetch notifications", e);
+        });
+    }
+
+    // Handle clicks on notification items
+    notifList.addEventListener('click', function(e) {
+        var item = e.target.closest('.notif-item');
+        if (!item) return;
+
+        var messageId = item.getAttribute('data-id');
+        var leadId = item.getAttribute('data-lead-id');
+        var contractorId = item.getAttribute('data-contractor-id');
+
+        // Mark as read
+        API.put(contextPath + '/api/admin/leads/messages/' + messageId + '/status', { status: 'READ' })
+            .then(function() {
+                // Remove from known set to re-trigger if it comes back for some reason (it shouldn't)
+                knownMessageIds.delete(parseInt(messageId));
+                // Refetch immediately
+                fetchNotifications();
+                // Close dropdown
+                notifDropdown.style.display = 'none';
+                
+                // Go to contractor profile and open chat
+                if (contractorId) {
+                    window.location.href = contextPath + '/admin/contractors/' + contractorId + '?openChatLeadId=' + leadId;
+                } else {
+                    // Fallback to lead detail if contractorId is missing
+                    DetailPopup.open(contextPath + '/admin/leads/' + leadId);
+                }
+            }).catch(function(err) {
+                Toast.err("Could not open message: " + err.message);
+            });
+    });
+
+    // Initial fetch
+    setTimeout(fetchNotifications, 2000); // slight delay to allow auth
+    
+    // Poll every 30 seconds
+    setInterval(fetchNotifications, 30000);
+})();

@@ -117,6 +117,14 @@ public class LeadAssignmentService {
             }
 
             contractor.setTotalLeadsSent(contractor.getTotalLeadsSent() + 1);
+            if (lead.getStatus() != null) {
+                switch (lead.getStatus()) {
+                    case HOT: contractor.setHotLeadsSent(contractor.getHotLeadsSent() + 1); break;
+                    case WARM: contractor.setWarmLeadsSent(contractor.getWarmLeadsSent() + 1); break;
+                    case COLD: contractor.setColdLeadsSent(contractor.getColdLeadsSent() + 1); break;
+                    default: break;
+                }
+            }
             contractorRepo.save(contractor);
 
             // WhatsApp notification to Customer
@@ -167,6 +175,14 @@ public class LeadAssignmentService {
         }
 
         contractor.setTotalLeadsSent(contractor.getTotalLeadsSent() + 1);
+        if (lead.getStatus() != null) {
+            switch (lead.getStatus()) {
+                case HOT: contractor.setHotLeadsSent(contractor.getHotLeadsSent() + 1); break;
+                case WARM: contractor.setWarmLeadsSent(contractor.getWarmLeadsSent() + 1); break;
+                case COLD: contractor.setColdLeadsSent(contractor.getColdLeadsSent() + 1); break;
+                default: break;
+            }
+        }
         contractorRepo.save(contractor);
 
         // WhatsApp notification to Customer
@@ -208,6 +224,10 @@ public class LeadAssignmentService {
         a.setStatus(AssignmentStatus.ACCEPTED);
         a.setPhoneRevealed(true);
         a.setAcceptedAt(LocalDateTime.now());
+
+        Contractor contractor = a.getContractor();
+        contractor.setTotalLeadsAccepted(contractor.getTotalLeadsAccepted() + 1);
+        contractorRepo.save(contractor);
 
         Lead lead = a.getLead();
         lead.setAssignmentStatus(AssignmentStatus.ACCEPTED);

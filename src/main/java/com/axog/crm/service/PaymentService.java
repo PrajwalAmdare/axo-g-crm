@@ -45,13 +45,11 @@ public class PaymentService {
     // Plan → amount in paise
     private static final Map<PackagePlan, Integer> PLAN_PRICES = new HashMap<>();
     static {
-        PLAN_PRICES.put(PackagePlan.STANDARD, 200000); // ₹2,000
-        PLAN_PRICES.put(PackagePlan.PREMIUM, 500000); // ₹5,000
         PLAN_PRICES.put(PackagePlan.COPPER, 100000); // ₹1,000
         PLAN_PRICES.put(PackagePlan.SILVER, 200000); // ₹2,000
         PLAN_PRICES.put(PackagePlan.GOLDEN, 500000); // ₹5,000
         PLAN_PRICES.put(PackagePlan.PLATINUM, 1000000); // ₹10,000
-        PLAN_PRICES.put(PackagePlan.DIMAND, 1500000); // ₹15,000
+        PLAN_PRICES.put(PackagePlan.DIAMOND, 1500000); // ₹15,000
     }
 
     @Transactional

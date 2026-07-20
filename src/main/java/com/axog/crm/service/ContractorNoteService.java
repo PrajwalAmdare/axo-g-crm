@@ -27,6 +27,9 @@ public class ContractorNoteService {
         return (auth != null) ? auth.getName() : "anonymousUser";
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private PushNotificationService pushService;
+
     @Transactional
     public ContractorNote createNote(String name, String description) {
         Employee emp = empRepo.findByUsername(currentUser())
@@ -43,7 +46,15 @@ public class ContractorNoteService {
             note.setTargetDistricts(emp.getAssignedDistricts()); // Comma separated list
         }
 
-        return noteRepo.save(note);
+        ContractorNote savedNote = noteRepo.save(note);
+        
+        try {
+            pushService.sendBroadcast(name, description, note.getTargetDistricts());
+        } catch (Exception e) {
+            // Ignore push failure
+        }
+        
+        return savedNote;
     }
 
     public List<ContractorNote> getNotesForContractor(String district) {

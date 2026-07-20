@@ -17,8 +17,10 @@ import com.axog.crm.repository.LeadRepository;
 import com.axog.crm.repository.SubscriptionPackageRepository;
 import com.axog.crm.security.JwtTokenProvider;
 import com.axog.crm.service.ContractorService;
+import com.axog.crm.service.ContractorNoteService;
 import com.axog.crm.service.LeadAssignmentService;
 import com.axog.crm.service.PaymentService;
+import com.axog.crm.entity.ContractorNote;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -65,6 +67,9 @@ public class ContractorAppController {
 
     @Autowired
     private ContractorService contractorService;
+
+    @Autowired
+    private ContractorNoteService noteService;
 
     // ─────────────────────────────────────────────────────────────────────────
     // Helper — extract contractor ID from JWT subject ("contractor_<id>")
@@ -118,6 +123,10 @@ public class ContractorAppController {
         data.put("subscriptionStart", c.getSubscriptionStart());
         data.put("subscriptionExpiry", c.getSubscriptionExpiry());
         data.put("totalLeadsSent", c.getTotalLeadsSent());
+        data.put("hotLeadsSent", c.getHotLeadsSent());
+        data.put("warmLeadsSent", c.getWarmLeadsSent());
+        data.put("coldLeadsSent", c.getColdLeadsSent());
+        data.put("totalLeadsAccepted", c.getTotalLeadsAccepted());
         data.put("totalFinals", c.getTotalFinals());
         data.put("status", c.getStatus());
         data.put("profileImage", c.getProfileImage());
@@ -229,6 +238,16 @@ public class ContractorAppController {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
+    // GET /api/contractor/notes
+    // Returns notes for the contractor's district
+    // ─────────────────────────────────────────────────────────────────────────
+    @GetMapping("/notes")
+    public ResponseEntity<ApiResponse<List<ContractorNote>>> getNotes() {
+        Contractor c = getContractor();
+        return ok(noteService.getNotesForContractor(c.getDistrict()));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
     // GET /api/contractor/leads?page=0&size=20
     // Returns assigned leads (phone number masked until accepted)
     // ─────────────────────────────────────────────────────────────────────────
@@ -306,6 +325,7 @@ public class ContractorAppController {
         LeadMessage msg = new LeadMessage();
         msg.setLead(lead);
         msg.setSenderType("CONTRACTOR");
+        msg.setSenderId(contractorId);
         msg.setMessage(messageText.trim());
         msg.setStatus("SENT");
         LeadMessage saved = messageRepo.save(msg);

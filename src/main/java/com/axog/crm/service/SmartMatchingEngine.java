@@ -146,14 +146,14 @@ public class SmartMatchingEngine {
 
         // 5. Package Plan / Amount Score (20% Weight = max 2,000 pts)
         double scorePackage = 0.0;
-        PackagePlan plan = c.getPackagePlan() != null ? c.getPackagePlan() : PackagePlan.BASIC;
+        PackagePlan plan = c.getPackagePlan() != null ? c.getPackagePlan() : PackagePlan.COPPER;
         int amt = c.getPackageAmount() != null ? c.getPackageAmount() : 0;
 
-        if (plan == PackagePlan.DIMAND || plan == PackagePlan.PLATINUM) {
+        if (plan == PackagePlan.DIAMOND || plan == PackagePlan.PLATINUM) {
             scorePackage = 2000.0;
-        } else if (plan == PackagePlan.GOLDEN || plan == PackagePlan.PREMIUM || (plan == PackagePlan.CUSTOM && amt >= 5000)) {
+        } else if (plan == PackagePlan.GOLDEN) {
             scorePackage = 1500.0;
-        } else if (plan == PackagePlan.SILVER || plan == PackagePlan.STANDARD || (plan == PackagePlan.CUSTOM && amt >= 2000)) {
+        } else if (plan == PackagePlan.SILVER) {
             scorePackage = 1000.0;
         } else if (plan == PackagePlan.COPPER) {
             scorePackage = 500.0;
@@ -187,14 +187,11 @@ public class SmartMatchingEngine {
         if (plan == null) return 0;
         switch (plan) {
             case FREE_5YEAR: return 5000;
-            case PREMIUM: return 5000;
-            case STANDARD: return 2000;
-            case CUSTOM: return 3000;
             case COPPER: return 1000;
             case SILVER: return 2000;
             case GOLDEN: return 5000;
             case PLATINUM: return 10000;
-            case DIMAND: return 15000;
+            case DIAMOND: return 15000;
             default: return 0;
         }
     }
@@ -221,6 +218,10 @@ public class SmartMatchingEngine {
         r.setSubscriptionActive(c.isSubscriptionActive());
         r.setTotalFinals(c.getTotalFinals());
         r.setTotalLeadsSent(c.getTotalLeadsSent());
+        r.setHotLeadsSent(c.getHotLeadsSent());
+        r.setWarmLeadsSent(c.getWarmLeadsSent());
+        r.setColdLeadsSent(c.getColdLeadsSent());
+        r.setTotalLeadsAccepted(c.getTotalLeadsAccepted());
         r.setSubscriptionExpiry(c.getSubscriptionExpiry());
         
         if (c.getCurrentPackage() != null && c.getCurrentPackage().getColor() != null && !c.getCurrentPackage().getColor().trim().isEmpty()) {
@@ -239,14 +240,11 @@ public class SmartMatchingEngine {
         if (plan == null) return "Basic";
         switch (plan) {
             case FREE_5YEAR: return "Free 5-Year";
-            case PREMIUM: return "Premium (₹5K)";
-            case STANDARD: return "Standard (₹2K)";
-            case CUSTOM: return "Custom (₹" + (c.getPackageAmount() != null ? c.getPackageAmount() : 0) + ")";
             case COPPER: return "Copper Pack";
             case SILVER: return "Silver Pack";
             case GOLDEN: return "Golden Pack";
             case PLATINUM: return "Platinum Pack";
-            case DIMAND: return "Dimand Pack";
+            case DIAMOND: return "Diamond Pack";
             default: return "Basic";
         }
     }

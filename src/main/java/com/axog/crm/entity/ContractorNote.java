@@ -24,6 +24,7 @@ public class ContractorNote {
     @Column(name = "target_districts", columnDefinition = "TEXT")
     private String targetDistricts; // Comma separated or "ALL"
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "created_by_employee_id")
     private Employee createdBy;

@@ -45,6 +45,10 @@ public class ContractorResponse {
     private LocalDate subscriptionExpiry;
     private boolean subscriptionActive;
     private Integer totalLeadsSent;
+    private Integer hotLeadsSent;
+    private Integer warmLeadsSent;
+    private Integer coldLeadsSent;
+    private Integer totalLeadsAccepted;
     private Integer totalFinals;
     private ContractorStatus status;
     private String blockReason;
@@ -109,7 +113,18 @@ public class ContractorResponse {
         r.subscriptionExpiry = c.getSubscriptionExpiry();
         r.subscriptionActive = c.isSubscriptionActive();
         r.totalLeadsSent = c.getTotalLeadsSent();
+        r.hotLeadsSent = c.getHotLeadsSent();
+        r.warmLeadsSent = c.getWarmLeadsSent();
+        r.coldLeadsSent = c.getColdLeadsSent();
+        r.totalLeadsAccepted = c.getTotalLeadsAccepted();
         r.totalFinals = c.getTotalFinals();
+        
+        // Also map to the Count suffix fields for compatibility
+        r.assignedCount = c.getTotalLeadsSent() != null ? c.getTotalLeadsSent().longValue() : 0L;
+        r.acceptedCount = c.getTotalLeadsAccepted() != null ? c.getTotalLeadsAccepted().longValue() : 0L;
+        r.hotLeadsCount = c.getHotLeadsSent() != null ? c.getHotLeadsSent().longValue() : 0L;
+        r.warmLeadsCount = c.getWarmLeadsSent() != null ? c.getWarmLeadsSent().longValue() : 0L;
+        r.coldLeadsCount = c.getColdLeadsSent() != null ? c.getColdLeadsSent().longValue() : 0L;
         r.status = c.getStatus();
         r.blockReason = c.getBlockReason();
         r.registeredBy = c.getRegisteredBy();

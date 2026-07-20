@@ -660,7 +660,8 @@
                           ' &middot; ' + stars +
                           '<br>' +
                           'Dist: <strong>' + (c.distanceKm ? c.distanceKm + ' km' : '0 km') + '</strong>' +
-                          ' &middot; Sent: <strong>' + (c.totalLeadsSent || 0) + '</strong>' +
+                          ' &middot; Sent: <strong>' + (c.totalLeadsSent || 0) + '</strong> (H' + (c.hotLeadsSent || 0) + ' W' + (c.warmLeadsSent || 0) + ' C' + (c.coldLeadsSent || 0) + ')' +
+                          ' &middot; Accepted: <strong>' + (c.totalLeadsAccepted || 0) + '</strong>' +
                         '</div>' +
                       '</div>' +
                     '</div>' +
@@ -735,8 +736,8 @@
                     '<td style="padding:6px 8px; text-align:center; font-weight:500; color:#334155;">' +
                         (c.distanceKm ? c.distanceKm + ' km' : '0 km') +
                     '</td>' +
-                    '<td style="padding:6px 8px; text-align:center; font-weight:500; color:#64748b;">' +
-                        (c.totalLeadsSent || 0) +
+                    '<td style="padding:6px 8px; text-align:center; font-weight:500; color:#64748b; font-size:11px; white-space:nowrap;">' +
+                        (c.totalLeadsSent || 0) + ' (H' + (c.hotLeadsSent || 0) + ' W' + (c.warmLeadsSent || 0) + ' C' + (c.coldLeadsSent || 0) + ')<br>Acc: ' + (c.totalLeadsAccepted || 0) +
                     '</td>' +
                     '<td style="padding:6px 8px; text-align:center;">' +
                         (isSent ? '<span class="badge" style="background:#fee2e2; color:#991b1b; font-size:9px; padding:1px 4px; border-radius:4px; line-height: 1;">Sent</span>' : '<span class="badge" style="background:#f1f5f9; color:#64748b; font-size:9px; padding:1px 4px; border-radius:4px; line-height: 1;">Pending</span>') +
