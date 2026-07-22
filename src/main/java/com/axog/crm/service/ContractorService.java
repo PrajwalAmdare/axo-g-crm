@@ -149,7 +149,7 @@ public class ContractorService {
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public PagedResponse<ContractorResponse> list(
             String search, String district, String status,
-            String work, String fromDate, String toDate,
+            String work, Boolean hasInterested, String fromDate, String toDate,
             int page, int size) {
 
         ContractorStatus statusEnum = null;
@@ -198,7 +198,7 @@ public class ContractorService {
 
         Page<Contractor> pg = contractorRepo.findWithFilters(
                 blankNull(search), blankNull(district), statusEnum,
-                blankNull(work), start, end, allDistricts, dList,
+                blankNull(work), hasInterested, start, end, allDistricts, dList,
                 PageRequest.of(page, size, Sort.by("createdAt").descending()));
 
         return PagedResponse.from(pg.map(c -> {

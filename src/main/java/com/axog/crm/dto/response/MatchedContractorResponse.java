@@ -25,4 +25,5 @@ public class MatchedContractorResponse {
     private Integer totalLeadsAccepted;
     private String packageColor;
     private java.time.LocalDate subscriptionExpiry;
+    private Integer totalInterestedLeads;
 }

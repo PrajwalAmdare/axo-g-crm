@@ -8,6 +8,7 @@ import com.axog.crm.dto.response.ApiResponse;
 import com.axog.crm.entity.Lead;
 import com.axog.crm.entity.LeadMessage;
 import com.axog.crm.exception.ResourceNotFoundException;
+import com.axog.crm.exception.BadRequestException;
 import com.axog.crm.repository.LeadMessageRepository;
 import com.axog.crm.repository.LeadRepository;
 import com.axog.crm.service.LeadAssignmentService;
@@ -46,6 +47,9 @@ public class LeadApiController {
 
     @Autowired
     private com.axog.crm.repository.ContractorRepository contractorRepo;
+
+    @Autowired
+    private com.axog.crm.repository.LeadAssignmentRepository assignRepo;
 
     @Autowired
     private com.axog.crm.service.PushNotificationService pushService;
@@ -142,6 +146,34 @@ public class LeadApiController {
                 ApiResponse.ok("Success", leadService.getLeadHistory(id)));
     }
 
+    // ───────────── MARK INTERESTED ─────────────
+    @PostMapping("/{id}/mark-interested")
+    public ResponseEntity<ApiResponse<?>> markInterested(
+            @PathVariable Long id,
+            @RequestParam Long contractorId) {
+
+        org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        String username = (auth != null) ? auth.getName() : "Admin";
+        com.axog.crm.entity.Employee emp = employeeRepo.findByUsername(username).orElse(null);
+        String adminName = emp != null ? emp.getName() : username;
+
+        com.axog.crm.entity.LeadAssignment assignment = assignRepo.findByLeadIdAndContractorId(id, contractorId)
+                .orElseThrow(() -> new ResourceNotFoundException("LeadAssignment", "leadId=" + id + ", contractorId", contractorId));
+
+        if (Boolean.TRUE.equals(assignment.getIsInterested())) {
+            throw new BadRequestException("Lead is already marked as interested by this contractor and cannot be changed.");
+        }
+
+        assignment.setIsInterested(true);
+        assignment.setInterestedMarkedByAdmin(adminName);
+
+        assignRepo.save(assignment);
+        
+
+        return ResponseEntity.ok(
+                ApiResponse.ok("Lead marked as interested for contractor by admin", null));
+    }
+
     // ───────────── ASSIGN LEAD ─────────────
     @PostMapping("/{id}/assign")
     public ResponseEntity<ApiResponse<?>> assign(
@@ -165,9 +197,9 @@ public class LeadApiController {
     }
 
     // ───────────── COMMUNICATION ─────────────
-    @GetMapping("/{id}/messages")
-    public ResponseEntity<ApiResponse<?>> getMessages(@PathVariable Long id) {
-        java.util.List<LeadMessage> messages = messageRepo.findByLeadIdOrderByCreatedAtAsc(id);
+    @GetMapping("/assignments/{assignmentId}/messages")
+    public ResponseEntity<ApiResponse<?>> getMessages(@PathVariable Long assignmentId) {
+        java.util.List<LeadMessage> messages = messageRepo.findByAssignmentIdOrderByCreatedAtAsc(assignmentId);
         
         java.util.List<java.util.Map<String, Object>> data = messages.stream().map(m -> {
             java.util.Map<String, Object> map = new java.util.HashMap<>();
@@ -176,15 +208,16 @@ public class LeadApiController {
             map.put("senderType", m.getSenderType());
             map.put("createdAt", m.getCreatedAt());
             map.put("status", m.getStatus() != null ? m.getStatus() : "SENT");
+            map.put("assignmentId", assignmentId);
             return map;
         }).collect(java.util.stream.Collectors.toList());
 
         return ResponseEntity.ok(ApiResponse.ok("Success", data));
     }
 
-    @PostMapping("/{id}/messages")
+    @PostMapping("/assignments/{assignmentId}/messages")
     public ResponseEntity<ApiResponse<?>> sendMessage(
-            @PathVariable Long id,
+            @PathVariable Long assignmentId,
             @RequestBody Map<String, String> body) {
         
         String messageText = body.get("message");
@@ -192,11 +225,16 @@ public class LeadApiController {
             return ResponseEntity.badRequest().body(ApiResponse.error("Message cannot be empty"));
         }
 
-        Lead lead = leadRepo.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Lead", "id", id));
+        com.axog.crm.entity.LeadAssignment assignment = assignRepo.findById(assignmentId)
+                .orElseThrow(() -> new ResourceNotFoundException("LeadAssignment", "id", assignmentId));
+
+        if (assignment.getStatus() != com.axog.crm.enums.AssignmentStatus.ACCEPTED) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Chat is only enabled after the contractor accepts the lead"));
+        }
 
         LeadMessage msg = new LeadMessage();
-        msg.setLead(lead);
+        msg.setLead(assignment.getLead());
+        msg.setAssignment(assignment);
         msg.setSenderType("ADMIN");
         msg.setMessage(messageText);
         msg.setStatus("SENT");
@@ -204,7 +242,7 @@ public class LeadApiController {
         LeadMessage saved = messageRepo.save(msg);
         
         try {
-            pushService.notifyNewChatMessage(lead, messageText);
+            pushService.notifyNewChatMessage(assignment, messageText);
         } catch (Exception e) {
             // Ignore push failure
         }
@@ -215,6 +253,7 @@ public class LeadApiController {
         data.put("status", saved.getStatus());
         data.put("senderType", saved.getSenderType());
         data.put("createdAt", saved.getCreatedAt());
+        data.put("assignmentId", assignmentId);
 
         return ResponseEntity.ok(ApiResponse.ok("Message sent", data));
     }
@@ -247,6 +286,7 @@ public class LeadApiController {
             map.put("leadId", m.getLead().getId());
             map.put("customerName", m.getLead().getCustomerName());
             map.put("createdAt", m.getCreatedAt());
+            map.put("assignmentId", m.getAssignment() != null ? m.getAssignment().getId() : null);
 
             if ("CONTRACTOR".equals(m.getSenderType())) {
                 if (m.getSenderId() != null) {
@@ -256,19 +296,14 @@ public class LeadApiController {
                         map.put("district", c.getDistrict());
                         map.put("state", c.getState());
                     });
+                } else if (m.getAssignment() != null && m.getAssignment().getContractor() != null) {
+                    Long cId = m.getAssignment().getContractor().getId();
+                    map.put("contractorId", cId);
+                    map.put("contractorName", m.getAssignment().getContractor().getContractorName());
+                    map.put("district", m.getAssignment().getContractor().getDistrict());
+                    map.put("state", m.getAssignment().getContractor().getState());
                 } else {
-                    java.util.List<com.axog.crm.dto.response.AssignmentResponse> assignments = assignmentService.getAssignmentsForLead(m.getLead().getId());
-                    if (!assignments.isEmpty() && assignments.get(0).getContractorId() != null) {
-                        Long cId = assignments.get(0).getContractorId();
-                        map.put("contractorId", cId);
-                        map.put("contractorName", assignments.get(0).getContractorName());
-                        contractorRepo.findById(cId).ifPresent(c -> {
-                            map.put("district", c.getDistrict());
-                            map.put("state", c.getState());
-                        });
-                    } else {
-                        map.put("contractorName", "Unknown");
-                    }
+                    map.put("contractorName", "Unknown");
                 }
             } else {
                 map.put("contractorName", "Unknown");

@@ -428,6 +428,7 @@
                                 <button class="tab" data-assign-status="SENT">Assigned <span class="cnt" id="cnt-ASSIGNED_TOTAL">0</span></button>
                                 
                                 <button class="tab" data-status="CANCELLED">Cancelled <span class="cnt" id="cnt-C">0</span></button>
+                                <button class="tab" data-status="WORK_STARTED">Work Started <span class="cnt" id="cnt-WORK_STARTED">0</span></button>
                                 <button class="tab" data-status="SITE_FINAL">Site Final <span class="cnt" id="cnt-SITE_FINAL">0</span></button>
                             </div>
 
@@ -777,14 +778,10 @@
                         setText('cnt-P', c.POSTPONED || 0);
                         setText('cnt-C', c.CANCELLED || 0);
                         setText('cnt-NOT_INTERESTED', c.NOT_INTERESTED || 0);
+                        setText('cnt-WORK_STARTED', c.WORK_STARTED || 0);
                         setText('cnt-SITE_FINAL', c.SITE_FINAL || 0);
 
-                        setText('s-all', c.all || 0);
-                        setText('s-hot', c.HOT || 0);
-                        setText('s-warm', c.WARM || 0);
-                        setText('s-cold', c.COLD || 0);
-                        setText('s-unassigned', c.UNASSIGNED || 0);
-                        setText('s-assigned', c.ASSIGNED_TOTAL || 0);
+                       
                     });
                 }
                 function setText(id, v) { var el = document.getElementById(id); if (el) el.textContent = v; }

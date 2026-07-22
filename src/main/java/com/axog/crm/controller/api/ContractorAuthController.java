@@ -86,8 +86,7 @@ public class ContractorAuthController {
                 c.setSelfRegistered(true);
                 c.setMobileVerified(true);
                 c.setPackagePlan(PackagePlan.FREE_5YEAR);
-                c.setTotalLeadsSent(0);
-                c.setTotalFinals(0);
+
                 contractorRepo.save(c);
                 System.out.println("=== DUMMY CONTRACTOR FOR PLAY STORE REVIEW CREATED ===");
             }
@@ -104,17 +103,18 @@ public class ContractorAuthController {
 
         if (c.getStatus() == ContractorStatus.BLOCKED)
             return ResponseEntity.status(403)
-                    .body(ApiResponse.error("Your account is blocked. Contact AXO-G support."));
+                    .body(ApiResponse.errorWithCode("Your account is blocked. Contact AXO-G support.", "ACCOUNT_BLOCKED", null));
 
         if (c.getStatus() == ContractorStatus.PENDING_APPROVAL)
             return ResponseEntity.status(403)
-                    .body(ApiResponse.error("Your registration is under review."));
+                    .body(ApiResponse.errorWithCode("Your registration is under review. We will notify you once approved.", "PENDING_APPROVAL", null));
 
         if (c.getStatus() == ContractorStatus.DEACTIVATED
-                && c.getRegistrationStatus() == RegistrationStatus.REJECTED)
+                && c.getRegistrationStatus() == RegistrationStatus.REJECTED) {
+            String rejReason = c.getRejectionReason() != null ? c.getRejectionReason() : "Contact AXO-G support.";
             return ResponseEntity.status(403)
-                    .body(ApiResponse.error("Your registration was rejected. Reason: "
-                            + (c.getRejectionReason() != null ? c.getRejectionReason() : "Contact AXO-G support.")));
+                    .body(ApiResponse.errorWithCode("Your registration was rejected.", "PROFILE_REJECTED", rejReason));
+        }
 
         // Generate OTP for the provided (WhatsApp) number
         String otp = otpService.generateOtp(req.getMobile());
@@ -154,23 +154,18 @@ public class ContractorAuthController {
         // In verifyOtp(), after finding contractor, REPLACE the blocked check:
         if (c.getStatus() == ContractorStatus.BLOCKED)
             return ResponseEntity.status(403)
-                    .body(ApiResponse.error("Your account is blocked. Contact AXO-G support."));
+                    .body(ApiResponse.errorWithCode("Your account is blocked. Contact AXO-G support.", "ACCOUNT_BLOCKED", null));
 
-        // ADD these checks:
         if (c.getStatus() == ContractorStatus.PENDING_APPROVAL)
             return ResponseEntity.status(403)
-                    .body(ApiResponse.error(
-                            "Your registration is under review. " +
-                                    "We will notify you once approved."));
+                    .body(ApiResponse.errorWithCode("Your registration is under review. We will notify you once approved.", "PENDING_APPROVAL", null));
 
         if (c.getStatus() == ContractorStatus.DEACTIVATED
-                && c.getRegistrationStatus() == RegistrationStatus.REJECTED)
+                && c.getRegistrationStatus() == RegistrationStatus.REJECTED) {
+            String rejReason = c.getRejectionReason() != null ? c.getRejectionReason() : "Contact AXO-G support.";
             return ResponseEntity.status(403)
-                    .body(ApiResponse.error(
-                            "Your registration was rejected. Reason: "
-                                    + (c.getRejectionReason() != null
-                                            ? c.getRejectionReason()
-                                            : "Contact AXO-G support.")));
+                    .body(ApiResponse.errorWithCode("Your registration was rejected.", "PROFILE_REJECTED", rejReason));
+        }
         // Generate JWT with role CONTRACTOR
         // Mark mobile as verified
         if (!Boolean.TRUE.equals(c.getMobileVerified())) {

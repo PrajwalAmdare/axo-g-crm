@@ -8,19 +8,25 @@
         </div>
         <div class="topbar-search">
             <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color: #94a3b8"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-        <input type="text" id="universalSearchInput" placeholder="Search leads, contractors..." autocomplete="off">
-        <div id="universalSearchResults" class="topbar-search-results"></div>
-        <div id="topbar-title" style="display:none"></div>
+            <input type="text" id="universalSearchInput" placeholder="Search leads, contractors..." autocomplete="off">
+            <div id="universalSearchResults" class="topbar-search-results"></div>
+            <div id="topbar-title" style="display:none"></div>
         </div>
     </div>
     <div class="topbar-right">
-        <div class="topbar-notif" id="topbarBellIcon" style="position: relative; cursor: pointer;">
-            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #64748b"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
-            <span class="notif-ping" id="notifBadge" style="display:none; position: absolute; top: -5px; right: -5px; background: #ef4444; color: white; border-radius: 50%; font-size: 10px; width: 16px; height: 16px; text-align: center; line-height: 16px; font-weight: bold;">0</span>
+
+        <div class="topbar-notif" style="position: relative;">
+            <div id="topbarBellIcon" style="cursor: pointer; display: inline-block;">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #64748b"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                <span class="notif-ping" id="notifBadge" style="display:none; position: absolute; top: -5px; right: -5px; background: #ef4444; color: white; border-radius: 50%; font-size: 10px; width: 16px; height: 16px; text-align: center; line-height: 16px; font-weight: bold;">0</span>
+            </div>
             
             <div id="notifDropdown" class="notif-dropdown" style="display: none; position: absolute; right: 0; top: 100%; margin-top: 10px; width: 320px; background: white; border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); border: 1px solid #e2e8f0; z-index: 1000; overflow: hidden;">
                 <div style="padding: 12px 16px; border-bottom: 1px solid #e2e8f0; font-weight: 600; color: #0f172a; display: flex; justify-content: space-between;">
                     Messages <span id="notifCountText" style="color: #64748b; font-size: 12px; font-weight: 400;">0 unread</span>
+                </div>
+                <div style="padding: 8px 16px; border-bottom: 1px solid #e2e8f0; background: #f8fafc;">
+                    <input type="text" id="notifSearchInput" placeholder="Search lead ID, customer, contractor..." style="width: 100%; padding: 6px 12px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 13px; outline: none;">
                 </div>
                 <div id="notifList" style="max-height: 350px; overflow-y: auto;">
                     <!-- Notifications will be injected here -->
@@ -28,6 +34,7 @@
                 </div>
             </div>
         </div>
+
         <div class="topbar-sep"></div>
         <div class="topbar-avatar" id="topbar-avatar">A</div>
         <div class="topbar-user">
@@ -138,5 +145,7 @@
                 if (targetPane) targetPane.classList.add('active');
             }
         });
+        
+        // Notification logic is handled by admin.js initNotifications()
     });
 </script>

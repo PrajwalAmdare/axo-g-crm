@@ -7,5 +7,8 @@ public enum ContractorAction {
     SITE_FINAL,
     NOT_INTERESTED,
     TOO_FAR,
-    UNASSIGNED
+    UNASSIGNED,
+    CUSTOMER_NOT_AVAILABLE,
+    BLANK
+    
 }

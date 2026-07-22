@@ -6,6 +6,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 
 public interface LeadMessageRepository extends JpaRepository<LeadMessage, Long> {
+    List<LeadMessage> findByAssignmentIdOrderByCreatedAtAsc(Long assignmentId);
+    
+    // Kept for legacy deletion of lead
     List<LeadMessage> findByLeadIdOrderByCreatedAtAsc(Long leadId);
 
     @org.springframework.data.jpa.repository.Query("SELECT m FROM LeadMessage m WHERE m.senderType = :senderType AND m.status = :status " +
@@ -18,4 +21,8 @@ public interface LeadMessageRepository extends JpaRepository<LeadMessage, Long> 
                                          @org.springframework.data.repository.query.Param("states") List<String> states,
                                          @org.springframework.data.repository.query.Param("allDistricts") boolean allDistricts,
                                          @org.springframework.data.repository.query.Param("districts") List<String> districts);
+
+    @org.springframework.data.jpa.repository.Query("SELECT m FROM LeadMessage m WHERE m.senderType = 'ADMIN' AND m.assignment.contractor.id = :contractorId " +
+           "ORDER BY m.createdAt DESC")
+    List<LeadMessage> findAdminMessagesForContractor(@org.springframework.data.repository.query.Param("contractorId") Long contractorId);
 }

@@ -34,7 +34,9 @@ public class LeadAssignmentService {
                     ContractorAction.VISIT_FIXED,
                     ContractorAction.SITE_FINAL,
                     ContractorAction.NOT_INTERESTED,
-                    ContractorAction.TOO_FAR)));
+                    ContractorAction.TOO_FAR,
+                    ContractorAction.CUSTOMER_NOT_AVAILABLE,
+                    ContractorAction.BLANK)));
 
     private final LeadAssignmentRepository assignRepo;
     private final LeadRepository leadRepo;
@@ -43,6 +45,7 @@ public class LeadAssignmentService {
     private final AuditLogService audit;
     private final PushNotificationService pushService;
     private final WhatsAppService whatsAppService;
+    private final AdminNotificationService adminNotifService;
 
     @Autowired
     public LeadAssignmentService(LeadAssignmentRepository assignRepo,
@@ -51,7 +54,8 @@ public class LeadAssignmentService {
                                  LeadStatusHistoryRepository historyRepo,
                                  AuditLogService audit,
             PushNotificationService pushService,
-            WhatsAppService whatsAppService) {
+            WhatsAppService whatsAppService,
+            AdminNotificationService adminNotifService) {
         this.assignRepo = assignRepo;
         this.leadRepo = leadRepo;
         this.contractorRepo = contractorRepo;
@@ -59,6 +63,7 @@ public class LeadAssignmentService {
         this.audit = audit;
         this.pushService = pushService;
         this.whatsAppService = whatsAppService;
+        this.adminNotifService = adminNotifService;
     }
 
     private String currentUser() {
@@ -116,16 +121,7 @@ public class LeadAssignmentService {
                         saved.getId(), ex.getMessage());
             }
 
-            contractor.setTotalLeadsSent(contractor.getTotalLeadsSent() + 1);
-            if (lead.getStatus() != null) {
-                switch (lead.getStatus()) {
-                    case HOT: contractor.setHotLeadsSent(contractor.getHotLeadsSent() + 1); break;
-                    case WARM: contractor.setWarmLeadsSent(contractor.getWarmLeadsSent() + 1); break;
-                    case COLD: contractor.setColdLeadsSent(contractor.getColdLeadsSent() + 1); break;
-                    default: break;
-                }
-            }
-            contractorRepo.save(contractor);
+
 
             // WhatsApp notification to Customer
             try {
@@ -174,16 +170,7 @@ public class LeadAssignmentService {
                     saved.getId(), ex.getMessage());
         }
 
-        contractor.setTotalLeadsSent(contractor.getTotalLeadsSent() + 1);
-        if (lead.getStatus() != null) {
-            switch (lead.getStatus()) {
-                case HOT: contractor.setHotLeadsSent(contractor.getHotLeadsSent() + 1); break;
-                case WARM: contractor.setWarmLeadsSent(contractor.getWarmLeadsSent() + 1); break;
-                case COLD: contractor.setColdLeadsSent(contractor.getColdLeadsSent() + 1); break;
-                default: break;
-            }
-        }
-        contractorRepo.save(contractor);
+
 
         // WhatsApp notification to Customer
         try {
@@ -226,8 +213,7 @@ public class LeadAssignmentService {
         a.setAcceptedAt(LocalDateTime.now());
 
         Contractor contractor = a.getContractor();
-        contractor.setTotalLeadsAccepted(contractor.getTotalLeadsAccepted() + 1);
-        contractorRepo.save(contractor);
+
 
         Lead lead = a.getLead();
         lead.setAssignmentStatus(AssignmentStatus.ACCEPTED);
@@ -291,6 +277,8 @@ public class LeadAssignmentService {
             case MEETING_FIXED:
             case VISIT_FIXED:
             case SITE_FINAL:
+            case CUSTOMER_NOT_AVAILABLE:
+            case BLANK:
                 a.setStatus(AssignmentStatus.ACCEPTED);
                 break;
 
@@ -332,8 +320,7 @@ public class LeadAssignmentService {
         // 🎯 SITE_FINAL logic
         if (action == ContractorAction.SITE_FINAL) {
             Contractor contractor = saved.getContractor();
-            contractor.setTotalFinals(contractor.getTotalFinals() + 1);
-            contractorRepo.save(contractor);
+
 
             audit.log("SITE_FINAL",
                     "LEAD",
@@ -499,6 +486,47 @@ public class LeadAssignmentService {
 
     public List<AssignmentResponse> getStarredLeads(Long contractorId) {
         return assignRepo.findStarredForContractor(contractorId)
+                .stream()
+                .map(a -> AssignmentResponse.from(a, true))
+                .collect(Collectors.toList());
+    }
+
+    // ───────────────── INTERESTED LEADS ─────────────────
+    @Transactional
+    public AssignmentResponse markLeadAsInterested(Long assignmentId, Long contractorId) {
+        LeadAssignment a = findAndValidate(assignmentId, contractorId);
+        Lead lead = a.getLead();
+        Contractor contractor = a.getContractor();
+
+        boolean currentlyInterested = Boolean.TRUE.equals(a.getIsInterested());
+
+        if (currentlyInterested) {
+            throw new BadRequestException("Lead is already marked as interested and cannot be changed.");
+        }
+
+        // Mark on the assignment
+        a.setIsInterested(true);
+        a.setInterestedMarkedByAdmin(null);
+        
+        // Increment total interested leads on contractor
+        contractor.setTotalInterestedLeads(contractor.getTotalInterestedLeads() + 1);
+        
+        audit.log("MARKED_INTERESTED", "LEAD", lead.getId(), null, contractor.getContractorName(), "Contractor marked lead as interested");
+        
+        // Notify admin
+        String title = "Interested Customer!";
+        String message = contractor.getContractorName() + " has marked " + (lead.getCustomerName() != null ? lead.getCustomerName() : "a lead") + " as interested.";
+        String linkUrl = "/admin/leads/matching?contractorId=" + contractor.getId();
+        adminNotifService.createNotification(title, message, linkUrl);
+
+        leadRepo.save(lead);
+        contractorRepo.save(contractor);
+
+        return AssignmentResponse.from(a, false);
+    }
+
+    public List<AssignmentResponse> getInterestedLeads(Long contractorId) {
+        return assignRepo.findInterestedForContractor(contractorId)
                 .stream()
                 .map(a -> AssignmentResponse.from(a, true))
                 .collect(Collectors.toList());

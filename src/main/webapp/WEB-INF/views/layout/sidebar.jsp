@@ -18,6 +18,15 @@
         Dashboard
     </a>
 
+    <a href="${pageContext.request.contextPath}/admin/leads/create" class="sb-item" id="nav-leads-new" data-title="New Lead">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="sb-icon">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="8" x2="12" y2="16" />
+            <line x1="8" y1="12" x2="16" y2="12" />
+        </svg>
+        New Lead
+    </a>
     <a href="${pageContext.request.contextPath}/admin/leads" class="sb-item" id="nav-leads-all" data-title="All Leads" onclick="sessionStorage.removeItem('leads_state'); sessionStorage.removeItem('leads_scroll');">
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="sb-icon">
@@ -62,15 +71,7 @@
         <span class="badge" style="background:#dcfce7;color:#166534;margin-left:auto;display:none"
             id="sb-worktracking-count">0</span>
     </a>
-    <a href="${pageContext.request.contextPath}/admin/leads/create" class="sb-item" id="nav-leads-new" data-title="New Lead">
-        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="sb-icon">
-            <circle cx="12" cy="12" r="10" />
-            <line x1="12" y1="8" x2="12" y2="16" />
-            <line x1="8" y1="12" x2="16" y2="12" />
-        </svg>
-        New Lead
-    </a>
+
 
     <div class="sb-section">Management</div>
 

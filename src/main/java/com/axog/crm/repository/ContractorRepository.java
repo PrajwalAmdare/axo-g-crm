@@ -58,6 +58,7 @@ public interface ContractorRepository extends JpaRepository<Contractor, Long> {
             "(:district IS NULL OR LOWER(c.district) LIKE LOWER(CONCAT('%',:district,'%'))) AND " +
             "(:status IS NULL OR c.status = :status) AND " +
             "(:work IS NULL OR LOWER(c.workCategories) LIKE LOWER(CONCAT('%',:work,'%'))) AND " +
+            "(:hasInterested IS NULL OR (:hasInterested = true AND c.totalInterestedLeads > 0) OR (:hasInterested = false AND c.totalInterestedLeads = 0)) AND " +
             "(:fromDate IS NULL OR c.createdAt >= :fromDate) AND " +
                     "(:toDate IS NULL OR c.createdAt <= :toDate) AND " +
                     "(:allDistricts = true OR c.district IN :districts)")
@@ -66,6 +67,7 @@ public interface ContractorRepository extends JpaRepository<Contractor, Long> {
             @Param("district") String district,
             @Param("status") ContractorStatus status,
             @Param("work") String work,
+            @Param("hasInterested") Boolean hasInterested,
             @Param("fromDate") java.time.LocalDateTime fromDate,
             @Param("toDate") java.time.LocalDateTime toDate,
                     @Param("allDistricts") boolean allDistricts,

@@ -510,7 +510,7 @@
         <%@ include file="/WEB-INF/views/layout/scripts.jsp" %>
             <script>
                 var CTX = '${pageContext.request.contextPath}';
-                var S = { page: 0, size: 20, search: '', state: '', district: '', work: '', status: 'PENDING_APPROVAL', from: '', to: '' };
+                var S = { page: 0, size: 20, search: '', state: '', district: '', work: '', status: 'PENDING_APPROVAL', from: '', to: '', hasInterested: false };
                 var currentList = [];
                 var currentId = null;
                 var shouldRestoreScroll = false;
@@ -555,6 +555,7 @@
                     if (S.work) document.getElementById('f-work').value = S.work;
                     if (S.from) document.getElementById('f-from').value = S.from;
                     if (S.to) document.getElementById('f-to').value = S.to;
+                    if (S.hasInterested) document.getElementById('f-interested').checked = true;
                     // Note: State and District selects are loaded asynchronously, so we handle them in loadStates/loadDistricts
 
                     loadList();
@@ -654,6 +655,7 @@
                     if (S.work) q += '&work=' + encodeURIComponent(S.work);
                     if (S.from) q += '&fromDate=' + encodeURIComponent(S.from);
                     if (S.to) q += '&toDate=' + encodeURIComponent(S.to);
+                    if (S.hasInterested) q += '&hasInterested=true';
                     
                     API.get('/api/admin/contractors' + q).then(function (r) {
                         currentList = r.data.content;
@@ -767,7 +769,7 @@
                             + '  ' + subHtml
                             + '</td>'
                             + '<td class="text-center">'
-                            + '  <div style="font-size:13px; font-weight:700; color:#1e293b">A: ' + (c.assignedCount || 0) + ' / OK: ' + (c.acceptedCount || 0) + '</div>'
+                            + '  <div style="font-size:12px; font-weight:700; color:#1e293b; letter-spacing:-0.3px">A:' + (c.assignedCount || 0) + ' / OK:' + (c.acceptedCount || 0) + ' / Int:' + (c.totalInterestedLeads || 0) + '</div>'
                             + '  <div class="muted small" style="margin-top:2px; display:flex; justify-content:center; gap:6px; font-size:11px">'
                             + '    <span style="color:#ef4444; font-weight:600">H:' + (c.hotLeadsCount || 0) + '</span>'
                             + '    <span style="color:#f59e0b; font-weight:600">W:' + (c.warmLeadsCount || 0) + '</span>'
@@ -863,13 +865,14 @@
                 }
 
                 function resetFilters() {
-                    S = { page: 0, size: 20, search: '', state: '', district: '', work: '', status: '', from: '', to: '' };
+                    S = { page: 0, size: 20, search: '', state: '', district: '', work: '', status: '', from: '', to: '', hasInterested: false };
                     document.getElementById('search').value = '';
                     document.getElementById('f-state').value = '';
                     document.getElementById('f-district').innerHTML = '<option value="">All Districts</option>';
                     document.getElementById('f-work').value = '';
                     document.getElementById('f-from').value = '';
                     document.getElementById('f-to').value = '';
+
                     
                     document.querySelectorAll('.tab').forEach(function (x) { x.classList.remove('on'); });
                     document.querySelector('.tab[data-status=""]').classList.add('on');

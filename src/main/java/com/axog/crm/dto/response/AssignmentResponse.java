@@ -37,10 +37,15 @@ public class AssignmentResponse {
     private String           assignedBy;
     private LocalDateTime    createdAt;
     private Integer          priority;
+    private Boolean          isInterested;
+    private String           interestedMarkedByAdmin;
+
+    private Long             assignmentId;
 
     public static AssignmentResponse from(LeadAssignment a, boolean maskPhone) {
         AssignmentResponse r = new AssignmentResponse();
         r.id               = a.getId();
+        r.assignmentId     = a.getId();
         r.assignmentStatus = a.getStatus();
         r.contractorAction = a.getContractorAction();
         r.contractorNote   = a.getContractorNote();
@@ -62,6 +67,8 @@ public class AssignmentResponse {
             r.budget           = a.getLead().getBudget();
             r.workArea         = a.getLead().getWorkArea();
             r.status           = a.getLead().getStatus();
+            r.isInterested     = a.getIsInterested() != null && a.getIsInterested();
+            r.interestedMarkedByAdmin = a.getInterestedMarkedByAdmin();
 
             // Phone masking: Reveal only after acceptance
             String phone = a.getLead().getMobile();

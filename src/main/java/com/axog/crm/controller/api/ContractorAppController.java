@@ -15,6 +15,7 @@ import com.axog.crm.repository.FcmTokenRepository;
 import com.axog.crm.repository.LeadMessageRepository;
 import com.axog.crm.repository.LeadRepository;
 import com.axog.crm.repository.SubscriptionPackageRepository;
+import com.axog.crm.repository.LeadAssignmentRepository;
 import com.axog.crm.security.JwtTokenProvider;
 import com.axog.crm.service.ContractorService;
 import com.axog.crm.service.ContractorNoteService;
@@ -43,6 +44,9 @@ public class ContractorAppController {
 
     @Autowired
     private LeadAssignmentService assignmentService;
+
+    @Autowired
+    private LeadAssignmentRepository assignRepo;
 
     @Autowired
     private ContractorRepository contractorRepo;
@@ -128,6 +132,7 @@ public class ContractorAppController {
         data.put("coldLeadsSent", c.getColdLeadsSent());
         data.put("totalLeadsAccepted", c.getTotalLeadsAccepted());
         data.put("totalFinals", c.getTotalFinals());
+        data.put("interestedCount", assignRepo.countByContractorIdAndIsInterestedTrue(c.getId()));
         data.put("status", c.getStatus());
         data.put("profileImage", c.getProfileImage());
         data.put("gstNumber", c.getGstNumber());
@@ -270,20 +275,24 @@ public class ContractorAppController {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // GET /api/contractor/leads/{leadId}/messages
-    // Get all messages for a lead (contractor ↔ admin communication)
+    // GET /api/contractor/assignments/{assignmentId}/messages
+    // Get all messages for an assignment (contractor ↔ admin communication)
     // ─────────────────────────────────────────────────────────────────────────
-    @GetMapping("/leads/{leadId}/messages")
-    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getMessages(@PathVariable Long leadId) {
-        // Verify contractor has access to this lead
+    @GetMapping("/assignments/{assignmentId}/messages")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getMessages(@PathVariable Long assignmentId) {
         Long contractorId = getContractorId();
-        boolean hasAccess = assignmentService.getAssignmentsForLead(leadId)
-                .stream().anyMatch(a -> a.getContractorId() != null && a.getContractorId().equals(contractorId));
-        if (!hasAccess) {
-            return ResponseEntity.status(403).body(ApiResponse.error("Access denied to this lead"));
+        com.axog.crm.entity.LeadAssignment assignment = assignRepo.findById(assignmentId)
+                .orElseThrow(() -> new ResourceNotFoundException("LeadAssignment", "id", assignmentId));
+        
+        if (!assignment.getContractor().getId().equals(contractorId)) {
+            return ResponseEntity.status(403).body(ApiResponse.error("Access denied to this assignment"));
+        }
+        
+        if (assignment.getStatus() != com.axog.crm.enums.AssignmentStatus.ACCEPTED) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Chat is only enabled after accepting the lead"));
         }
 
-        List<LeadMessage> messages = messageRepo.findByLeadIdOrderByCreatedAtAsc(leadId);
+        List<LeadMessage> messages = messageRepo.findByAssignmentIdOrderByCreatedAtAsc(assignmentId);
         List<Map<String, Object>> data = messages.stream().map(m -> {
             Map<String, Object> map = new LinkedHashMap<>();
             map.put("id", m.getId());
@@ -291,6 +300,7 @@ public class ContractorAppController {
             map.put("senderType", m.getSenderType());
             map.put("createdAt", m.getCreatedAt());
             map.put("status", m.getStatus() != null ? m.getStatus() : "SENT");
+            map.put("assignmentId", assignmentId);
             return map;
         }).collect(Collectors.toList());
 
@@ -298,20 +308,24 @@ public class ContractorAppController {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // POST /api/contractor/leads/{leadId}/messages
+    // POST /api/contractor/assignments/{assignmentId}/messages
     // Send a message to admin from contractor app
     // ─────────────────────────────────────────────────────────────────────────
-    @PostMapping("/leads/{leadId}/messages")
+    @PostMapping("/assignments/{assignmentId}/messages")
     @Transactional
     public ResponseEntity<ApiResponse<Map<String, Object>>> sendMessage(
-            @PathVariable Long leadId,
+            @PathVariable Long assignmentId,
             @RequestBody Map<String, String> body) {
         Long contractorId = getContractorId();
-        // Verify contractor has access
-        boolean hasAccess = assignmentService.getAssignmentsForLead(leadId)
-                .stream().anyMatch(a -> a.getContractorId() != null && a.getContractorId().equals(contractorId));
-        if (!hasAccess) {
-            return ResponseEntity.status(403).body(ApiResponse.error("Access denied to this lead"));
+        com.axog.crm.entity.LeadAssignment assignment = assignRepo.findById(assignmentId)
+                .orElseThrow(() -> new ResourceNotFoundException("LeadAssignment", "id", assignmentId));
+        
+        if (!assignment.getContractor().getId().equals(contractorId)) {
+            return ResponseEntity.status(403).body(ApiResponse.error("Access denied to this assignment"));
+        }
+
+        if (assignment.getStatus() != com.axog.crm.enums.AssignmentStatus.ACCEPTED) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Chat is only enabled after accepting the lead"));
         }
 
         String messageText = body.get("message");
@@ -319,11 +333,9 @@ public class ContractorAppController {
             return ResponseEntity.badRequest().body(ApiResponse.error("Message cannot be empty"));
         }
 
-        Lead lead = leadRepo.findById(leadId)
-                .orElseThrow(() -> new ResourceNotFoundException("Lead", "id", leadId));
-
         LeadMessage msg = new LeadMessage();
-        msg.setLead(lead);
+        msg.setLead(assignment.getLead());
+        msg.setAssignment(assignment);
         msg.setSenderType("CONTRACTOR");
         msg.setSenderId(contractorId);
         msg.setMessage(messageText.trim());
@@ -336,7 +348,58 @@ public class ContractorAppController {
         data.put("senderType", saved.getSenderType());
         data.put("status", saved.getStatus());
         data.put("createdAt", saved.getCreatedAt());
+        data.put("assignmentId", assignmentId);
         return ok("Message sent", data);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // GET /api/contractor/notifications/messages
+    // Get all admin messages for contractor in-app notification bar
+    // ─────────────────────────────────────────────────────────────────────────
+    @GetMapping("/notifications/messages")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getAdminNotifications() {
+        Long contractorId = getContractorId();
+        List<LeadMessage> messages = messageRepo.findAdminMessagesForContractor(contractorId);
+
+        List<Map<String, Object>> data = messages.stream().map(m -> {
+            Map<String, Object> map = new LinkedHashMap<>();
+            map.put("id", m.getId());
+            map.put("message", m.getMessage());
+            map.put("leadId", m.getLead().getId());
+            map.put("customerName", m.getLead().getCustomerName());
+            map.put("senderType", m.getSenderType());
+            map.put("status", m.getStatus() != null ? m.getStatus() : "SENT");
+            map.put("createdAt", m.getCreatedAt());
+            return map;
+        }).collect(Collectors.toList());
+
+        return ok(data);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // PUT /api/contractor/notifications/messages/{messageId}/read
+    // Mark an admin message as read by contractor
+    // ─────────────────────────────────────────────────────────────────────────
+    @PutMapping("/notifications/messages/{messageId}/read")
+    @Transactional
+    public ResponseEntity<ApiResponse<Map<String, Object>>> markMessageRead(@PathVariable Long messageId) {
+        Long contractorId = getContractorId();
+        LeadMessage msg = messageRepo.findById(messageId)
+                .orElseThrow(() -> new ResourceNotFoundException("Message", "id", messageId));
+
+        boolean hasAccess = assignmentService.getAssignmentsForLead(msg.getLead().getId())
+                .stream().anyMatch(a -> a.getContractorId() != null && a.getContractorId().equals(contractorId));
+        if (!hasAccess) {
+            return ResponseEntity.status(403).body(ApiResponse.error("Access denied"));
+        }
+
+        msg.setStatus("READ");
+        messageRepo.save(msg);
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", msg.getId());
+        data.put("status", "READ");
+        return ok("Message marked as read", data);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -467,6 +530,27 @@ public class ContractorAppController {
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getPaymentHistory() {
         Long contractorId = getContractorId();
         return ok(paymentService.getHistory(contractorId));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // POST /api/contractor/leads/{assignmentId}/mark-interested
+    // Toggle interested status of a lead
+    // ─────────────────────────────────────────────────────────────────────────
+    @PostMapping("/leads/{assignmentId}/mark-interested")
+    public ResponseEntity<ApiResponse<AssignmentResponse>> markLeadAsInterested(
+            @PathVariable Long assignmentId) {
+        Long contractorId = getContractorId();
+        return ok("Interested status updated", assignmentService.markLeadAsInterested(assignmentId, contractorId));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // GET /api/contractor/leads/interested
+    // Get leads marked as interested by this contractor
+    // ─────────────────────────────────────────────────────────────────────────
+    @GetMapping("/leads/interested")
+    public ResponseEntity<ApiResponse<List<AssignmentResponse>>> getInterestedLeads() {
+        Long contractorId = getContractorId();
+        return ok(assignmentService.getInterestedLeads(contractorId));
     }
 
     // ─────────────────────────────────────────────────────────────────────────

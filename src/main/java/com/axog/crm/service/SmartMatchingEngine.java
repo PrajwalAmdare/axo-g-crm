@@ -223,6 +223,7 @@ public class SmartMatchingEngine {
         r.setColdLeadsSent(c.getColdLeadsSent());
         r.setTotalLeadsAccepted(c.getTotalLeadsAccepted());
         r.setSubscriptionExpiry(c.getSubscriptionExpiry());
+        r.setTotalInterestedLeads(c.getTotalInterestedLeads());
         
         if (c.getCurrentPackage() != null && c.getCurrentPackage().getColor() != null && !c.getCurrentPackage().getColor().trim().isEmpty()) {
             r.setPackageColor(c.getCurrentPackage().getColor());

@@ -566,6 +566,7 @@ if (window.self !== window.top) {
 document.addEventListener('keydown', function(e) {
     if (e.key === 'Enter') {
         var target = e.target;
+        if (target.id === 'notifSearchInput' || target.id === 'universalSearchInput') return;
         // Only apply to input fields (except buttons) and selects
         if (target.tagName === 'INPUT' || target.tagName === 'SELECT') {
             e.preventDefault();
@@ -634,7 +635,7 @@ document.addEventListener('keydown', function(e) {
 
     // Close when clicking outside
     document.addEventListener('click', function(e) {
-        if (!bellIcon.contains(e.target)) {
+        if (!bellIcon.contains(e.target) && !notifDropdown.contains(e.target)) {
             notifDropdown.style.display = 'none';
         }
     });
@@ -656,7 +657,7 @@ document.addEventListener('keydown', function(e) {
     }
 
     function fetchNotifications() {
-        API.get(contextPath + '/api/admin/leads/messages/unread').then(function(r) {
+        API.get(contextPath + '/admin/notifications/messages/unread').then(function(r) {
             var messages = r.data || [];
             
             // Update badge
@@ -693,8 +694,9 @@ document.addEventListener('keydown', function(e) {
                     var cName = m.contractorName || 'Contractor';
                     var custName = m.customerName || 'Unknown';
                     var cId = m.contractorId || '';
+                    var aId = m.assignmentId || '';
 
-                    html += '<div class="notif-item" data-id="' + m.id + '" data-lead-id="' + m.leadId + '" data-contractor-id="' + cId + '" style="padding: 12px 16px; border-bottom: 1px solid #f1f5f9; cursor: pointer; display: flex; gap: 12px; transition: background 0.2s;">' +
+                    html += '<div class="notif-item" data-id="' + m.id + '" data-lead-id="' + m.leadId + '" data-assignment-id="' + aId + '" data-contractor-id="' + cId + '" data-contractor-name="' + esc(cName).toLowerCase() + '" data-customer-name="' + esc(custName).toLowerCase() + '" style="padding: 12px 16px; border-bottom: 1px solid #f1f5f9; cursor: pointer; display: flex; gap: 12px; transition: background 0.2s;">' +
                             '  <div style="width: 32px; height: 32px; border-radius: 50%; background: #e0e7ff; color: #4f46e5; display: flex; align-items: center; justify-content: center; font-weight: 600; flex-shrink: 0;">' + initials + '</div>' +
                             '  <div style="flex: 1; min-width: 0;">' +
                             '    <div style="font-size: 13px; font-weight: 600; color: #1e293b; margin-bottom: 2px;">' + esc(cName) + ' <span style="font-weight: 400; color: #64748b;">(' + esc(locationStr) + ')</span></div>' +
@@ -718,10 +720,11 @@ document.addEventListener('keydown', function(e) {
 
         var messageId = item.getAttribute('data-id');
         var leadId = item.getAttribute('data-lead-id');
+        var assignmentId = item.getAttribute('data-assignment-id');
         var contractorId = item.getAttribute('data-contractor-id');
 
         // Mark as read
-        API.put(contextPath + '/api/admin/leads/messages/' + messageId + '/status', { status: 'READ' })
+        API.put(contextPath + '/admin/notifications/messages/' + messageId + '/status', { status: 'READ' })
             .then(function() {
                 // Remove from known set to re-trigger if it comes back for some reason (it shouldn't)
                 knownMessageIds.delete(parseInt(messageId));
@@ -731,8 +734,10 @@ document.addEventListener('keydown', function(e) {
                 notifDropdown.style.display = 'none';
                 
                 // Go to contractor profile and open chat
-                if (contractorId) {
-                    window.location.href = contextPath + '/admin/contractors/' + contractorId + '?openChatLeadId=' + leadId;
+                if (contractorId && assignmentId) {
+                    window.location.href = contextPath + '/admin/contractors/' + contractorId + '?openChatAssignmentId=' + assignmentId + '&openChatLeadId=' + leadId;
+                } else if (contractorId) {
+                    window.location.href = contextPath + '/admin/contractors/' + contractorId;
                 } else {
                     // Fallback to lead detail if contractorId is missing
                     DetailPopup.open(contextPath + '/admin/leads/' + leadId);
@@ -747,4 +752,24 @@ document.addEventListener('keydown', function(e) {
     
     // Poll every 30 seconds
     setInterval(fetchNotifications, 30000);
+
+    // Search filter for notifications
+    var notifSearchInput = document.getElementById('notifSearchInput');
+    if (notifSearchInput) {
+        notifSearchInput.addEventListener('input', function(e) {
+            var query = e.target.value.toLowerCase().trim();
+            var items = notifList.querySelectorAll('.notif-item');
+            items.forEach(function(item) {
+                var leadId = item.getAttribute('data-lead-id') || '';
+                var cName = item.getAttribute('data-contractor-name') || '';
+                var custName = item.getAttribute('data-customer-name') || '';
+                
+                if (leadId.includes(query) || cName.includes(query) || custName.includes(query)) {
+                    item.style.display = 'flex';
+                } else {
+                    item.style.display = 'none';
+                }
+            });
+        });
+    }
 })();
