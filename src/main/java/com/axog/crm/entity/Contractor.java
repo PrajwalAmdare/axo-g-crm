@@ -7,6 +7,7 @@ import com.axog.crm.enums.RegistrationStatus;
 import lombok.Data;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.annotations.Formula;
 
 import javax.persistence.*;
 import java.math.BigDecimal;
@@ -118,23 +119,28 @@ public class Contractor {
     private LocalDate subscriptionExpiry;
 
     // Metrics
-    @Column(name = "total_leads_sent")
+    // Metrics
+    @Formula("(SELECT COUNT(*) FROM lead_assignments a WHERE a.contractor_id = id)")
     private Integer totalLeadsSent = 0;
 
-    @Column(name = "total_finals")
+    @Formula("(SELECT COUNT(*) FROM lead_assignments a WHERE a.contractor_id = id AND a.contractor_action = 'SITE_FINAL')")
     private Integer totalFinals = 0; // leads marked Site Final
 
-    @Column(name = "hot_leads_sent")
+    @Formula("(SELECT COUNT(*) FROM lead_assignments a JOIN leads l ON a.lead_id = l.id WHERE a.contractor_id = id AND l.status = 'HOT')")
     private Integer hotLeadsSent = 0;
 
-    @Column(name = "warm_leads_sent")
+    @Formula("(SELECT COUNT(*) FROM lead_assignments a JOIN leads l ON a.lead_id = l.id WHERE a.contractor_id = id AND l.status = 'WARM')")
     private Integer warmLeadsSent = 0;
 
-    @Column(name = "cold_leads_sent")
+    @Formula("(SELECT COUNT(*) FROM lead_assignments a JOIN leads l ON a.lead_id = l.id WHERE a.contractor_id = id AND l.status = 'COLD')")
     private Integer coldLeadsSent = 0;
 
-    @Column(name = "total_leads_accepted")
+    @Formula("(SELECT COUNT(*) FROM lead_assignments a WHERE a.contractor_id = id AND a.status = 'ACCEPTED')")
     private Integer totalLeadsAccepted = 0;
+
+    @Formula("(SELECT COUNT(*) FROM lead_assignments a WHERE a.contractor_id = id AND a.is_interested = true)")
+    private Integer totalInterestedLeads = 0;
+    
     // Status
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -215,4 +221,5 @@ public class Contractor {
     public Integer getWarmLeadsSent() { return warmLeadsSent != null ? warmLeadsSent : 0; }
     public Integer getColdLeadsSent() { return coldLeadsSent != null ? coldLeadsSent : 0; }
     public Integer getTotalLeadsAccepted() { return totalLeadsAccepted != null ? totalLeadsAccepted : 0; }
+    public Integer getTotalInterestedLeads() { return totalInterestedLeads != null ? totalInterestedLeads : 0; }
 }

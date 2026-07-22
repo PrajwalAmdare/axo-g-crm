@@ -349,7 +349,7 @@
         
             .telemetry-categories-grid {
                 display: grid;
-                grid-template-columns: 1fr 1fr 1fr;
+                grid-template-columns: 1fr 1fr 1fr 1fr;
                 gap: 10px;
             }
         
@@ -379,6 +379,11 @@
                 border-color: rgba(59, 130, 246, 0.15);
             }
         
+            .telemetry-cat-box.interested {
+                background: rgba(168, 85, 247, 0.06);
+                border-color: rgba(168, 85, 247, 0.15);
+            }
+        
             .telemetry-cat-label {
                 font-size: 9px;
                 color: rgba(255, 255, 255, 0.4);
@@ -403,6 +408,10 @@
         
             .telemetry-cat-box.cold .telemetry-cat-num {
                 color: #60a5fa;
+            }
+            
+            .telemetry-cat-box.interested .telemetry-cat-num {
+                color: #c084fc;
             }
         
             /* Business profile categories */
@@ -823,6 +832,12 @@
                                                 <div class="card-title">Lead Assignment History</div>
                                                 <div style="display: flex; gap: 15px; align-items: center; flex-wrap: wrap;">
                                                     <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); cursor: pointer; font-weight: 600; margin-bottom: 0; user-select: none;">
+                                                        <input type="checkbox" id="interested-only-filter" onchange="filterLeads()" style="cursor: pointer; width: 14px; height: 14px; margin: 0;"> Interested
+                                                    </label>
+                                                    <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); cursor: pointer; font-weight: 600; margin-bottom: 0; user-select: none;">
+                                                        <input type="checkbox" id="accepted-only-filter" onchange="filterLeads()" style="cursor: pointer; width: 14px; height: 14px; margin: 0;"> Accepted
+                                                    </label>
+                                                    <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); cursor: pointer; font-weight: 600; margin-bottom: 0; user-select: none;">
                                                         <input type="checkbox" id="finalized-only-filter" onchange="filterLeads()" style="cursor: pointer; width: 14px; height: 14px; margin: 0;"> Only Finalized (Site Final)
                                                     </label>
                                                     <input type="text" id="lead-search" class="form-input" placeholder="Search leads..."
@@ -901,6 +916,10 @@
                                                                         <div class="telemetry-cat-box cold">
                                                                             <div class="telemetry-cat-label">Cold</div>
                                                                             <div id="p-cold" class="telemetry-cat-num">0</div>
+                                                                        </div>
+                                                                        <div class="telemetry-cat-box interested">
+                                                                            <div class="telemetry-cat-label">Interested</div>
+                                                                            <div id="p-interested" class="telemetry-cat-num">0</div>
                                                                         </div>
                                                                     </div>
                                                                     </div>
@@ -1540,10 +1559,14 @@
                                     '</thead>' +
                                     '<tbody>' +
                                     list.map(function (l) {
-                                        var canChat = l.assignmentStatus !== 'EXPIRED' && l.assignmentStatus !== 'RECALLED';
+                                        var canChat = l.assignmentStatus === 'ACCEPTED';
                                         var btn = canChat
-                                            ? '<button class="btn btn-xs btn-primary" onclick="openChat(' + l.leadId + ')">Chat</button>'
-                                            : '<button class="btn btn-xs btn-outline" style="opacity: 0.5;" onclick="openChat(' + l.leadId + ')">Chat</button>';
+                                            ? '<button class="btn btn-xs btn-primary" onclick="openChat(' + l.id + ', ' + l.leadId + ')">Chat</button>'
+                                            : '<button class="btn btn-xs btn-outline" style="opacity: 0.5;" onclick="openChat(' + l.id + ', ' + l.leadId + ')">Chat</button>';
+
+                                        if (!l.isInterested && l.assignmentStatus === 'ACCEPTED') {
+                                            btn += ' <button class="btn btn-xs btn-outline" style="margin-left: 4px; border-color: #a855f7; color: #a855f7;" onclick="markAsInterested(' + l.leadId + ', ' + C_ID + ')">Interested</button>';
+                                        }
 
                                         var stStyle = l.assignmentStatus === 'ACCEPTED' ? 'background:rgba(16, 185, 129, 0.08);color:#10b981;border:1px solid rgba(16, 185, 129, 0.2)'
                                             : l.assignmentStatus === 'REJECTED' ? 'background:rgba(239, 68, 68, 0.08);color:#ef4444;border:1px solid rgba(239, 68, 68, 0.2)'
@@ -1572,10 +1595,16 @@
                                             }
                                         }
 
+                                        var customerNameHtml = '<span class="fw-semibold">' + esc(l.customerName || '') + '</span>';
+                                        if (l.isInterested) {
+                                            var adminName = l.interestedMarkedByAdmin ? ' (' + esc(l.interestedMarkedByAdmin) + ')' : '';
+                                            customerNameHtml += '<div style="margin-top: 4px;"><span class="badge" style="background: rgba(168, 85, 247, 0.08); color: #a855f7; border: 1px solid rgba(168, 85, 247, 0.2); font-size: 9px; padding: 2px 6px;">AXOG' + adminName + '</span></div>';
+                                        }
+
                                         return '<tr>' +
                                             '<td style="text-align: center;">' + arrowBtn + '</td>' +
                                             '<td><a href="' + (window.CONTEXT_PATH || '') + '/admin/leads/' + l.leadId + '" class="fw-semibold text-primary" style="text-decoration:none;">#' + (l.leadId || '') + '</a></td>' +
-                                            '<td><span class="fw-semibold">' + esc(l.customerName || '') + '</span></td>' +
+                                            '<td>' + customerNameHtml + '</td>' +
                                             '<td><span class="text-muted">' + dateStr + '</span></td>' +
                                             '<td>' + updateHtml + '</td>' +
                                             '<td style="text-align: center;">' + btn + '</td>' +
@@ -1591,8 +1620,16 @@
                             function filterLeads() {
                                 var query = document.getElementById('lead-search').value.toLowerCase();
                                 var showOnlyFinalized = document.getElementById('finalized-only-filter').checked;
+                                var showOnlyInterested = document.getElementById('interested-only-filter').checked;
+                                var showOnlyAccepted = document.getElementById('accepted-only-filter').checked;
                                 var filtered = leadHistoryList.filter(function (l) {
                                     if (showOnlyFinalized && l.contractorAction !== 'SITE_FINAL') {
+                                        return false;
+                                    }
+                                    if (showOnlyInterested && !l.isInterested) {
+                                        return false;
+                                    }
+                                    if (showOnlyAccepted && l.assignmentStatus !== 'ACCEPTED') {
                                         return false;
                                     }
                                     return (l.leadId && String(l.leadId).includes(query)) ||
@@ -1614,14 +1651,28 @@
                                     });
                             }
 
+                            function markAsInterested(leadId, contractorId) {
+                                if (!confirm('Are you sure you want to mark this lead as interested on behalf of the contractor?')) return;
+                                API.post('/api/admin/leads/' + leadId + '/mark-interested?contractorId=' + contractorId, {})
+                                    .then(function (r) {
+                                        Toast.ok('Marked as interested!');
+                                        loadLeadHistory();
+                                    })
+                                    .catch(function (e) {
+                                        Toast.err(e.message || 'Failed to mark as interested');
+                                    });
+                            }
+
+                            var currentChatAssignmentId = null;
                             var currentChatLeadId = null;
                             var chatPollInterval = null;
 
-                            function openChat(leadId) {
+                            function openChat(assignmentId, leadId) {
+                                currentChatAssignmentId = assignmentId;
                                 currentChatLeadId = leadId;
                                 document.getElementById('chat-lead-id').textContent = leadId;
                                 Modal.open('mod-chat');
-                                loadChatMessages(leadId, false);
+                                loadChatMessages(assignmentId, false);
 
                                 // Clear any existing poll
                                 if (chatPollInterval) {
@@ -1635,21 +1686,22 @@
                                     if (!modal || !modal.classList.contains('show')) {
                                         clearInterval(chatPollInterval);
                                         chatPollInterval = null;
+                                        currentChatAssignmentId = null;
                                         currentChatLeadId = null;
                                         return;
                                     }
-                                    if (currentChatLeadId) {
-                                        loadChatMessages(currentChatLeadId, true);
+                                    if (currentChatAssignmentId) {
+                                        loadChatMessages(currentChatAssignmentId, true);
                                     }
                                 }, 3000);
                             }
 
-                            function loadChatMessages(leadId, silent) {
+                            function loadChatMessages(assignmentId, silent) {
                                 var el = document.getElementById('chat-messages');
                                 if (!silent) {
                                     el.innerHTML = '<div class="text-center muted">Loading messages...</div>';
                                 }
-                                API.get('/api/admin/leads/' + leadId + '/messages').then(function (r) {
+                                API.get('/api/admin/assignments/' + assignmentId + '/messages').then(function (r) {
                                     var list = r.data || [];
                                     if (list.length === 0) {
                                         el.innerHTML = '<div class="text-center muted">No messages yet. Start communication!</div>';
@@ -1701,12 +1753,12 @@
                             function sendChatMessage() {
                                 var input = document.getElementById('chat-input');
                                 var msg = input.value.trim();
-                                if (!msg || !currentChatLeadId) return;
+                                if (!msg || !currentChatAssignmentId) return;
 
-                                API.post('/api/admin/leads/' + currentChatLeadId + '/messages', { message: msg }).then(function () {
+                                API.post('/api/admin/assignments/' + currentChatAssignmentId + '/messages', { message: msg }).then(function () {
                                     input.value = '';
                                     // Force a refresh & scroll to bottom after sending a message
-                                    loadChatMessages(currentChatLeadId, true);
+                                    loadChatMessages(currentChatAssignmentId, true);
                                     setTimeout(function () {
                                         var el = document.getElementById('chat-messages');
                                         if (el) el.scrollTop = el.scrollHeight;

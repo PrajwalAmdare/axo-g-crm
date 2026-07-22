@@ -58,9 +58,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
                 // 🔥 Blacklist check
                 if (blacklistService.isBlacklisted(token)) {
-                    sendError(response, HttpServletResponse.SC_UNAUTHORIZED,
-                            "Token has been revoked");
-                    return;
+                    throw new Exception("Token has been revoked");
                 }
 
                 if (tokenProvider.validateToken(token)) {
@@ -79,8 +77,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
             } catch (Exception e) {
                 SecurityContextHolder.clearContext();
-                // Only send error JSON for API requests
-                if (path.startsWith("/api/")) {
+                // Only send error JSON for protected API requests, skip for public endpoints so they can be accessed anonymously even with expired token
+                if (isProtectedApi(request)) {
                     sendError(response, HttpServletResponse.SC_UNAUTHORIZED,
                             e.getMessage());
                     return;
@@ -105,6 +103,30 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         }
 
         return null;
+    }
+
+    private boolean isProtectedApi(HttpServletRequest request) {
+        String path = request.getServletPath();
+        
+        // Not an API path
+        if (!path.startsWith("/api/")) {
+            return false;
+        }
+        
+        // Public endpoints that match ApiSecurityConfig permitAll()
+        if (path.startsWith("/api/public/") || 
+            path.startsWith("/api/auth/") || 
+            path.startsWith("/api/webhook/") || 
+            path.startsWith("/api/location/")) {
+            return false;
+        }
+        
+        // POST /api/admin/contractors is permitted
+        if (path.equals("/api/admin/contractors") && "POST".equalsIgnoreCase(request.getMethod())) {
+            return false;
+        }
+        
+        return true;
     }
 
     /**

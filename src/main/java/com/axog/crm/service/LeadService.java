@@ -157,8 +157,9 @@ public class LeadService {
         long unassigned = 0;
         long assignedTotal = 0;
         for (Object[] row : assignCounts) {
+            AssignmentStatus as = (AssignmentStatus) row[0];
             long count = (Long) row[1];
-            if (row[0] == null) {
+            if (as == null || as == AssignmentStatus.UNASSIGNED) {
                 unassigned += count;
             } else {
                 assignedTotal += count;
@@ -363,10 +364,12 @@ public class LeadService {
             r.setTotalContractorsSent((long) assignments.size());
             r.setLastContractorName(assignments.get(0).getContractor().getContractorName());
             r.setLastSentAt(assignments.get(0).getCreatedAt());
+            r.setAssignmentId(assignments.get(0).getId());
         } else {
             r.setTotalContractorsSent(0L);
             r.setLastContractorName("—");
             r.setLastSentAt(null);
+            r.setAssignmentId(null);
         }
         return r;
     }

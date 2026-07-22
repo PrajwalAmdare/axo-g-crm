@@ -55,6 +55,12 @@ public class LeadAssignment {
     @Column(name = "priority", nullable = false, columnDefinition = "int default 0")
     private Integer priority = 0;
 
+    @Column(name = "is_interested")
+    private Boolean isInterested = false;
+
+    @Column(name = "interested_marked_by_admin")
+    private String interestedMarkedByAdmin;
+
     @CreationTimestamp
     @Column(name = "created_at")
     private LocalDateTime createdAt;

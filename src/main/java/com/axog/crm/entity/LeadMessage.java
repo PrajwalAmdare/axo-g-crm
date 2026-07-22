@@ -19,6 +19,10 @@ public class LeadMessage {
     @JoinColumn(name = "lead_id", nullable = false)
     private Lead lead;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "assignment_id", nullable = false)
+    private LeadAssignment assignment;
+
     @Column(nullable = false)
     private String senderType; // "ADMIN" or "CONTRACTOR"
 

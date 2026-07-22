@@ -45,6 +45,7 @@ public class PushNotificationService {
         sendToContractor(contractor.getId(), title, body,
                 "type", "NEW_LEAD",
                 "leadId", String.valueOf(lead.getId()),
+                "assignmentId", String.valueOf(assignment.getId()),
                 "status", statusStr,
                 "customerName", lead.getCustomerName() != null ? lead.getCustomerName() : "",
                 "workArea", workAreaStr);
@@ -139,19 +140,29 @@ public class PushNotificationService {
 
     // ── Send new chat message notification ────────────────────────────────
     public void notifyNewChatMessage(Lead lead, String messageText) {
-        String title = "New Message (Lead #" + lead.getId() + ")";
-        String body = messageText;
-
+        if (lead == null) return;
         List<LeadAssignment> assignments = assignmentRepo.findByLeadIdOrderByCreatedAtDesc(lead.getId());
-        if (assignments != null) {
+        if (assignments != null && !assignments.isEmpty()) {
             for (LeadAssignment assignment : assignments) {
-                if (assignment.getContractor() != null) {
-                    sendToContractor(assignment.getContractor().getId(), title, body,
-                            "type", "CHAT_MESSAGE",
-                            "leadId", String.valueOf(lead.getId()));
-                }
+                notifyNewChatMessage(assignment, messageText);
             }
         }
+    }
+
+    public void notifyNewChatMessage(LeadAssignment assignment, String messageText) {
+        if (assignment == null || assignment.getContractor() == null || assignment.getLead() == null) return;
+        Lead lead = assignment.getLead();
+        Contractor contractor = assignment.getContractor();
+
+        String title = "New Message from Admin";
+        String body = messageText != null ? messageText : "";
+        String customerName = lead.getCustomerName() != null ? lead.getCustomerName() : "";
+
+        sendToContractor(contractor.getId(), title, body,
+                "type", "chat",
+                "leadId", String.valueOf(lead.getId()),
+                "assignmentId", String.valueOf(assignment.getId()),
+                "customerName", customerName);
     }
 
     // ── Send broadcast notification ───────────────────────────────────────
@@ -171,6 +182,8 @@ public class PushNotificationService {
 
         java.util.Map<String, String> data = new java.util.HashMap<>();
         data.put("type", "BROADCAST");
+        data.put("title", title != null ? title : "");
+        data.put("body", message != null ? message : "");
 
         for (FcmToken ft : allActiveTokens) {
             if (ft.getContractor() == null || !ft.getContractor().isAvailable()) {
@@ -185,19 +198,27 @@ public class PushNotificationService {
             }
 
             try {
+                Notification notification = Notification.builder()
+                        .setTitle(title != null ? title : "")
+                        .setBody(message != null ? message : "")
+                        .build();
+
+                AndroidNotification androidNotification = AndroidNotification.builder()
+                        .setSound("default")
+                        .setChannelId("axo_g_notifications")
+                        .setColor("#16A34A")
+                        .build();
+
                 Message msg = Message.builder()
                         .setToken(ft.getFcmToken())
-                        .setNotification(Notification.builder()
-                                .setTitle(title)
-                                .setBody(message)
-                                .build())
+                        .setNotification(notification)
                         .putAllData(data)
                         .setAndroidConfig(AndroidConfig.builder()
                                 .setPriority(AndroidConfig.Priority.HIGH)
-                                .setNotification(AndroidNotification.builder()
-                                        .setSound("default")
-                                        .setChannelId("default_channel")
-                                        .build())
+                                .setNotification(androidNotification)
+                                .build())
+                        .setApnsConfig(ApnsConfig.builder()
+                                .setAps(Aps.builder().setSound("default").build())
                                 .build())
                         .build();
 
@@ -232,25 +253,35 @@ public class PushNotificationService {
 
         // Build data map
         java.util.Map<String, String> data = new java.util.HashMap<>();
+        data.put("title", title != null ? title : "");
+        data.put("body", body != null ? body : "");
         for (int i = 0; i < dataKV.length - 1; i += 2) {
             data.put(dataKV[i], dataKV[i + 1]);
         }
 
         for (FcmToken ft : tokens) {
             try {
+                Notification notification = Notification.builder()
+                        .setTitle(title != null ? title : "")
+                        .setBody(body != null ? body : "")
+                        .build();
+
+                AndroidNotification androidNotification = AndroidNotification.builder()
+                        .setSound("default")
+                        .setChannelId("axo_g_notifications")
+                        .setColor("#16A34A")
+                        .build();
+
                 Message msg = Message.builder()
                         .setToken(ft.getFcmToken())
-                        .setNotification(Notification.builder()
-                                .setTitle(title)
-                                .setBody(body)
-                                .build())
+                        .setNotification(notification)
                         .putAllData(data)
                         .setAndroidConfig(AndroidConfig.builder()
                                 .setPriority(AndroidConfig.Priority.HIGH)
-                                .setNotification(AndroidNotification.builder()
-                                        .setSound("default")
-                                        .setChannelId("default_channel")
-                                        .build())
+                                .setNotification(androidNotification)
+                                .build())
+                        .setApnsConfig(ApnsConfig.builder()
+                                .setAps(Aps.builder().setSound("default").build())
                                 .build())
                         .build();
 

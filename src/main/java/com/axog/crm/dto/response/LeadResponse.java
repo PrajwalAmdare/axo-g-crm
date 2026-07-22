@@ -45,6 +45,7 @@ public class LeadResponse {
     private String lastContractorName;
     private LocalDateTime lastSentAt;
     private String finalizedContractorName;
+    private Long assignmentId;
 
     public static LeadResponse from(Lead l) {
         LeadResponse r = new LeadResponse();

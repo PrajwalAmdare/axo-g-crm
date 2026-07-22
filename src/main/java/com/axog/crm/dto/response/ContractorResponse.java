@@ -50,6 +50,7 @@ public class ContractorResponse {
     private Integer coldLeadsSent;
     private Integer totalLeadsAccepted;
     private Integer totalFinals;
+    private Integer totalInterestedLeads;
     private ContractorStatus status;
     private String blockReason;
     private String registeredBy;
@@ -118,6 +119,7 @@ public class ContractorResponse {
         r.coldLeadsSent = c.getColdLeadsSent();
         r.totalLeadsAccepted = c.getTotalLeadsAccepted();
         r.totalFinals = c.getTotalFinals();
+        r.totalInterestedLeads = c.getTotalInterestedLeads();
         
         // Also map to the Count suffix fields for compatibility
         r.assignedCount = c.getTotalLeadsSent() != null ? c.getTotalLeadsSent().longValue() : 0L;

@@ -52,9 +52,18 @@ public interface LeadAssignmentRepository
     List<LeadAssignment> findStarredForContractor(
             @Param("contractorId") Long contractorId);
 
+    // Contractor's interested leads
+    @Query("SELECT a FROM LeadAssignment a " +
+            "WHERE a.contractor.id = :contractorId " +
+            "AND a.isInterested = true " +
+            "ORDER BY a.createdAt DESC")
+    List<LeadAssignment> findInterestedForContractor(
+            @Param("contractorId") Long contractorId);
+
     // Performance metrics
     long countByContractorId(Long contractorId);
     long countByContractorIdAndStatus(Long contractorId, AssignmentStatus status);
+    long countByContractorIdAndIsInterestedTrue(Long contractorId);
     long countByLeadId(Long leadId);
 
     @Query("SELECT l.status, COUNT(a) FROM LeadAssignment a JOIN a.lead l " +
