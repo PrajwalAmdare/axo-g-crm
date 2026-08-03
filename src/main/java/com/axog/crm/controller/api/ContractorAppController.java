@@ -133,7 +133,7 @@ public class ContractorAppController {
         data.put("totalLeadsAccepted", c.getTotalLeadsAccepted());
         data.put("totalFinals", c.getTotalFinals());
         data.put("interestedCount", assignRepo.countByContractorIdAndIsInterestedTrue(c.getId()));
-        data.put("status", c.getStatus());
+        data.put("status", c.getStatus() == ContractorStatus.LAZY_PROFILE ? ContractorStatus.ACTIVE : c.getStatus());
         data.put("profileImage", c.getProfileImage());
         data.put("gstNumber", c.getGstNumber());
         data.put("homeAddress", c.getHomeAddress());

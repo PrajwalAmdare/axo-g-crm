@@ -187,7 +187,7 @@ public class ContractorAuthController {
         resp.setContractorId(c.getId());
         resp.setName(c.getContractorName());
         resp.setFirmName(c.getFirmName());
-        resp.setStatus(c.getStatus());
+        resp.setStatus(c.getStatus() == ContractorStatus.LAZY_PROFILE ? ContractorStatus.ACTIVE : c.getStatus());
         resp.setPackagePlan(c.getPackagePlan());
         resp.setSubscriptionExpiry(c.getSubscriptionExpiry());
         resp.setSubscriptionActive(c.isSubscriptionActive());
