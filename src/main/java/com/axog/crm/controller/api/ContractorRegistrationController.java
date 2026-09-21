@@ -7,6 +7,7 @@ import com.axog.crm.enums.ContractorStatus;
 import com.axog.crm.enums.RegistrationStatus;
 import com.axog.crm.repository.ContractorRepository;
 import com.axog.crm.service.OtpService;
+import com.axog.crm.exception.BadRequestException;
 import com.axog.crm.service.WhatsAppService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -98,6 +99,8 @@ public class ContractorRegistrationController {
             return ResponseEntity.status(401).body(ApiResponse.error("Invalid or expired OTP"));
         }
 
+        validateEnglishOnly(contractorName, firmName, homeAddress, officeAddress, landmark, area, workCategories, workingPattern, serviceDistricts, district, state);
+
         Contractor contractor = new Contractor();
         contractor.setMobile(mobile);
         contractor.setAltMobile(altMobile != null ? altMobile : mobile);
@@ -159,5 +162,16 @@ public class ContractorRegistrationController {
         Path filePath = uploadPath.resolve(filename);
         Files.copy(file.getInputStream(), filePath);
         return filename;
+    }
+
+    private void validateEnglishOnly(String... inputs) {
+        if (inputs == null) return;
+        for (String s : inputs) {
+            if (s != null && !s.trim().isEmpty()) {
+                if (!s.matches("^[\\x00-\\x7F]*$")) {
+                    throw new BadRequestException("Please enter information in English only. Marathi/Hindi or other languages are not allowed.");
+                }
+            }
+        }
     }
 }

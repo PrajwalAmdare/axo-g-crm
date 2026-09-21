@@ -47,6 +47,9 @@ public class PublicApiService {
     @Autowired
     private StateDistrictRepository stateDistrictRepo;
 
+    @Autowired
+    private SmartMatchingEngine matchingEngine;
+
     @org.springframework.beans.factory.annotation.Value("${app.otp.expose-dev:true}")
     private boolean exposeDevOtp;
 
@@ -57,26 +60,15 @@ public class PublicApiService {
             String pincode, String district,
             String category, Double userLat, Double userLng) {
 
-        // Use the centralized matching logic with the new 4-parameter repository method
-                List<Contractor> candidates = contractorRepo.findActiveMatchingContractors(
-                district != null ? district : "",
-                                PageRequest.of(0, 50));
+        // Use the centralized matching logic to get identical scoring and sorting as CRM
+        List<SmartMatchingEngine.ScoredContractor> scored = matchingEngine.matchAndScore(
+                pincode, district, category, userLat, userLng, "ACTIVE", 50);
 
-        return candidates.stream()
-                .map(c -> {
-                    Double dist = null;
-                    if (userLat != null && userLng != null && c.getLatitude() != null && c.getLongitude() != null) {
-                        dist = SmartMatchingEngine.haversineKm(
-                                userLat, userLng,
-                                c.getLatitude().doubleValue(),
-                                c.getLongitude().doubleValue());
-                    }
-                    return PublicContractorResponse.from(c, dist);
-                })
-                .sorted(Comparator
-                        .comparingInt(PublicContractorResponse::getGrade).reversed()
-                        .thenComparingDouble(r -> r.getDistanceKm() != null ? r.getDistanceKm() : 999))
-                .collect(Collectors.toList());
+        List<PublicContractorResponse> responses = new ArrayList<>();
+        for (SmartMatchingEngine.ScoredContractor s : scored) {
+            responses.add(PublicContractorResponse.from(s.contractor, s.distanceKm));
+        }
+        return responses;
     }
 
     public PublicContractorResponse getContractorProfile(Long id) {
@@ -111,6 +103,9 @@ public class PublicApiService {
         if (!otpService.verifyOtp("inq_" + req.getMobile(), req.getOtp()))
             throw new BadRequestException("Invalid or expired OTP");
 
+        validateEnglishOnly(req.getCustomerName(), req.getPincode(), req.getDistrict(), req.getState(),
+                req.getCity(), req.getWorkArea(), req.getConstructionWork(), req.getBudget(), req.getMessage());
+
         // 1. Save public inquiry
         PublicInquiry inq = new PublicInquiry();
         inq.setCustomerName(req.getCustomerName());
@@ -129,6 +124,12 @@ public class PublicApiService {
         inq.setSourceUrl(req.getSourceUrl());
         PublicInquiry saved = inquiryRepo.save(inq);
 
+        if (req.getMobile() != null && !req.getMobile().trim().isEmpty()) {
+            if (leadRepo.existsByMobile(req.getMobile().trim())) {
+                throw new BadRequestException("A lead with this mobile number already exists.");
+            }
+        }
+
         // 2. Convert to CRM Lead
         com.axog.crm.entity.Lead lead = new com.axog.crm.entity.Lead();
         lead.setCustomerName(req.getCustomerName());
@@ -140,7 +141,7 @@ public class PublicApiService {
         lead.setConstructionWork(req.getConstructionWork());
         lead.setBudget(req.getBudget());
         lead.setWorkArea(req.getWorkArea());
-        lead.setStatus(LeadStatus.UNASSIGNED);
+        lead.setStatus(LeadStatus.HOT);
         lead.setNote(req.getMessage());
         lead.setSource("WEBSITE");
         lead.setCreatedBy("WEBSITE_SYSTEM");
@@ -175,7 +176,8 @@ public class PublicApiService {
 
     public Map<String, Object> getStats() {
         Map<String, Object> stats = new LinkedHashMap<>();
-        stats.put("totalContractors", contractorRepo.countByFilters(ContractorStatus.ACTIVE, true,
+        stats.put("totalContractors", contractorRepo.countByFilters(ContractorStatus.ACTIVE,
+                ContractorStatus.ACTIVE, ContractorStatus.SUBSCRIPTION_EXPIRED, true,
                 Collections.singletonList("__NEVER_MATCH__")));
         stats.put("totalInquiries", inquiryRepo.count());
         stats.put("cities", "100+");
@@ -231,5 +233,20 @@ public class PublicApiService {
         res.put("districts", districts);
         res.put("totalActiveAdmins", admins.size());
         return res;
+    }
+
+    private void validateEnglishOnly(String... inputs) {
+        if (inputs == null) return;
+        java.util.regex.Pattern indic = java.util.regex.Pattern
+                .compile("[\\u0600-\\u06FF\\u0900-\\u0D7F]");
+        for (String s : inputs) {
+            if (s != null && !s.trim().isEmpty()) {
+                if (indic.matcher(s).find()) {
+                    throw new BadRequestException(
+                        "Please enter information in English only. " +
+                        "Marathi/Hindi or other regional languages are not allowed.");
+                }
+            }
+        }
     }
 }

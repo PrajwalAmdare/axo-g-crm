@@ -49,9 +49,36 @@ public class SmartMatchingEngine {
      * 4. Package Amount (PackageAmount / 10 pts)
      * 5. Distance Penalty (-10 pts per km)
      */
+    @Transactional(readOnly = true)
     public List<MatchedContractorResponse> matchByPincodeAndDistrict(
             String pincode, String district, String workCategory,
             Double leadLat, Double leadLng, String status) {
+
+        List<ScoredContractor> scored = matchAndScore(pincode, district, workCategory, leadLat, leadLng, status, MAX_RESULTS);
+
+        final String leadDistrict = district;
+        return scored.stream()
+                .map(s -> {
+                    MatchedContractorResponse r = toResponse(s.contractor, s.distanceKm, s.totalScore);
+                    // If contractor matched via serviceDistricts (their primary district is different
+                    // from the lead's district), hide the distance — showing distance from their home
+                    // district to the lead would be misleading since they've explicitly opted into
+                    // serving this district.
+                    if (leadDistrict != null && !leadDistrict.isEmpty()
+                            && s.contractor.getDistrict() != null
+                            && !s.contractor.getDistrict().equalsIgnoreCase(leadDistrict)
+                            && isServiceDistrictMatch(s.contractor.getServiceDistricts(), leadDistrict)) {
+                        r.setDistanceKm(null);
+                    }
+                    return r;
+                })
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public List<ScoredContractor> matchAndScore(
+            String pincode, String district, String workCategory,
+            Double leadLat, Double leadLng, String status, int limit) {
 
         // Step 1 — Fetch contractors who match the lead's district or serviceDistricts
         List<Contractor> candidates;
@@ -80,27 +107,16 @@ public class SmartMatchingEngine {
         // Step 2 — Score and sort each contractor using points
         List<ScoredContractor> scored = candidates.stream()
                 .map(c -> calculateScore(c, leadLat, leadLng, pincode, workCategory))
-                .sorted(Comparator.comparingDouble(ScoredContractor::getTotalScore).reversed())
+                // Primary sort: package tier (Diamond always before Platinum, etc.)
+                // Secondary sort: within same tier, sort by detail score (proximity, work, grade)
+                .sorted(Comparator
+                        .comparingInt(ScoredContractor::getTierRank).reversed()
+                        .thenComparingDouble(ScoredContractor::getTotalScore).reversed())
                 .collect(Collectors.toList());
 
-        // Step 3 — Limit results to top 50
-        final String leadDistrict = district;
+        // Step 3 — Limit results
         return scored.stream()
-                .limit(MAX_RESULTS)
-                .map(s -> {
-                    MatchedContractorResponse r = toResponse(s.contractor, s.distanceKm, s.totalScore);
-                    // If contractor matched via serviceDistricts (their primary district is different
-                    // from the lead's district), hide the distance — showing distance from their home
-                    // district to the lead would be misleading since they've explicitly opted into
-                    // serving this district.
-                    if (leadDistrict != null && !leadDistrict.isEmpty()
-                            && s.contractor.getDistrict() != null
-                            && !s.contractor.getDistrict().equalsIgnoreCase(leadDistrict)
-                            && isServiceDistrictMatch(s.contractor.getServiceDistricts(), leadDistrict)) {
-                        r.setDistanceKm(null);
-                    }
-                    return r;
-                })
+                .limit(limit)
                 .collect(Collectors.toList());
     }
 
@@ -121,55 +137,65 @@ public class SmartMatchingEngine {
 
         double totalScore = 0;
 
-        // 1. Work Category Match Boost (Massive boost to keep category matching primary)
+        // 1. Work Category Match Boost (30% Weight = 30,000 pts)
         if (leadWork != null && !leadWork.isEmpty() && c.getWorkCategories() != null) {
             if (c.getWorkCategories().toLowerCase().contains(leadWork.toLowerCase())) {
-                totalScore += 500000.0;
+                totalScore += 30000.0;
             }
         }
 
-        // 2. Active Contractor Boost (Groups all ACTIVE contractors above LAZY_PROFILE)
+        // 2. Active Contractor Boost (25% Weight = 25,000 pts)
         if (c.getStatus() == com.axog.crm.enums.ContractorStatus.ACTIVE) {
-            totalScore += 100000.0;
+            totalScore += 25000.0;
         }
 
-        // 3. Proximity / Km Score (40% Weight = max 4,000 pts)
+        // 3. Proximity / Km Score (20% Weight = max 20,000 pts)
         double scoreKm = 0.0;
         if (distKm != null) {
             // Deduct points based on distance up to 150km
-            scoreKm = 4000.0 * (1.0 - (distKm / 150.0));
+            scoreKm = 20000.0 * (1.0 - (distKm / 150.0));
             if (scoreKm < 0.0) scoreKm = 0.0;
         }
 
-        // 4. Grade Score (30% Weight = max 3,000 pts)
-        double scoreGrade = 3000.0 * ((c.getGrade() != null ? c.getGrade() : 1) / 5.0);
-
-        // 5. Package Plan / Amount Score (20% Weight = max 2,000 pts)
+        // 4. Package Plan / Amount Score (15% Weight = max 15,000 pts)
         double scorePackage = 0.0;
-        PackagePlan plan = c.getPackagePlan() != null ? c.getPackagePlan() : PackagePlan.COPPER;
+        // Prefer currentPackage.planType (authoritative) over the packagePlan column (can be stale)
+        PackagePlan plan = (c.getCurrentPackage() != null && c.getCurrentPackage().getPlanType() != null)
+                ? c.getCurrentPackage().getPlanType()
+                : (c.getPackagePlan() != null ? c.getPackagePlan() : PackagePlan.COPPER);
         int amt = c.getPackageAmount() != null ? c.getPackageAmount() : 0;
 
-        if (plan == PackagePlan.DIAMOND || plan == PackagePlan.PLATINUM) {
-            scorePackage = 2000.0;
+        if (plan == PackagePlan.DIAMOND) {
+            scorePackage = 15000.0;
+        } else if (plan == PackagePlan.PLATINUM) {
+            scorePackage = 12500.0;
         } else if (plan == PackagePlan.GOLDEN) {
-            scorePackage = 1500.0;
+            scorePackage = 10000.0;
         } else if (plan == PackagePlan.SILVER) {
-            scorePackage = 1000.0;
+            scorePackage = 7500.0;
         } else if (plan == PackagePlan.COPPER) {
-            scorePackage = 500.0;
+            scorePackage = 5000.0;
         } else if (plan == PackagePlan.FREE_5YEAR) {
-            scorePackage = 300.0;
+            scorePackage = 2500.0;
         }
+        
+        scorePackage += (amt / 10.0); // Adds a minor bump based on the exact amount paid
 
-        // 6. Lazy Profile Penalty (-10% Weight = -1,000 pts)
+        // 5. Grade Score (10% Weight = max 10,000 pts)
+        double scoreGrade = 10000.0 * ((c.getGrade() != null ? c.getGrade() : 1) / 5.0);
+
+        // 6. Lazy Profile Penalty (-10% Weight = -10,000 pts)
         double penaltyLazy = 0.0;
         if (c.getStatus() == com.axog.crm.enums.ContractorStatus.LAZY_PROFILE) {
-            penaltyLazy = -1000.0;
+            penaltyLazy = -10000.0;
         }
 
         totalScore += scoreKm + scoreGrade + scorePackage + penaltyLazy;
 
-        return new ScoredContractor(c, distKm, totalScore);
+        // Tier rank: used as the primary sort key so Diamond always appears above Platinum, etc.
+        int tierRank = planTierRank(plan);
+
+        return new ScoredContractor(c, distKm, totalScore, tierRank);
     }
 
     public static double haversineKm(double lat1, double lng1, double lat2, double lng2) {
@@ -191,8 +217,29 @@ public class SmartMatchingEngine {
             case SILVER: return 2000;
             case GOLDEN: return 5000;
             case PLATINUM: return 10000;
-            case DIAMOND: return 15000;
+            case DIAMOND:
+            case DIMAND: return 15000;
             default: return 0;
+        }
+    }
+
+    /**
+     * Primary sort tier — guarantees Diamond always ranks above Platinum,
+     * Platinum above Golden, etc., regardless of distance or work category.
+     * Within the same tier, totalScore (proximity + work + grade) acts as tiebreaker.
+     */
+    private static int planTierRank(PackagePlan plan) {
+        if (plan == null) return 0;
+        switch (plan) {
+            case DIAMOND:   return 7;
+            case DIMAND:    return 7;
+            case PLATINUM:  return 6;
+            case GOLDEN:    return 5;
+            case SILVER:    return 4;
+            case COPPER:    return 3;
+            case FREE_5YEAR:return 2;
+            case BASIC:     return 1;
+            default:        return 0;
         }
     }
 
@@ -202,9 +249,8 @@ public class SmartMatchingEngine {
         r.setContractorName(c.getContractorName());
         r.setFirmName(c.getFirmName());
         
-        // Match Score calculation (normalized to 0-100)
-        // Premium (100k) + Work (20k) + Pincode (10k) + Grade (5k) = ~135k max
-        int pct = (int) Math.round((score / 135000.0) * 100.0);
+        // Match Score calculation (normalized to 0-100% based on max 100,000 pts)
+        int pct = (int) Math.round((score / 100000.0) * 100.0);
         r.setMatchScore(Math.max(1, Math.min(100, pct)));
 
         r.setPincode(c.getPincode());
@@ -237,30 +283,38 @@ public class SmartMatchingEngine {
     }
 
     private String planLabel(Contractor c) {
-        PackagePlan plan = c.getPackagePlan();
+        // Prefer currentPackage.planType (authoritative) over the packagePlan column (can be stale/null)
+        PackagePlan plan = (c.getCurrentPackage() != null && c.getCurrentPackage().getPlanType() != null)
+                ? c.getCurrentPackage().getPlanType()
+                : c.getPackagePlan();
         if (plan == null) return "Basic";
         switch (plan) {
+            case BASIC:      return "Basic";
             case FREE_5YEAR: return "Free 5-Year";
-            case COPPER: return "Copper Pack";
-            case SILVER: return "Silver Pack";
-            case GOLDEN: return "Golden Pack";
-            case PLATINUM: return "Platinum Pack";
-            case DIAMOND: return "Diamond Pack";
-            default: return "Basic";
+            case COPPER:     return "Copper Pack";
+            case SILVER:     return "Silver Pack";
+            case GOLDEN:     return "Golden Pack";
+            case PLATINUM:   return "Platinum Pack";
+            case DIAMOND:    return "Diamond Pack";
+            case DIMAND:     return "Diamond Pack";
+            default:         return "Basic";
         }
     }
 
-    private static class ScoredContractor {
-        final Contractor contractor;
-        final Double distanceKm;
-        final double totalScore;
+    public static class ScoredContractor {
+        public final Contractor contractor;
+        public final Double distanceKm;
+        public final double totalScore;
+        public final int tierRank; // Package tier: Diamond=7, Platinum=6, ... Basic=0
 
-        ScoredContractor(Contractor c, Double d, double s) {
+        public ScoredContractor(Contractor c, Double d, double s, int tier) {
             this.contractor = c;
             this.distanceKm = d;
             this.totalScore = s;
+            this.tierRank = tier;
         }
 
-        double getTotalScore() { return totalScore; }
+        public double getTotalScore() { return totalScore; }
+        public int getTierRank()     { return tierRank; }
     }
 }

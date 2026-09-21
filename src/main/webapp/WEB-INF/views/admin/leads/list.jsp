@@ -99,6 +99,11 @@
                 .tab[data-status="WARM"].on { background: #ea580c; color: white; border-color: #ea580c; }
                 .tab[data-status="WARM"].on .cnt { background: white; color: #ea580c; }
 
+                .tab[data-status="INTERESTED"] { color: #d97706; }
+                .tab[data-status="INTERESTED"] .cnt { background: #fef3c7; color: #d97706; }
+                .tab[data-status="INTERESTED"].on { background: #f59e0b; color: white; border-color: #f59e0b; }
+                .tab[data-status="INTERESTED"].on .cnt { background: white; color: #f59e0b; }
+
                 .tab[data-status="COLD"] { color: #0369a1; }
                 .tab[data-status="COLD"] .cnt { background: #e0f2fe; color: #0369a1; }
                 .tab[data-status="COLD"].on { background: #0284c7; color: white; border-color: #0284c7; }
@@ -420,15 +425,16 @@
                             <!-- Status Tabs -->
                             <div class="tabs" id="tabs">
                                 <button class="tab on" data-status="">All <span class="cnt" id="cnt-all">0</span></button>
-                                <button class="tab" data-status="HOT">Hot <span class="cnt" id="cnt-HOT">0</span></button>
-                                <button class="tab" data-status="WARM">Warm <span class="cnt" id="cnt-WARM">0</span></button>
-                                <button class="tab" data-status="COLD">Cold <span class="cnt" id="cnt-COLD">0</span></button>
-                                <button class="tab" data-status="NOT_INTERESTED">Not Interested <span class="cnt" id="cnt-NOT_INTERESTED">0</span></button>
-                                <button class="tab" data-status="UNASSIGNED">Unassigned <span class="cnt"id="cnt-UNASSIGNED">0</span></button>
                                 <button class="tab" data-assign-status="SENT">Assigned <span class="cnt" id="cnt-ASSIGNED_TOTAL">0</span></button>
-                                
-                                <button class="tab" data-status="CANCELLED">Cancelled <span class="cnt" id="cnt-C">0</span></button>
+                                <button class="tab" data-status="UNASSIGNED">Unassigned <span class="cnt" id="cnt-UNASSIGNED">0</span></button>
+                                <button class="tab" data-status="COLD">Cold <span class="cnt" id="cnt-COLD">0</span></button>
+                                <button class="tab" data-status="WARM">Warm <span class="cnt" id="cnt-WARM">0</span></button>
+                                <button class="tab" data-status="HOT">Hot <span class="cnt" id="cnt-HOT">0</span></button>
+                                <button class="tab" data-status="NOT_INTERESTED">Not Interested <span class="cnt"
+                                        id="cnt-NOT_INTERESTED">0</span></button>
                                 <button class="tab" data-status="WORK_STARTED">Work Started <span class="cnt" id="cnt-WORK_STARTED">0</span></button>
+                                <button class="tab" data-status="CANCELLED">Cancelled <span class="cnt" id="cnt-CANCELLED">0</span></button>
+                                <button class="tab" data-status="INTERESTED">Interested <span class="cnt" id="cnt-INTERESTED">0</span></button>
                                 <button class="tab" data-status="SITE_FINAL">Site Final <span class="cnt" id="cnt-SITE_FINAL">0</span></button>
                             </div>
 
@@ -436,7 +442,7 @@
                             <div class="filter-panel">
                                 <!-- Search Input -->
                                 <div class="filter-item" style="flex: 2; min-width: 240px;">
-                                    <input type="text" id="search" placeholder="Search name, mobile, area..." style="width: 100%;">
+                                    <input type="text" id="search" placeholder="Search name, mobile, local area..." style="width: 100%;">
                                 </div>
                                 
                                 <!-- State Selector -->
@@ -463,7 +469,13 @@
                                         <option value="Renovation">Renovation</option>
                                     </select>
                                 </div>
-                                
+
+                                <!-- Admin / Employee Filter (SUPER_ADMIN only) -->
+                                <div class="filter-item" id="admin-filter-wrap" style="display:none;">
+                                    <select id="f-admin" style="width: 150px; cursor: pointer;">
+                                        <option value="">All Admins</option>
+                                    </select>
+                                </div>
                                 <!-- Date Range Picker -->
                                 <div class="filter-item" style="font-size: 12px; color: #64748b; gap: 4px;">
                                     <span style="font-weight: 500;">Date:</span>
@@ -715,6 +727,31 @@
                     document.getElementById('nav-leads-all').classList.add('active');
                     document.getElementById('topbar-title').textContent = 'Leads';
 
+                    // Restore saved filter state FIRST (before auth callback fires) so S is ready
+                    var urlStatus = new URLSearchParams(window.location.search).get('status');
+                    if (urlStatus) { S.status = urlStatus; setActiveTab(urlStatus); }
+
+                    var savedState = sessionStorage.getItem('leads_state');
+                    if (savedState) {
+                        try {
+                            var parsed = JSON.parse(savedState);
+                            S = Object.assign(S, parsed);
+                            shouldRestoreScroll = true;
+                        } catch (e) { }
+                        sessionStorage.removeItem('leads_state');
+                    }
+
+                    document.getElementById('search').value = S.search || '';
+                    if (S.work) document.getElementById('f-work').value = S.work;
+                    if (S.from) document.getElementById('f-from').value = S.from;
+                    if (S.to) document.getElementById('f-to').value = S.to;
+                    // Restore active tab from saved state
+                    if (S.assignStatus) {
+                        setActiveTabByValue(S.status, S.assignStatus);
+                    } else if (S.status) {
+                        setActiveTab(S.status);
+                    }
+
                     // User
                     API.get((window.CONTEXT_PATH || '') + '/api/auth/me').then(function (r) {
                         var u = r.data;
@@ -733,30 +770,16 @@
                             if (thChkAll) {
                                 thChkAll.innerHTML = '<input type="checkbox" id="chk-all" onchange="toggleAll(this)">';
                             }
+                            // Show admin filter and load employees
+                            var adminWrap = document.getElementById('admin-filter-wrap');
+                            if (adminWrap) adminWrap.style.display = '';
+                            loadAdmins();
                         }
 
                         loadStates();
                         loadCounts();
                         loadLeads();
                     });
-
-                    var urlStatus = new URLSearchParams(window.location.search).get('status');
-                    if (urlStatus) { S.status = urlStatus; setActiveTab(urlStatus); }
-                    
-                    var savedState = sessionStorage.getItem('leads_state');
-                    if (savedState) {
-                        try {
-                            var parsed = JSON.parse(savedState);
-                            S = Object.assign(S, parsed);
-                            shouldRestoreScroll = true;
-                        } catch (e) {}
-                        sessionStorage.removeItem('leads_state');
-                    }
-                    
-                    document.getElementById('search').value = S.search || '';
-                    if (S.work) document.getElementById('f-work').value = S.work;
-                    if (S.from) document.getElementById('f-from').value = S.from;
-                    if (S.to) document.getElementById('f-to').value = S.to;
 
                     bindTabs();
                     bindSearch();
@@ -765,6 +788,7 @@
                     bindCards();
                 });
 
+
                 /* ── Counts ── */
                 function loadCounts() {
                     API.get((window.CONTEXT_PATH || '') + '/api/admin/leads/counts').then(function (r) {
@@ -772,11 +796,12 @@
                         setText('cnt-all', c.all || 0);
                         setText('cnt-HOT', c.HOT || 0);
                         setText('cnt-WARM', c.WARM || 0);
+                        setText('cnt-INTERESTED', c.INTERESTED || 0);
                         setText('cnt-COLD', c.COLD || 0);
                         setText('cnt-UNASSIGNED', c.UNASSIGNED || 0);
                         setText('cnt-ASSIGNED_TOTAL', c.ASSIGNED_TOTAL || 0);
                         setText('cnt-P', c.POSTPONED || 0);
-                        setText('cnt-C', c.CANCELLED || 0);
+                        setText('cnt-CANCELLED', c.CANCELLED || 0);
                         setText('cnt-NOT_INTERESTED', c.NOT_INTERESTED || 0);
                         setText('cnt-WORK_STARTED', c.WORK_STARTED || 0);
                         setText('cnt-SITE_FINAL', c.SITE_FINAL || 0);
@@ -828,9 +853,21 @@
                 function renderTable(leads) {
                     var tbody = document.getElementById('leads-tbody');
                     if (!leads || leads.length === 0) {
-                        tbody.innerHTML = '<tr><td colspan="8"><div class="empty">No leads found</div></td></tr>';
+                        var emptyMsg = 'No leads found';
+                        var emptySubMsg = '';
+                        if (S.empId) {
+                            var adminSel = document.getElementById('f-admin');
+                            var adminName = adminSel ? adminSel.options[adminSel.selectedIndex].text : 'selected admin';
+                            emptyMsg = 'No leads found for <strong>' + esc(adminName) + '</strong>';
+                            emptySubMsg = '<div style="margin-top:6px; font-size:12px; color:#94a3b8;">This admin has no assigned leads matching your current filters.</div>';
+                        }
+                        tbody.innerHTML = '<tr><td colspan="8"><div class="empty" style="padding: 32px 0;">'
+                            + '<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom:10px; display:block; margin-left:auto; margin-right:auto;"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>'
+                            + emptyMsg + emptySubMsg
+                            + '</div></td></tr>';
                         return;
                     }
+
                     tbody.innerHTML = leads.map(function (l) {
                         var initials = (l.customerName || 'U').split(' ').map(function (n) { return n[0] }).join('').toUpperCase().substring(0, 2);
                         var empName = l.assignedEmployeeName || '—';
@@ -973,6 +1010,24 @@
                 }
 
                 /* ── Filters ── */
+                    window._empMap = {}; // empId -> employee data
+
+                    function loadAdmins() {
+                        API.get((window.CONTEXT_PATH || '') + '/api/admin/employees?size=200&isActive=true').then(function (r) {
+                            var list = (r.data && r.data.content) ? r.data.content : [];
+                            var sel = document.getElementById('f-admin');
+                            list.forEach(function (emp) {
+                                window._empMap[emp.id] = emp; // store for later use
+                                var o = document.createElement('option');
+                                o.value = emp.id;
+                                o.textContent = emp.name + (emp.role ? ' (' + emp.role.replace('_', ' ') + ')' : '');
+                                sel.appendChild(o);
+                            });
+                            // Restore saved empId
+                            if (S.empId) sel.value = S.empId;
+                        });
+                    }
+
                 function loadStates() {
                     var u = window.currentUser;
                     var sel = document.getElementById('f-state');
@@ -984,6 +1039,18 @@
                                 o.dataset.id = s.stateId;
                                 sel.appendChild(o);
                             });
+                            // Restore saved state and district after states are loaded
+                            if (S.state) {
+                                sel.value = S.state;
+                                var opt = sel.options[sel.selectedIndex];
+                                if (opt && opt.dataset.id) {
+                                    loadDistricts(opt.dataset.id, function () {
+                                        if (S.district) {
+                                            document.getElementById('f-district').value = S.district;
+                                        }
+                                    });
+                                }
+                            }
                         });
                     } else {
                         var states = u.stateList || [];
@@ -995,24 +1062,37 @@
                         if (states.length === 1) {
                             sel.value = states[0]; S.state = states[0];
                             sel.disabled = true; sel.style.background = '#f1f5f9';
-                            loadDistricts(); // Load districts for this state
+                            loadDistricts(null, function () {
+                                if (S.district) {
+                                    document.getElementById('f-district').value = S.district;
+                                }
+                            });
+                        } else if (S.state) {
+                            // Restore saved state for non-admin users
+                            sel.value = S.state;
+                            loadDistricts(null, function () {
+                                if (S.district) {
+                                    document.getElementById('f-district').value = S.district;
+                                }
+                            });
                         }
                     }
                 }
 
-                function loadDistricts(stateId) {
+                    function loadDistricts(stateId, callback) {
                     var u = window.currentUser;
                     var sel = document.getElementById('f-district');
                     sel.innerHTML = '<option value="">All Districts</option>';
 
                     if (u.role === 'SUPER_ADMIN') {
-                        if (!stateId) return;
+                        if (!stateId) { if (callback) callback(); return; }
                         API.get((window.CONTEXT_PATH || '') + '/api/location/districts/' + stateId).then(function (r) {
                             r.data.forEach(function (d) {
                                 var o = document.createElement('option');
                                 o.value = d.districtName; o.textContent = d.districtName;
                                 sel.appendChild(o);
                             });
+                            if (callback) callback();
                         });
                     } else {
                         var districts = u.districtList || [];
@@ -1025,6 +1105,7 @@
                             sel.value = districts[0]; S.district = districts[0];
                             sel.disabled = true; sel.style.background = '#f1f5f9';
                         }
+                        if (callback) callback();
                     }
                 }
 
@@ -1052,7 +1133,55 @@
                     document.getElementById('f-to').addEventListener('change', function () {
                         S.to = this.value; S.page = 0; loadLeads();
                     });
+                    var adminSel = document.getElementById('f-admin');
+                    if (adminSel) {
+                        adminSel.addEventListener('change', function () {
+                            S.empId = this.value;
+                            S.page = 0;
+                            // Clear manual state/district — backend filters by admin territory automatically
+                            S.state = '';
+                            S.district = '';
+
+                            var stateSel = document.getElementById('f-state');
+                            var distSel = document.getElementById('f-district');
+
+                            if (!S.empId) {
+                                // Admin cleared → restore full state/district dropdowns
+                                stateSel.value = '';
+                                loadStates();
+                                loadLeads();
+                                return;
+                            }
+
+                            var emp = window._empMap[S.empId];
+                            if (!emp) { loadLeads(); return; }
+
+                            var states = emp.stateList || [];
+                            var districts = emp.districtList || [];
+                            var isAll = (states.length === 1 && states[0] === 'ALL') ||
+                                (districts.length === 1 && districts[0] === 'ALL');
+
+                            // Always reset manual state selection
+                            stateSel.value = '';
+
+                            if (isAll) {
+                                // Employee covers all areas — just reload
+                                distSel.innerHTML = '<option value="">All Districts</option>';
+                            } else {
+                                // Populate district dropdown with admin's districts for optional refinement
+                                distSel.innerHTML = '<option value="">All Districts (' + districts.length + ' assigned)</option>';
+                                districts.forEach(function (d) {
+                                    var o = document.createElement('option');
+                                    o.value = d; o.textContent = d;
+                                    distSel.appendChild(o);
+                                });
+                            }
+
+                            loadLeads();
+                        });
+                    }
                 }
+
 
                 function resetFilters() {
                     S = { page: 0, size: 20, status: S.status, assignStatus: '', search: '', district: '', state: '', work: '', empId: '', from: '', to: '' };
@@ -1060,7 +1189,8 @@
                     document.getElementById('f-state').value = '';
                     document.getElementById('f-district').innerHTML = '<option value="">All Districts</option>';
                     document.getElementById('f-work').value = '';
-
+                    var adminSel = document.getElementById('f-admin');
+                    if (adminSel) adminSel.value = '';
                     document.getElementById('f-from').value = '';
                     document.getElementById('f-to').value = '';
                     setActiveTab('');
@@ -1087,11 +1217,13 @@
                     API.put((window.CONTEXT_PATH || '') + '/api/admin/leads/' + id + '/status', {
                         status: document.getElementById('mod-status-val').value,
                         note: document.getElementById('mod-note').value,
-                        followUpDate: formatToDDMMYYYY(document.getElementById('mod-followup').value)
+                        followUpDate: formatToDDMMYYYY(document.getElementById('mod-followup').value),
+                        clearFollowUpDate: !document.getElementById('mod-followup').value
                     }).then(function () {
                         Toast.ok('Status updated');
                         Modal.close('mod-status');
-                        setTimeout(function() { location.reload(); }, 800);
+                        loadCounts();
+                        loadLeads();
                     }).catch(function (e) { Toast.err(e.message); });
                 }
 
@@ -1319,7 +1451,7 @@
                                   ' &middot; ' + stars +
                                   '<br>' +
                                   'Dist: <strong>' + (c.distanceKm ? c.distanceKm + ' km' : '0 km') + '</strong>' +
-                                  ' &middot; Sent: <strong>' + (c.totalLeadsSent || 0) + '</strong> (H' + (c.hotLeadsSent || 0) + ' W' + (c.warmLeadsSent || 0) + ' C' + (c.coldLeadsSent || 0) + ')' +
+                            ' &middot; Sent: <strong>' + (c.totalLeadsSent || 0) + '</strong> (H' + (c.hotLeadsSent || 0) + ' W' + (c.warmLeadsSent || 0) + ' C' + (c.coldLeadsSent || 0) + ' I' + (c.totalInterestedLeads || 0) + ')' +
                                   ' &middot; Accepted: <strong>' + (c.totalLeadsAccepted || 0) + '</strong>' +
                                 '</div>' +
                               '</div>' +
@@ -1396,7 +1528,7 @@
                                 (c.distanceKm ? c.distanceKm + ' km' : '0 km') +
                             '</td>' +
                             '<td style="padding:6px 8px; text-align:center; font-weight:500; color:#64748b; font-size:11px; white-space:nowrap;">' +
-                                (c.totalLeadsSent || 0) + ' (H' + (c.hotLeadsSent || 0) + ' W' + (c.warmLeadsSent || 0) + ' C' + (c.coldLeadsSent || 0) + ')<br>Acc: ' + (c.totalLeadsAccepted || 0) +
+                            (c.totalLeadsSent || 0) + ' (H' + (c.hotLeadsSent || 0) + ' W' + (c.warmLeadsSent || 0) + ' C' + (c.coldLeadsSent || 0) + ' I' + (c.totalInterestedLeads || 0) + ')<br>Acc: ' + (c.totalLeadsAccepted || 0) +
                             '</td>' +
                             '<td style="padding:6px 8px; text-align:center;">' +
                                 (isSent ? '<span class="badge" style="background:#fee2e2; color:#991b1b; font-size:9px; padding:1px 4px; border-radius:4px; line-height: 1;">Sent</span>' : '<span class="badge" style="background:#f1f5f9; color:#64748b; font-size:9px; padding:1px 4px; border-radius:4px; line-height: 1;">Pending</span>') +

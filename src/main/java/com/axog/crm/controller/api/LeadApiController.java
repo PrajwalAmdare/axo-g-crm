@@ -88,6 +88,25 @@ public class LeadApiController {
                 ApiResponse.ok("Success", leadService.getLeadById(id)));
     }
 
+    // ───────────── CHECK DUPLICATE MOBILE ─────────────
+    @GetMapping("/check-mobile")
+    public ResponseEntity<ApiResponse<?>> checkMobile(
+            @RequestParam String mobile,
+            @RequestParam(required = false) Long excludeId) {
+
+        com.axog.crm.entity.Lead existing = leadRepo.findByMobile(mobile.trim());
+        if (existing != null && (excludeId == null || !existing.getId().equals(excludeId))) {
+            java.util.Map<String, Object> info = new java.util.HashMap<>();
+            info.put("id",   existing.getId());
+            info.put("name", existing.getCustomerName());
+            info.put("mobile", existing.getMobile());
+            info.put("district", existing.getDistrict());
+            info.put("status", existing.getStatus());
+            return ResponseEntity.ok(ApiResponse.ok("duplicate", info));
+        }
+        return ResponseEntity.ok(ApiResponse.ok("free", null));
+    }
+
     // ───────────── CREATE LEAD ─────────────
     @PostMapping
     public ResponseEntity<ApiResponse<?>> create(
@@ -381,6 +400,14 @@ public class LeadApiController {
 
         return ResponseEntity.ok(
                 ApiResponse.ok("Success", leadService.getFollowUps(date, adminId)));
+    }
+
+    @GetMapping("/follow-ups/overdue")
+    public ResponseEntity<ApiResponse<?>> overdueFollowUps(
+            @RequestParam(required = false) Long adminId) {
+
+        return ResponseEntity.ok(
+                ApiResponse.ok("Success", leadService.getOverdueFollowUps(adminId)));
     }
 
     @GetMapping("/admins")

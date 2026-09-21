@@ -116,6 +116,11 @@ public class ContractorAuthController {
                     .body(ApiResponse.errorWithCode("Your registration was rejected.", "PROFILE_REJECTED", rejReason));
         }
 
+        if (c.getStatus() == ContractorStatus.SUBSCRIPTION_EXPIRED || (c.getStatus() == ContractorStatus.ACTIVE && !c.isSubscriptionActive())) {
+            return ResponseEntity.status(403)
+                    .body(ApiResponse.errorWithCode("आपका पैक समाप्त (Expire) हो गया है। ऐप की सेवाओं का लाभ जारी रखने के लिए AXO-G टीम से संपर्क करके अपना पैक रिन्यू करें।", "PACKAGE_EXPIRED", null));
+        }
+
         // Generate OTP for the provided (WhatsApp) number
         String otp = otpService.generateOtp(req.getMobile());
 
@@ -165,6 +170,11 @@ public class ContractorAuthController {
             String rejReason = c.getRejectionReason() != null ? c.getRejectionReason() : "Contact AXO-G support.";
             return ResponseEntity.status(403)
                     .body(ApiResponse.errorWithCode("Your registration was rejected.", "PROFILE_REJECTED", rejReason));
+        }
+        
+        if (c.getStatus() == ContractorStatus.SUBSCRIPTION_EXPIRED || (c.getStatus() == ContractorStatus.ACTIVE && !c.isSubscriptionActive())) {
+            return ResponseEntity.status(403)
+                    .body(ApiResponse.errorWithCode("आपका पैक समाप्त (Expire) हो गया है। ऐप की सेवाओं का लाभ जारी रखने के लिए AXO-G टीम से संपर्क करके अपना पैक रिन्यू करें।", "PACKAGE_EXPIRED", null));
         }
         // Generate JWT with role CONTRACTOR
         // Mark mobile as verified
@@ -216,6 +226,11 @@ public class ContractorAuthController {
 
         if (c.getStatus() == ContractorStatus.BLOCKED)
             return ResponseEntity.status(403).body(ApiResponse.error("Account blocked"));
+            
+        if (c.getStatus() == ContractorStatus.SUBSCRIPTION_EXPIRED || (c.getStatus() == ContractorStatus.ACTIVE && !c.isSubscriptionActive())) {
+            return ResponseEntity.status(403)
+                    .body(ApiResponse.errorWithCode("आपका पैक समाप्त (Expire) हो गया है। ऐप की सेवाओं का लाभ जारी रखने के लिए AXO-G टीम से संपर्क करके अपना पैक रिन्यू करें।", "PACKAGE_EXPIRED", null));
+        }
 
         // Generate new tokens
         String newToken = jwtProvider.generateToken("contractor_" + c.getId(), "CONTRACTOR", c.getDistrict());

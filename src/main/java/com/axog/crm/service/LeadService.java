@@ -8,6 +8,7 @@ import com.axog.crm.entity.Employee;
 import com.axog.crm.entity.LeadStatusHistory;
 import com.axog.crm.enums.AssignmentStatus;
 import com.axog.crm.enums.LeadStatus;
+import com.axog.crm.exception.BadRequestException;
 import com.axog.crm.exception.ResourceNotFoundException;
 import com.axog.crm.repository.LeadRepository;
 import com.axog.crm.repository.EmployeeRepository;
@@ -90,33 +91,51 @@ public class LeadService {
                 }
             }
         }
+        
+        
+
         boolean hasStatus = !statusList.isEmpty();
 
         List<AssignmentStatus> assignStatusList = new ArrayList<>();
         if (assignStatusStr != null && !assignStatusStr.isEmpty()) {
             for (String s : assignStatusStr.split(",")) {
-                if ("ASSIGNED_TOTAL".equalsIgnoreCase(s.trim()) || "SENT".equalsIgnoreCase(s.trim())) {
-                    // Match any assignment status except UNASSIGNED
-                    assignStatusList.add(AssignmentStatus.SEND);
-                    assignStatusList.add(AssignmentStatus.SENT);
+                String val = s.trim().toUpperCase();
+                if ("ASSIGNED_TOTAL".equals(val) || "SENT".equals(val) || "ACCEPTED".equals(val)) {
                     assignStatusList.add(AssignmentStatus.ACCEPTED);
-                    assignStatusList.add(AssignmentStatus.EXPIRED);
-                    assignStatusList.add(AssignmentStatus.RECALLED);
-                } else if ("UNASSIGNED".equalsIgnoreCase(s.trim())) {
+                } else if ("UNASSIGNED".equals(val)) {
                     includeUnassigned = true;
-                    assignStatusList.add(AssignmentStatus.UNASSIGNED);
+                    if (!assignStatusList.contains(AssignmentStatus.UNASSIGNED))
+                        assignStatusList.add(AssignmentStatus.UNASSIGNED);
+                    if (!assignStatusList.contains(AssignmentStatus.SEND))
+                        assignStatusList.add(AssignmentStatus.SEND);
+                    if (!assignStatusList.contains(AssignmentStatus.SENT))
+                        assignStatusList.add(AssignmentStatus.SENT);
+                    if (!assignStatusList.contains(AssignmentStatus.EXPIRED))
+                        assignStatusList.add(AssignmentStatus.EXPIRED);
+                    if (!assignStatusList.contains(AssignmentStatus.RECALLED))
+                        assignStatusList.add(AssignmentStatus.RECALLED);
                 } else {
                     try {
-                        assignStatusList.add(AssignmentStatus.valueOf(s.trim()));
+                        assignStatusList.add(AssignmentStatus.valueOf(val));
                     } catch (IllegalArgumentException ignored) {
                     }
                 }
             }
         }
         
-        // Also if statusStr contains UNASSIGNED, add it to assignStatusList
-        if (includeUnassigned && !assignStatusList.contains(AssignmentStatus.UNASSIGNED)) {
-            assignStatusList.add(AssignmentStatus.UNASSIGNED);
+        // Also if statusStr contains UNASSIGNED, add all unassigned-related statuses to
+        // assignStatusList
+        if (includeUnassigned) {
+            if (!assignStatusList.contains(AssignmentStatus.UNASSIGNED))
+                assignStatusList.add(AssignmentStatus.UNASSIGNED);
+            if (!assignStatusList.contains(AssignmentStatus.SEND))
+                assignStatusList.add(AssignmentStatus.SEND);
+            if (!assignStatusList.contains(AssignmentStatus.SENT))
+                assignStatusList.add(AssignmentStatus.SENT);
+            if (!assignStatusList.contains(AssignmentStatus.EXPIRED))
+                assignStatusList.add(AssignmentStatus.EXPIRED);
+            if (!assignStatusList.contains(AssignmentStatus.RECALLED))
+                assignStatusList.add(AssignmentStatus.RECALLED);
         }
 
         boolean hasAssignStatus = !assignStatusList.isEmpty() || includeUnassigned;
@@ -131,12 +150,44 @@ public class LeadService {
             toDate = LocalDate.parse(toDateStr).atTime(23, 59, 59);
         }
 
-        Pageable pageable = PageRequest.of(page, size, Sort.by("id").descending());
-        Page<Lead> leads = leadRepo.findWithFilters(hasStatus, statusList, hasAssignStatus, assignStatusList, includeUnassigned,
-                district, stateName, work, assignedTo, fromDate, toDate, search, allDistricts, districts, pageable);
+        // Resolve admin territory filter (filter leads by admin's assigned states &
+        // districts)
+        boolean allAdminAreas = true;
+        List<String> adminStates = Collections.singletonList("__NONE__");
+        boolean allAdminDistricts = true;
+        List<String> adminDistricts = Collections.singletonList("__NONE__");
 
-        return leads.map(this::convertToResponse);
+        if (assignedTo != null) {
+            Employee adminEmp = employeeRepo.findById(assignedTo).orElse(null);
+            if (adminEmp != null) {
+                List<String> empStates = adminEmp.getStateList();
+                List<String> empDistricts = adminEmp.getDistrictList();
+
+                boolean empHasAllStates = empStates.isEmpty()
+                        || (empStates.size() == 1 && "ALL".equalsIgnoreCase(empStates.get(0)));
+                boolean empHasAllDistricts = empDistricts.isEmpty()
+                        || (empDistricts.size() == 1 && "ALL".equalsIgnoreCase(empDistricts.get(0)));
+
+                if (!empHasAllStates) {
+                    allAdminAreas = false;
+                    adminStates = empStates;
+                }
+                if (!empHasAllDistricts) {
+                    allAdminDistricts = false;
+                    adminDistricts = empDistricts;
+                }
+            }
+        }
+
+        Pageable pageable = PageRequest.of(page, size, Sort.by("id").descending());
+        Page<Lead> leads = leadRepo.findWithFilters(hasStatus, statusList, hasAssignStatus, includeUnassigned,
+                district, stateName, work, allAdminAreas, adminStates, allAdminDistricts, adminDistricts,
+                fromDate, toDate, search, allDistricts, districts, pageable);
+
+        List<LeadResponse> responseList = convertToResponseList(leads.getContent());
+        return new org.springframework.data.domain.PageImpl<>(responseList, pageable, leads.getTotalElements());
     }
+
 
     public Map<String, Long> getStatusCounts() {
         Employee emp = currentEmployee();
@@ -154,17 +205,8 @@ public class LeadService {
         counts.put("all", total);
 
         List<Object[]> assignCounts = leadRepo.countGroupedByAssignmentStatus(allDistricts, districts);
-        long unassigned = 0;
-        long assignedTotal = 0;
-        for (Object[] row : assignCounts) {
-            AssignmentStatus as = (AssignmentStatus) row[0];
-            long count = (Long) row[1];
-            if (as == null || as == AssignmentStatus.UNASSIGNED) {
-                unassigned += count;
-            } else {
-                assignedTotal += count;
-            }
-        }
+        long unassigned = leadRepo.countUnassignedFilteredLeads(allDistricts, districts);
+        long assignedTotal = leadRepo.countAssignedLeads(allDistricts, districts);
         counts.put("UNASSIGNED", unassigned);
         counts.put("ASSIGNED_TOTAL", assignedTotal);
 
@@ -179,6 +221,10 @@ public class LeadService {
 
     @Transactional
     public LeadResponse createLead(LeadCreateRequest req) {
+        validateEnglishOnly(req.getCustomerName(), req.getAddress(), req.getDistrict(), req.getState(),
+                req.getConstructionWork(), req.getBudget(), req.getNote(), req.getArea(), req.getWorkArea(),
+                req.getAlternativeMobile());
+
         Lead lead = new Lead();
         lead.setCustomerName(req.getCustomerName());
         lead.setMobile(req.getMobile());
@@ -209,6 +255,10 @@ public class LeadService {
     public LeadResponse updateLead(Long id, LeadCreateRequest req) {
         Lead lead = leadRepo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Lead", "id", id));
+
+        validateEnglishOnly(req.getCustomerName(), req.getAddress(), req.getDistrict(), req.getState(),
+                req.getConstructionWork(), req.getBudget(), req.getNote(), req.getArea(), req.getWorkArea(),
+                req.getAlternativeMobile());
 
         if (req.getCustomerName() != null)
             lead.setCustomerName(req.getCustomerName());
@@ -276,13 +326,17 @@ public class LeadService {
         lead.setStatus(req.getStatus());
         if (req.getNote() != null)
             lead.setNote(req.getNote());
-        if (req.getFollowUpDate() != null)
+        if (req.isClearFollowUpDate())
+            lead.setFollowUpDate(null);
+        else if (req.getFollowUpDate() != null)
             lead.setFollowUpDate(req.getFollowUpDate());
         if (req.getAssignmentStatus() != null)
             lead.setAssignmentStatus(req.getAssignmentStatus());
         if (req.getWorkArea() != null)
             lead.setWorkArea(req.getWorkArea());
-        if (req.getWorkDate() != null)
+        if (req.isClearWorkDate())
+            lead.setWorkDate(null);
+        else if (req.getWorkDate() != null)
             lead.setWorkDate(normalizeWorkDate(req.getWorkDate()));
 
         Lead saved = leadRepo.save(lead);
@@ -329,7 +383,24 @@ public class LeadService {
         }
 
         List<Lead> leads = leadRepo.findByFollowUpDate(date, allDistricts, districts);
-        return leads.stream().map(this::convertToResponse).collect(Collectors.toList());
+        return convertToResponseList(leads);
+    }
+
+    public List<LeadResponse> getOverdueFollowUps(Long adminId) {
+        Employee emp = currentEmployee();
+
+        if (adminId != null) {
+            Employee targetAdmin = employeeRepo.findById(adminId).orElse(null);
+            if (targetAdmin != null && (emp.isSuperAdmin() || emp.getId().equals(adminId))) {
+                emp = targetAdmin;
+            }
+        }
+
+        boolean allDistricts = isAllDistricts(emp);
+        List<String> districts = districtList(emp);
+
+        List<Lead> leads = leadRepo.findOverdueFollowUps(LocalDate.now(), allDistricts, districts);
+        return convertToResponseList(leads);
     }
 
     public List<LeadResponse> getWorkTracking(String date) {
@@ -338,12 +409,18 @@ public class LeadService {
         List<String> districts = districtList(emp);
 
         List<Lead> leads;
-        if (date != null && !date.isEmpty() && !"all".equalsIgnoreCase(date)) {
-            leads = leadRepo.findByWorkDate(date, allDistricts, districts);
+        if ("old".equalsIgnoreCase(date)) {
+            java.time.LocalDate dt = java.time.LocalDate.now();
+            String year = String.valueOf(dt.getYear());
+            String month = String.format("%02d", dt.getMonthValue());
+            leads = leadRepo.findOldWorkTracking(year, month, allDistricts, districts);
+        } else if (date != null && !date.isEmpty() && !"all".equalsIgnoreCase(date)) {
+            String normalizedDate = normalizeWorkDate(date);
+            leads = leadRepo.findByWorkDate(normalizedDate, allDistricts, districts);
         } else {
             leads = leadRepo.findByWorkDateNotNull(allDistricts, districts);
         }
-        return leads.stream().map(this::convertToResponse).collect(Collectors.toList());
+        return convertToResponseList(leads);
     }
 
     private LeadResponse convertToResponse(Lead l) {
@@ -374,6 +451,50 @@ public class LeadService {
         return r;
     }
 
+    private List<LeadResponse> convertToResponseList(List<Lead> leads) {
+        if (leads == null || leads.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<Long> leadIds = leads.stream().map(Lead::getId).collect(Collectors.toList());
+        List<LeadAssignment> allAssignments = assignmentRepo.findByLeadIdInOrderByCreatedAtDescWithContractor(leadIds);
+
+        Map<Long, List<LeadAssignment>> assignmentsByLead = allAssignments.stream()
+                .collect(Collectors.groupingBy(a -> a.getLead().getId()));
+
+        return leads.stream().map(l -> {
+            LeadResponse r = LeadResponse.from(l);
+            List<LeadAssignment> assignments = assignmentsByLead.getOrDefault(l.getId(), new ArrayList<>());
+            assignments.sort((a, b) -> b.getCreatedAt().compareTo(a.getCreatedAt()));
+
+            String finalizedContractorName = "—";
+            for (LeadAssignment a : assignments) {
+                if (a.getContractorAction() == com.axog.crm.enums.ContractorAction.SITE_FINAL) {
+                    if (a.getContractor() != null) {
+                        finalizedContractorName = a.getContractor().getContractorName();
+                    }
+                    break;
+                }
+            }
+            r.setFinalizedContractorName(finalizedContractorName);
+
+            if (!assignments.isEmpty()) {
+                r.setTotalContractorsSent((long) assignments.size());
+                r.setLastContractorName(assignments.get(0).getContractor() != null
+                        ? assignments.get(0).getContractor().getContractorName()
+                        : "—");
+                r.setLastSentAt(assignments.get(0).getCreatedAt());
+                r.setAssignmentId(assignments.get(0).getId());
+            } else {
+                r.setTotalContractorsSent(0L);
+                r.setLastContractorName("—");
+                r.setLastSentAt(null);
+                r.setAssignmentId(null);
+            }
+            return r;
+        }).collect(Collectors.toList());
+    }
+
     public Map<String, Object> getDashboardStats(boolean allDistricts, List<String> districts) {
         Map<String, Object> stats = new HashMap<>();
 
@@ -394,15 +515,7 @@ public class LeadService {
         }
         stats.put("totalLeads", totalLeads);
 
-        List<Object[]> assignCounts = leadRepo.countGroupedByAssignmentStatus(allDistricts, districts);
-        long unassigned = 0;
-        for (Object[] row : assignCounts) {
-            AssignmentStatus as = (AssignmentStatus) row[0];
-            long count = (Long) row[1];
-            if (as == null || as == AssignmentStatus.UNASSIGNED) {
-                unassigned += count;
-            }
-        }
+        long unassigned = leadRepo.countUnassignedFilteredLeads(allDistricts, districts);
         stats.put("unassignedLeads", unassigned);
 
         return stats;
@@ -473,5 +586,23 @@ public class LeadService {
         }
 
         return clean; // fallback to original input
+    }
+
+    private void validateEnglishOnly(String... inputs) {
+        if (inputs == null)
+            return;
+        // Block Devanagari (Marathi/Hindi \u0900-\u097F),
+        // other Indic scripts (\u0980-\u0DFF), and Arabic (\u0600-\u06FF)
+        java.util.regex.Pattern indic = java.util.regex.Pattern
+                .compile("[\\u0600-\\u06FF\\u0900-\\u0D7F]");
+        for (String s : inputs) {
+            if (s != null && !s.trim().isEmpty()) {
+                if (indic.matcher(s).find()) {
+                    throw new BadRequestException(
+                            "Please enter information in English only. " +
+                                    "Marathi/Hindi or other regional languages are not allowed.");
+                }
+            }
+        }
     }
 }

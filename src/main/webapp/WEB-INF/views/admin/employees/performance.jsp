@@ -120,16 +120,10 @@
         }
 
         .dashboard-row {
-            display: grid;
-            grid-template-columns: 1fr;
+            display: flex;
+            flex-direction: column;
             gap: 24px;
             margin-bottom: 24px;
-        }
-
-        @media (min-width: 1024px) {
-            .dashboard-row {
-                grid-template-columns: 1fr 1fr;
-            }
         }
 
         .chart-card {
@@ -265,46 +259,43 @@
                     </div>
                 </div>
 
-                <!-- Chart and Table -->
-                <div class="dashboard-row">
-                    <!-- Chart.js Visualization -->
-                    <div class="chart-card">
-                        <div style="font-weight:700;font-size:16px;color:var(--text);margin-bottom:16px">Team Activity Share</div>
-                        <div style="position:relative; height:300px; width:100%">
-                            <canvas id="performanceChart"></canvas>
+                <!-- Rankings Table (Full Width, First) -->
+                <div class="card" style="box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+                    <div class="card-head">
+                        <div class="card-title">Employee Rankings</div>
+                        <div class="badge badge-primary" id="employee-count-badge">0</div>
+                    </div>
+                    <div class="card-body" style="padding:0">
+                        <div class="tbl-wrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Rank</th>
+                                        <th>Employee</th>
+                                        <th>Role</th>
+                                        <th>Created</th>
+                                        <th>Updates</th>
+                                        <th>Assigned</th>
+                                        <th style="text-align:right">Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="performance-tbody">
+                                    <tr>
+                                        <td colspan="7" class="spin-wrap">
+                                            <div class="spin"></div>&nbsp; Loading metrics...
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
                         </div>
                     </div>
+                </div>
 
-                    <!-- Performance Table Card -->
-                    <div class="card" style="box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-                        <div class="card-head">
-                            <div class="card-title">Employee Rankings</div>
-                            <div class="badge badge-primary" id="employee-count-badge">0</div>
-                        </div>
-                        <div class="card-body" style="padding:0">
-                            <div class="tbl-wrap" style="max-height: 380px; overflow-y: auto;">
-                                <table>
-                                    <thead>
-                                        <tr>
-                                            <th>Rank</th>
-                                            <th>Employee</th>
-                                            <th>Role</th>
-                                            <th>Created</th>
-                                            <th>Updates</th>
-                                            <th>Assigned</th>
-                                            <th style="text-align:right">Total</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="performance-tbody">
-                                        <tr>
-                                            <td colspan="7" class="spin-wrap">
-                                                <div class="spin"></div>&nbsp; Loading metrics...
-                                            </td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
+                <!-- Team Activity Share Chart (Full Width, Second) -->
+                <div class="chart-card">
+                    <div style="font-weight:700;font-size:16px;color:var(--text);margin-bottom:16px">Team Activity Share</div>
+                    <div style="position:relative; height:360px; width:100%">
+                        <canvas id="performanceChart"></canvas>
                     </div>
                 </div>
 

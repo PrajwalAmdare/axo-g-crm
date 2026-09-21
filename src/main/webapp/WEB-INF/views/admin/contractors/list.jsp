@@ -295,6 +295,11 @@
                 .tab[data-status="DEACTIVATED"].on { background: #e11d48; color: white; border-color: #e11d48; }
                 .tab[data-status="DEACTIVATED"].on .cnt { background: white; color: #e11d48; }
 
+                .tab[data-status="NOT_REGISTERED"] { color: #d97706; }
+                .tab[data-status="NOT_REGISTERED"] .cnt { background: #fef3c7; color: #d97706; }
+                .tab[data-status="NOT_REGISTERED"].on { background: #d97706; color: white; border-color: #d97706; }
+                .tab[data-status="NOT_REGISTERED"].on .cnt { background: white; color: #d97706; }
+
                 .tab[data-status="BLOCKED"] { color: #991b1b; }
                 .tab[data-status="BLOCKED"] .cnt { background: #fee2e2; color: #991b1b; }
                 .tab[data-status="BLOCKED"].on { background: #991b1b; color: white; border-color: #991b1b; }
@@ -386,6 +391,7 @@
                                 <button class="tab on" data-status="PENDING_APPROVAL">&#9203; Pending <span class="cnt" id="tab-cnt-pending">0</span></button>
                                 <button class="tab" data-status="ACTIVE">&#10003; Approved <span class="cnt" id="tab-cnt-active">0</span></button>
                                 <button class="tab" data-status="DEACTIVATED">&#10007; Rejected <span class="cnt" id="tab-cnt-rejected">0</span></button>
+                                <button class="tab" data-status="NOT_REGISTERED">&#128683; Not Register <span class="cnt" id="tab-cnt-not-registered">0</span></button>
                                 <button class="tab" data-status="BLOCKED">&#128683; Blocked <span class="cnt" id="tab-cnt-blocked">0</span></button>
                                 <button class="tab" data-status="SUBSCRIPTION_EXPIRED">&#8987; Expired <span class="cnt" id="tab-cnt-expired">0</span></button>
                                 <button class="tab" data-status="LAZY_PROFILE">&#128564; Lazy <span class="cnt" id="tab-cnt-lazy">0</span></button>
@@ -577,6 +583,7 @@
                         setText('tab-cnt-expired', d.expired || 0);
                         setText('tab-cnt-pending', d.pending || 0);
                         setText('tab-cnt-rejected', d.rejected || 0);
+                        setText('tab-cnt-not-registered', d.notRegistered || 0);
                         setText('tab-cnt-lazy', d.lazyProfile || 0);
                     });
                 }
@@ -724,6 +731,7 @@
 
                         var stColor = c.status === 'ACTIVE' ? 'background:#dcfce7;color:#166534'
                             : (c.status === 'BLOCKED' || c.status === 'DEACTIVATED') ? 'background:#fee2e2;color:#991b1b'
+                            : (c.status === 'NOT_REGISTERED') ? 'background:#fef3c7;color:#d97706'
                             : c.status === 'PENDING_APPROVAL' ? 'background:#fef9c3;color:#854d0e'
                             : c.status === 'LAZY_PROFILE' ? 'background:#e0e7ff;color:#4338ca'
                             : 'background:#f1f5f9;color:#475569';
@@ -734,8 +742,15 @@
                             var buttonsHtml = '<div class="quick-act" style="justify-content:center; margin-bottom:6px;">'
                                 + '<button class="btn btn-success btn-xs" onclick="quickAction(' + c.id + ',\'approve\',event)" style="font-weight:600; padding:4px 8px!important;">&#10003; Approve</button>'
                                 + '<button class="btn btn-danger btn-xs" onclick="quickAction(' + c.id + ',\'reject\',event)" style="font-weight:600; padding:4px 8px!important;">&#10007; Reject</button>'
+                                + '<button class="btn btn-xs" onclick="quickAction(' + c.id + ',\'not-register\',event)" style="font-weight:600; padding:4px 8px!important; background:#fef3c7; color:#d97706; border:1px solid #d97706">&#128683; Not Reg</button>'
                                 + '</div>';
                             statusHtml = buttonsHtml + statusHtml;
+                        } else if (c.status === 'DEACTIVATED' && c.rejectionReason) {
+                            statusHtml += '<div style="font-size:11px; margin-top:4px; color:#991b1b; max-width:140px; white-space:normal; line-height:1.2;"><b>Note:</b> ' + (c.rejectionReason || '') + '</div>';
+                        } else if (c.status === 'NOT_REGISTERED' && c.rejectionReason) {
+                            statusHtml += '<div style="font-size:11px; margin-top:4px; color:#d97706; max-width:140px; white-space:normal; line-height:1.2;"><b>Note:</b> ' + (c.rejectionReason || '') + '</div>';
+                        } else if (c.status === 'BLOCKED' && c.blockReason) {
+                            statusHtml += '<div style="font-size:11px; margin-top:4px; color:#991b1b; max-width:140px; white-space:normal; line-height:1.2;"><b>Note:</b> ' + (c.blockReason || '') + '</div>';
                         }
 
                         var actionBtns = '<a href="' + CTX + '/admin/contractors/' + c.id + '" class="btn-icon" title="View Contractor Profile" style="color:var(--primary);">'
@@ -891,7 +906,17 @@
                     if (e) e.stopPropagation();
                     currentId = id;
                     if (act === 'approve') openApproveModal();
-                    else Modal.open('mod-reject');
+                    else if (act === 'reject') Modal.open('mod-reject');
+                    else if (act === 'not-register') {
+                        var reason = prompt('Are you sure you want to mark this contractor as NOT REGISTERED?\nEnter reason:', 'Not interested / Not registered');
+                        if (reason === null) return;
+                        API.put('/api/admin/contractors/' + id + '/not-register', { reason: reason })
+                            .then(function() {
+                                Toast.ok('Contractor marked as Not Registered!');
+                                loadStats(); loadList();
+                            })
+                            .catch(function(err) { Toast.err('Failed: ' + err.message); });
+                    }
                 }
 
                 function openApproveModal() {
@@ -1069,6 +1094,20 @@
                             })
                             .catch(function(err) {
                                 Toast.err('Failed to deactivate: ' + err.message);
+                            });
+                            
+                    } else if (currentStatus === 'NOT_REGISTERED') {
+                        var reason = prompt('Are you sure you want to mark this contractor as NOT REGISTERED?\nEnter reason:', 'Not interested / Not registered');
+                        if (reason === null) return;
+                        
+                        API.put('/api/admin/contractors/' + id + '/not-register', { reason: reason })
+                            .then(function() {
+                                Toast.ok('Contractor marked as Not Registered!');
+                                loadStats();
+                                loadList();
+                            })
+                            .catch(function(e) {
+                                Toast.err(e.message || 'Failed to mark as not registered');
                             });
                             
                     } else if (currentStatus === 'BLOCKED') {

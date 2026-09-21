@@ -40,6 +40,23 @@
                 .tbl-wrap tr:hover td {
                     background: var(--bg-hover, #f8fafc);
                 }
+
+                /* Overdue card accent */
+                .card-overdue {
+                    border-left: 4px solid #ef4444 !important;
+                }
+                .card-overdue .card-head {
+                    background: rgba(239, 68, 68, 0.04);
+                }
+                .overdue-date-chip {
+                    display: inline-block;
+                    background: rgba(239, 68, 68, 0.1);
+                    color: #dc2626;
+                    border-radius: 6px;
+                    padding: 2px 7px;
+                    font-size: 11px;
+                    font-weight: 700;
+                }
             </style>
     </head>
 
@@ -64,6 +81,38 @@
                                 </div>
                             </div>
 
+                            <!-- ── OVERDUE REMINDERS ── -->
+                            <div class="card card-overdue mb-4" id="overdue-card" style="display:none; margin-bottom:24px;">
+                                <div class="card-head" onclick="toggleOverdue()" style="cursor:pointer;" title="Click to view/hide overdue reminders">
+                                    <div class="card-title" style="color:#dc2626; display:flex; align-items:center; gap:8px;">
+                                        &#9888; Overdue Reminders
+                                        <span id="overdue-toggle-icon" style="font-size:12px; transition:transform 0.2s; transform:rotate(-90deg);">&#9660;</span>
+                                    </div>
+                                    <div class="badge" id="overdue-count-badge" style="background:rgba(239,68,68,0.12);color:#dc2626;">0</div>
+                                </div>
+                                <div class="card-body" id="overdue-body" style="padding:0; display:none;">
+                                    <div class="tbl-wrap">
+                                        <table>
+                                            <thead>
+                                                <tr>
+                                                    <th>#</th>
+                                                    <th>Customer</th>
+                                                    <th>Status</th>
+                                                    <th>Construction Work</th>
+                                                    <th>State &amp; District</th>
+                                                    <th>Follow-up Date</th>
+                                                    <th>Last Note</th>
+                                                    <th>Action</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="overdue-tbody">
+                                                <tr><td colspan="8" class="spin-wrap"><div class="spin"></div>&nbsp; Loading...</td></tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+
                             <!-- Reminders table -->
                             <div class="card">
                                 <div class="card-head">
@@ -79,7 +128,7 @@
                                                     <th>Customer</th>
                                                     <th>Status</th>
                                                     <th>Construction Work</th>
-                                                    <th>State & District</th>
+                                                    <th>State &amp; District</th>
                                                     <th>Last Note</th>
                                                     <th>Action</th>
                                                 </tr>
@@ -140,12 +189,15 @@
                                 var p = dateStr.split('-');
                                 var formatted = p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : dateStr;
                                 loadFollowUps(formatted, currentAdminId);
+                                loadOverdueFollowUps(currentAdminId);
                             });
                         }
                         
                         loadFollowUps(formatToDDMMYYYY(todayStr), currentAdminId);
+                        loadOverdueFollowUps(currentAdminId);
                     }).catch(function() {
                         loadFollowUps(formatToDDMMYYYY(todayStr), currentAdminId);
+                        loadOverdueFollowUps(currentAdminId);
                     });
 
                     datePicker.addEventListener('change', function() {
@@ -165,6 +217,72 @@
                         document.getElementById('topbar-avatar').textContent = u.name.charAt(0).toUpperCase();
                     });
                 });
+
+                function loadOverdueFollowUps(adminId) {
+                    var card = document.getElementById('overdue-card');
+                    var tbody = document.getElementById('overdue-tbody');
+                    tbody.innerHTML = '<tr><td colspan="8" class="spin-wrap"><div class="spin"></div>&nbsp; Loading...</td></tr>';
+                    card.style.display = 'block';
+
+                    var url = (window.CONTEXT_PATH || '') + '/api/admin/leads/follow-ups/overdue';
+                    if (adminId) url += '?adminId=' + adminId;
+
+                    API.get(url).then(function (r) {
+                        var rows = r.data;
+                        document.getElementById('overdue-count-badge').textContent = rows.length;
+
+                        if (!rows || rows.length === 0) {
+                            card.style.display = 'none';
+                            return;
+                        }
+
+                        card.style.display = 'block';
+                        tbody.innerHTML = rows.map(function (l) {
+                            var dueDateStr = l.followUpDate ? formatOverdueDate(l.followUpDate) : '—';
+                            return '<tr class="tr-click" onclick="location.href=\'' + (window.CONTEXT_PATH || '') + '/admin/leads/' + l.id + '\'">'
+                                + '<td class="muted small">#' + l.id + '</td>'
+                                + '<td><div class="fw">' + esc(l.customerName) + '</div>'
+                                + '  <div class="muted small">' + maskMob(l.mobile) + '</div></td>'
+                                + '<td>' + badgeHtml(l.status) + '</td>'
+                                + '<td>' + esc(l.constructionWork || '—') + '</td>'
+                                + '<td>' + (esc(l.state) ? esc(l.state) + ' - ' : '') + esc(l.district || '—') + '</td>'
+                                + '<td><span class="overdue-date-chip">' + dueDateStr + '</span></td>'
+                                + '<td class="muted small" style="max-width:200px">' + esc(l.note || '—') + '</td>'
+                                + '<td onclick="event.stopPropagation()">'
+                                + '  <div class="act">'
+                                + '    <a href="' + (window.CONTEXT_PATH || '') + '/admin/leads/' + l.id + '" class="act-btn act-view">Update</a>'
+                                + '    <button onclick="dismissFollowUp(' + l.id + ', \'' + l.status + '\')" style="background:none;border:none;cursor:pointer;color:#dc2626;display:flex;align-items:center;" title="Dismiss Reminder"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg></button>'
+                                + '  </div>'
+                                + '</td></tr>';
+                        }).join('');
+                    }).catch(function () {
+                        card.style.display = 'none';
+                    });
+                }
+
+                function toggleOverdue() {
+                    var body = document.getElementById('overdue-body');
+                    var icon = document.getElementById('overdue-toggle-icon');
+                    if (body.style.display === 'none') {
+                        body.style.display = 'block';
+                        icon.style.transform = 'rotate(0deg)';
+                    } else {
+                        body.style.display = 'none';
+                        icon.style.transform = 'rotate(-90deg)';
+                    }
+                }
+
+                function formatOverdueDate(dateArr) {
+                    // dateArr may be [YYYY, MM, DD] array or a string
+                    if (Array.isArray(dateArr) && dateArr.length >= 3) {
+                        return String(dateArr[2]).padStart(2,'0') + '/' + String(dateArr[1]).padStart(2,'0') + '/' + dateArr[0];
+                    }
+                    if (typeof dateArr === 'string') {
+                        var p = dateArr.split('-');
+                        if (p.length === 3) return p[2] + '/' + p[1] + '/' + p[0];
+                    }
+                    return String(dateArr);
+                }
 
                 function loadFollowUps(date, adminId) {
                     var tbody = document.getElementById('followup-tbody');
@@ -192,12 +310,33 @@
                                 + '<td>' + (esc(l.state) ? esc(l.state) + ' - ' : '') + esc(l.district || '—') + '</td>'
                                 + '<td class="muted small" style="max-width:200px">' + esc(l.note || '—') + '</td>'
                                 + '<td onclick="event.stopPropagation()">'
-                                + '  <div class="act"><a href="' + (window.CONTEXT_PATH || '') + '/admin/leads/' + l.id + '" class="act-btn act-view">Update</a></div>'
+                                + '  <div class="act">'
+                                + '    <a href="' + (window.CONTEXT_PATH || '') + '/admin/leads/' + l.id + '" class="act-btn act-view">Update</a>'
+                                + '    <button onclick="dismissFollowUp(' + l.id + ', \'' + l.status + '\')" style="background:none;border:none;cursor:pointer;color:#dc2626;display:flex;align-items:center;" title="Dismiss Reminder"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg></button>'
+                                + '  </div>'
                                 + '</td></tr>';
                         }).join('');
                     }).catch(function () { 
                         Toast.err('Failed to load reminders'); 
                         tbody.innerHTML = '<tr><td colspan="7" class="empty">Error loading data</td></tr>';
+                    });
+                }
+
+                function dismissFollowUp(leadId, status) {
+                    if (!confirm('Are you sure you want to dismiss this reminder?')) return;
+                    
+                    API.put((window.CONTEXT_PATH || '') + '/api/admin/leads/' + leadId + '/status', {
+                        status: status,
+                        clearFollowUpDate: true
+                    }).then(function() {
+                        Toast.ok('Reminder dismissed successfully');
+                        var dateStr = document.getElementById('followup-date').value;
+                        var p = dateStr.split('-');
+                        var formatted = p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : dateStr;
+                        loadFollowUps(formatted, currentAdminId);
+                        loadOverdueFollowUps(currentAdminId);
+                    }).catch(function(err) {
+                        Toast.err('Failed to dismiss reminder: ' + err.message);
                     });
                 }
             </script>

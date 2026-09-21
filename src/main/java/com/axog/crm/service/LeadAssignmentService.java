@@ -235,11 +235,11 @@ public class LeadAssignmentService {
         // Reset Lead status
         Lead lead = a.getLead();
         LeadStatus oldStatus = lead.getStatus();
-        lead.setStatus(LeadStatus.UNASSIGNED);
+        lead.setStatus(LeadStatus.HOT);
         lead.setAssignmentStatus(AssignmentStatus.UNASSIGNED);
         leadRepo.save(lead);
 
-        recordHistory(lead, oldStatus, LeadStatus.UNASSIGNED, "Lead rejected by contractor. Reason: " + reason,
+        recordHistory(lead, oldStatus, LeadStatus.HOT, "Lead rejected by contractor. Reason: " + reason,
                 "CONTRACTOR");
 
         return AssignmentResponse.from(a, false);
@@ -308,6 +308,8 @@ public class LeadAssignmentService {
         // 🔥 Specific actions that update LeadStatus too
         if (action == ContractorAction.NOT_INTERESTED) {
             lead.setStatus(LeadStatus.NOT_INTERESTED);
+        } else if (action == ContractorAction.SITE_FINAL) {
+            lead.setStatus(LeadStatus.SITE_FINAL);
         }
 
         leadRepo.save(lead);
@@ -373,13 +375,13 @@ public class LeadAssignmentService {
 
         if (active == 0) {
             Lead lead = a.getLead();
-            lead.setStatus(LeadStatus.UNASSIGNED);
+            lead.setStatus(LeadStatus.HOT);
             lead.setAssignmentStatus(AssignmentStatus.UNASSIGNED);
             leadRepo.save(lead);
 
             recordHistory(lead,
                     null, // Use null or keep current status if not changing
-                    LeadStatus.UNASSIGNED,
+                    LeadStatus.HOT,
                     "Assignment recalled",
                     currentUser());
         } else {
@@ -411,13 +413,13 @@ public class LeadAssignmentService {
                     Arrays.asList(AssignmentStatus.SEND, AssignmentStatus.ACCEPTED));
 
             if (active == 0) {
-                lead.setStatus(LeadStatus.UNASSIGNED);
+                lead.setStatus(LeadStatus.HOT);
                 lead.setAssignmentStatus(AssignmentStatus.UNASSIGNED);
                 leadRepo.save(lead);
 
                 recordHistory(lead,
                         null,
-                        LeadStatus.UNASSIGNED,
+                        LeadStatus.HOT,
                         "Auto expired",
                         "SYSTEM");
             } else {
@@ -499,6 +501,10 @@ public class LeadAssignmentService {
         Contractor contractor = a.getContractor();
 
         boolean currentlyInterested = Boolean.TRUE.equals(a.getIsInterested());
+
+        if (a.getStatus() != AssignmentStatus.ACCEPTED) {
+            throw new BadRequestException("You must accept the lead before marking it as interested.");
+        }
 
         if (currentlyInterested) {
             throw new BadRequestException("Lead is already marked as interested and cannot be changed.");

@@ -36,6 +36,57 @@
                     border-top: 1px solid var(--border); }
                 .form-full:first-child .section-label { border-top: none; padding-top: 0; }
                 .form-actions { padding-top: 6px !important; }
+
+                /* ── Duplicate-mobile modal ── */
+                #dup-modal-overlay {
+                    display: none; position: fixed; inset: 0;
+                    background: rgba(0,0,0,.45); z-index: 9000;
+                    align-items: center; justify-content: center;
+                }
+                #dup-modal-overlay.open { display: flex; }
+                #dup-modal {
+                    background: #fff; border-radius: 12px; padding: 28px 32px;
+                    max-width: 420px; width: 90%; box-shadow: 0 20px 60px rgba(0,0,0,.25);
+                    animation: dupSlideIn .18s ease;
+                    position: fixed;
+                    top: 50%; left: 50%;
+                    transform: translate(-50%, -50%);
+                    z-index: 9001;
+                }
+                @keyframes dupSlideIn {
+                    from { transform: translateY(-16px); opacity: 0; }
+                    to   { transform: translateY(0);     opacity: 1; }
+                }
+                #dup-modal .dup-icon { font-size: 36px; margin-bottom: 10px; }
+                #dup-modal h3 { margin: 0 0 6px; font-size: 16px; color: #1e293b; }
+                #dup-modal p  { margin: 0 0 18px; font-size: 13px; color: #64748b; line-height: 1.55; }
+                #dup-modal .dup-lead-card {
+                    background: #f8fafc; border: 1px solid #e2e8f0;
+                    border-radius: 8px; padding: 12px 14px; margin-bottom: 18px;
+                    font-size: 13px; color: #334155;
+                }
+                #dup-modal .dup-lead-card strong { font-size: 14px; color: #0f172a; }
+                #dup-modal .dup-lead-card .dup-meta { color: #64748b; font-size: 12px; margin-top: 3px; }
+                #dup-modal .dup-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+                #dup-modal .dup-actions .btn-view-lead {
+                    flex: 1; padding: 9px 14px; background: #6366f1; color: #fff;
+                    border: none; border-radius: 7px; cursor: pointer; font-size: 13px;
+                    font-weight: 600; text-decoration: none; display: flex;
+                    align-items: center; justify-content: center; gap: 5px;
+                }
+                #dup-modal .dup-actions .btn-view-lead:hover { background: #4f46e5; }
+                #dup-modal .dup-actions .btn-continue {
+                    flex: 1; padding: 9px 14px; background: #fff; color: #475569;
+                    border: 1px solid #cbd5e1; border-radius: 7px; cursor: pointer;
+                    font-size: 13px; font-weight: 500;
+                }
+                #dup-modal .dup-actions .btn-continue:hover { background: #f1f5f9; }
+                #dup-mobile-badge {
+                    display: none; background: #fef3c7; color: #92400e;
+                    border: 1px solid #fcd34d; border-radius: 6px;
+                    font-size: 11.5px; padding: 4px 8px; margin-top: 4px;
+                    display: none; align-items: center; gap: 4px;
+                }
             </style>
             <!-- Leaflet Maps (Free Alternative to Google Maps) -->
             <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -65,6 +116,7 @@
 
                                     <div class="form-alert err" id="form-err" style="display:none"></div>
 
+
                                     <div class="form-grid g3">
                                         <!-- SECTION 1: Personal Info -->
                                         <div class="form-full">
@@ -79,8 +131,10 @@
                                         <div class="form-row">
                                             <label class="form-label req">Mobile Number</label>
                                             <input type="tel" id="f-mobile" class="form-input"
-                                                placeholder="10-digit mobile" maxlength="10">
+                                                placeholder="10-digit mobile" maxlength="10"
+                                                onblur="checkMobileDuplicate()">
                                             <div class="form-err" id="e-mobile"></div>
+                                            <div id="dup-mobile-badge" style="display:none">&#9888; Duplicate — existing lead found</div>
                                         </div>
 
                                         <div class="form-row">
@@ -94,6 +148,7 @@
                                             <select id="f-status" class="form-input">
                                                 <option value="HOT">&#128293; Hot (Ready to start)</option>
                                                 <option value="WARM">&#127777; Warm (Deciding)</option>
+                                                <option value="INTERESTED">&#128077; Interested</option>
                                                 <option value="COLD">&#10052; Cold (Just inquiring)</option>
                                                 <option value="NOT_INTERESTED">&#10060; Not Interested</option>
                                             </select>
@@ -154,8 +209,8 @@
                                              <div class="form-err" id="e-address"></div>
                                          </div>
 
-                                         <div class="form-row">
-                                             <label class="form-label req">Area</label>
+                                         <div class="form-row form-full" style="grid-column: 1 / -1;">
+                                             <label class="form-label req">Local Area / Location</label>
                                              <div style="position: relative;">
                                                  <input type="text" id="f-area-locality" class="form-input" placeholder="Start typing locality or area...">
                                                  <div id="area-suggestions" class="suggestions-box"></div>
@@ -248,33 +303,13 @@
                         document.getElementById('topbar-avatar').textContent = u.name.charAt(0).toUpperCase();
 
                         // Territory Restriction
-                        if (u.role !== 'SUPER_ADMIN') {
-                            var districts = u.districtList || [];
-                            var sCont = document.getElementById('state-field-container');
-                            var dCont = document.getElementById('district-field-container');
-                            
-                            var states = u.stateList || [];
-                            if (states.length === 1) {
-                                sCont.innerHTML = '<input type="text" id="f-state" class="form-input" value="' + states[0] + '" readonly style="background:#f1f5f9;cursor:not-allowed">';
-                            } else if (states.length > 1) {
-                                var html = '<select id="f-state" class="form-input" onchange="onStateChangeManual()">';
-                                states.forEach(function(s) { html += '<option value="' + s + '">' + s + '</option>'; });
-                                html += '</select>';
-                                sCont.innerHTML = html;
-                            }
+                        window.currentUserRole = u.role;
+                        window.currentUserStates = u.stateList || [];
+                        window.currentUserDistricts = u.districtList || [];
 
-                            if (districts.length === 1) {
-                                dCont.innerHTML = '<input type="text" id="f-district" class="form-input" value="' + districts[0] + '" readonly style="background:#f1f5f9;cursor:not-allowed">';
-                            } else if (districts.length > 1) {
-                                var html = '<select id="f-district" class="form-input">';
-                                districts.forEach(function(d) { html += '<option value="' + d + '">' + d + '</option>'; });
-                                html += '</select>';
-                                dCont.innerHTML = html;
-                            }
-                        } else {
-                            // Super Admin: Load everything from API
-                            loadStates();
-                        }
+                        // All roles load states from API to get correct data-id mappings.
+                        // We will filter options inside loadStates() based on currentUserRole and lists.
+                        loadStates();
                     });
                     
                     initLeafletMap();
@@ -489,13 +524,25 @@
                     API.get((window.CONTEXT_PATH || '') + '/api/location/states').then(function(r) {
                         var sel = document.getElementById('f-state');
                         sel.innerHTML = '<option value="">Select state</option>';
+                        var states = window.currentUserStates || [];
+                        var isSuper = window.currentUserRole === 'SUPER_ADMIN';
                         r.data.forEach(function(s) {
-                            var opt = document.createElement('option');
-                            opt.value = s.stateName;
-                            opt.textContent = s.stateName;
-                            opt.setAttribute('data-id', s.stateId);
-                            sel.appendChild(opt);
+                            var hasAll = states.includes('ALL') || states.includes('All') || states.includes('all');
+                            if (isSuper || hasAll || states.includes(s.stateName)) {
+                                var opt = document.createElement('option');
+                                opt.value = s.stateName;
+                                opt.textContent = s.stateName;
+                                opt.setAttribute('data-id', s.stateId);
+                                sel.appendChild(opt);
+                            }
                         });
+                        
+                        if (!isSuper && states.length === 1 && sel.options.length > 1) {
+                            sel.selectedIndex = 1;
+                            sel.style.background = '#f1f5f9';
+                            sel.style.pointerEvents = 'none';
+                            onStateChange();
+                        }
                     });
                 }
 
@@ -506,21 +553,36 @@
                     var dSel = document.getElementById('f-district');
 
                     if (!stateId) {
-                        dSel.innerHTML = '<option value="">Select state first</option>';
-                        if (callback) callback();
+                        if (dSel) dSel.innerHTML = '<option value="">Select state first</option>';
+                        if (typeof callback === 'function') callback();
                         return;
                     }
 
                     dSel.innerHTML = '<option value="">Loading districts...</option>';
                     API.get((window.CONTEXT_PATH || '') + '/api/location/districts/' + stateId).then(function(r) {
                         dSel.innerHTML = '<option value="">Select district</option>';
+                        var isSuper = window.currentUserRole === 'SUPER_ADMIN';
+                        var allowedDistricts = window.currentUserDistricts || [];
                         r.data.forEach(function(d) {
-                            var opt = document.createElement('option');
-                            opt.value = d.districtName;
-                            opt.textContent = d.districtName;
-                            dSel.appendChild(opt);
+                            var hasAll = allowedDistricts.includes('ALL') || allowedDistricts.includes('All') || allowedDistricts.includes('all');
+                            if (isSuper || hasAll || allowedDistricts.includes(d.districtName)) {
+                                var opt = document.createElement('option');
+                                opt.value = d.districtName;
+                                opt.textContent = d.districtName;
+                                dSel.appendChild(opt);
+                            }
                         });
-                        if (callback) callback();
+                        
+                        if (!isSuper && allowedDistricts.length === 1 && dSel.options.length > 1) {
+                            dSel.selectedIndex = 1;
+                            dSel.style.background = '#f1f5f9';
+                            dSel.style.pointerEvents = 'none';
+                        } else {
+                            dSel.style.background = '';
+                            dSel.style.pointerEvents = 'auto';
+                        }
+
+                        if (typeof callback === 'function') callback();
                     });
                 }
 
@@ -576,6 +638,45 @@
                      return d;
                  }
 
+                 // ── Duplicate-mobile popup helpers ──
+                 var _dupAcknowledged = false;
+
+                 function checkMobileDuplicate() {
+                     var mob = (document.getElementById('f-mobile').value || '').trim();
+                     if (!mob || mob.length !== 10 || !/^\d+$/.test(mob)) return;
+                     fetch((window.CONTEXT_PATH || '') + '/api/admin/leads/check-mobile?mobile=' + encodeURIComponent(mob), {
+                         credentials: 'same-origin'
+                     }).then(function(res) { return res.json(); })
+                     .then(function(res) {
+                         if (res && res.message === 'duplicate' && res.data) {
+                             var d = res.data;
+                             document.getElementById('dup-lead-name').textContent = d.name || '—';
+                             document.getElementById('dup-lead-meta').textContent =
+                                 'District: ' + (d.district || '—') + '  |  Status: ' + (d.status || '—') + '  |  Mobile: ' + d.mobile;
+                             document.getElementById('dup-view-btn').href =
+                                 (window.CONTEXT_PATH || '') + '/admin/leads/' + d.id;
+                             document.getElementById('dup-modal-overlay').classList.add('open');
+                             document.getElementById('dup-mobile-badge').style.display = 'flex';
+                             _dupAcknowledged = false;
+                         } else {
+                             document.getElementById('dup-mobile-badge').style.display = 'none';
+                             _dupAcknowledged = false;
+                         }
+                     }).catch(function() { /* silent fail */ });
+                 }
+
+                 function dismissDupModal() {
+                     document.getElementById('dup-modal-overlay').classList.remove('open');
+                     _dupAcknowledged = true;
+                 }
+
+                 // Close on backdrop click
+                 document.addEventListener('DOMContentLoaded', function() {
+                     document.getElementById('dup-modal-overlay').addEventListener('click', function(e) {
+                         if (e.target === this) dismissDupModal();
+                     });
+                 });
+
                  function saveLead() {
                      clearErrs();
                      if (!validate()) return;
@@ -618,6 +719,23 @@
                      });
                  }
             </script>
+
+        <!-- Duplicate Mobile Warning Modal (top-level for correct fixed positioning) -->
+        <div id="dup-modal-overlay">
+            <div id="dup-modal">
+                <div class="dup-icon">&#9888;&#65039;</div>
+                <h3>Mobile Number Already Registered</h3>
+                <p>This mobile number is already linked to another lead. Would you like to view that lead or continue creating a new one?</p>
+                <div class="dup-lead-card">
+                    <strong id="dup-lead-name">&mdash;</strong>
+                    <div class="dup-meta" id="dup-lead-meta">&mdash;</div>
+                </div>
+                <div class="dup-actions">
+                    <a id="dup-view-btn" href="#" target="_blank" class="btn-view-lead">&#128065; View Existing Lead</a>
+                <!--<button class="btn-continue" onclick="dismissDupModal()">Continue Anyway</button> -->
+                </div>
+            </div>
+        </div>
     </body>
 
     </html>

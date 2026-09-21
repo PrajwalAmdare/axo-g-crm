@@ -24,7 +24,7 @@ public class Lead {
     @Column(name = "customer_name", nullable = false)
     private String customerName;
 
-    @Column(nullable = false, length = 10)
+    @Column(nullable = false, length = 10, unique = true)
     private String mobile;
 
     @Column(name = "alternative_mobile", length = 10)
@@ -47,7 +47,7 @@ public class Lead {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private LeadStatus status = LeadStatus.UNASSIGNED;
+    private LeadStatus status = LeadStatus.HOT;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "assignment_status")

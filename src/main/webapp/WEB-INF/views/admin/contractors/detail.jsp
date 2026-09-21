@@ -438,13 +438,13 @@
             .premium-info-item {
                 display: flex;
                 align-items: flex-start;
-                gap: 12px;
+                gap: 8px;
             }
         
             .info-icon-wrapper {
-                width: 32px;
-                height: 32px;
-                border-radius: 8px;
+                width: 26px;
+                height: 26px;
+                border-radius: 6px;
                 background: var(--border-light);
                 color: var(--primary);
                 display: flex;
@@ -469,12 +469,12 @@
                 text-transform: uppercase;
                 letter-spacing: 0.02em;
                 color: var(--text-light);
-                margin-bottom: 2px;
+                margin-bottom: 1px;
             }
         
             .info-meta-value {
-                font-size: 13px;
-                font-weight: 650;
+                font-size: 12.5px;
+                font-weight: 600;
                 color: var(--text);
                 word-break: break-word;
             }
@@ -592,7 +592,7 @@
             /* Button styles */
             .review-btn-row {
                 display: grid;
-                grid-template-columns: 1fr 1fr;
+                grid-template-columns: 1fr 1fr 1fr;
                 gap: 10px;
                 margin-top: 10px;
             }
@@ -649,8 +649,8 @@
             #contractor-profile-details {
                 display: grid;
                 grid-template-columns: repeat(3, 1fr);
-                gap: 20px 40px;
-                padding: 10px 0;
+                gap: 12px 28px;
+                padding: 6px 0;
             }
         
             @media (max-width: 1024px) {
@@ -706,15 +706,20 @@
                                     <!-- LEFT: Side Column -->
                                     <div class="side-column mobile-tab-pane active" id="tab-profile">
                                         <!-- Identity Card -->
-                                        <div class="card" style="text-align: center; padding: 32px 24px; position: relative; overflow: hidden;">
+                                        <div class="card" style="text-align: center; padding: 20px 16px; position: relative; overflow: hidden;">
                                             <div
                                                 style="position: absolute; top: -50px; left: -50px; width: 150px; height: 150px; background: var(--primary-glow); filter: blur(50px); border-radius: 50%; opacity: 0.5;">
                                             </div>
                                             
                                             <!-- Review Row (PENDING_APPROVAL) -->
-                                            <div id="review-row" class="review-btn-row" style="display:none; position: relative; z-index: 10; margin-bottom: 20px;">
+                                            <div id="review-row" class="review-btn-row" style="display:none; position: relative; z-index: 10; margin-bottom: 16px;">
                                                 <button class="btn btn-danger btn-sm" onclick="Modal.open('mod-reject')">&#10007; Reject</button>
+                                                <button class="btn btn-warning btn-sm" onclick="Modal.open('mod-not-register')">&#10006; Not Register</button>
                                                 <button class="btn btn-success btn-sm" onclick="openApproveModal()">&#10003; Approve</button>
+                                            </div>
+                                            <!-- Activate Row (DEACTIVATED / Rejected profiles) -->
+                                            <div id="deactivated-row" style="display:none; position: relative; z-index: 10; margin-bottom: 16px; text-align:center;">
+                                                <button class="btn btn-success btn-sm" onclick="openApproveModal()" style="width: 100%; justify-content: center;">&#10003; Approve / Activate Profile</button>
                                             </div>
                                             
                                             <div class="profile-avatar-wrapper">
@@ -825,6 +830,10 @@
                                                 </div>
                                                 </div>
                                                 </div>
+                                                </div>
+                                    </div>
+                                </div>
+                                <div style="margin-top: 24px; display: flex; flex-direction: column; gap: 24px;">
 
                                         <!-- Lead Assignment History Card -->
                                         <div class="card">
@@ -903,6 +912,20 @@
                                                                             <div class="telemetry-stat-label">Total Accepted</div>
                                                                         </div>
                                                                     </div>
+                                                                    <div class="telemetry-stat-box">
+                                                                        <div class="telemetry-stat-icon text-danger">
+                                                                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                                                                stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                                                <rect width="18" height="18" x="3" y="3" rx="2" />
+                                                                                <path d="M15 9l-6 6" />
+                                                                                <path d="M9 9l6 6" />
+                                                                            </svg>
+                                                                        </div>
+                                                                        <div>
+                                                                            <div id="p-not-accepted" class="telemetry-stat-number text-danger">0</div>
+                                                                            <div class="telemetry-stat-label">Not Accepted</div>
+                                                                        </div>
+                                                                    </div>
                                                                     </div>
                                                                     <div class="telemetry-categories-grid">
                                                                         <div class="telemetry-cat-box hot">
@@ -937,7 +960,6 @@
                                                     <div class="p-4 text-center muted" style="padding: 24px;">Loading subscriptions...</div>
                                                 </div>
                                             </div>
-                                        </div>
                                         </div>
                                         </div>
                                         </div><!-- /content -->
@@ -1051,6 +1073,27 @@
             </div>
         </div>
 
+        <!-- Not Register Modal -->
+        <div class="modal-bg" id="mod-not-register">
+            <div class="modal">
+                <div class="modal-hd">
+                    <div class="modal-title">&#10006; Mark Not Registered</div>
+                    <div class="modal-x" onclick="Modal.close('mod-not-register')">&#10005;</div>
+                </div>
+                <div class="modal-bd">
+                    <p class="muted small mb-2">The contractor will be marked as not registered.</p>
+                    <div class="form-row">
+                        <label class="form-label req">Reason</label>
+                        <textarea id="nr-reason" class="form-input" rows="3" placeholder="Enter reason for not registering..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-ft">
+                    <button class="btn btn-outline" onclick="Modal.close('mod-not-register')">Cancel</button>
+                    <button class="btn btn-warning" onclick="submitNotRegister()">&#10006; Confirm</button>
+                </div>
+            </div>
+        </div>
+
         <!-- Chat Modal -->
         <div class="modal-bg" id="mod-chat">
             <div class="modal" style="max-width: 600px;">
@@ -1059,6 +1102,26 @@
                     <div class="modal-x" onclick="Modal.close('mod-chat')">&#10005;</div>
                 </div>
                 <div class="modal-bd">
+                    <div id="chat-info-header" style="background: #f8fafc; border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; font-size: 12px;">
+                        <div style="line-height: 1.4; flex: 1;">
+                            <div style="margin-bottom: 4px;">
+                                <strong style="color: var(--primary); width: 70px; display: inline-block;">Contractor:</strong> 
+                                <span id="chat-contractor-name" style="font-weight: 500;">...</span> 
+                                <span class="muted" style="margin: 0 4px;">|</span>
+                                <span id="chat-contractor-area" class="muted">...</span>
+                            </div>
+                            <div>
+                                <strong style="color: var(--primary); width: 70px; display: inline-block;">Customer:</strong> 
+                                <span id="chat-customer-name" style="font-weight: 500;">...</span>
+                                <span class="muted" style="margin: 0 4px;">|</span>
+                                <span id="chat-customer-area" class="muted">...</span>
+                            </div>
+                        </div>
+                        <div style="display: flex; flex-direction: column; gap: 4px; margin-left: 12px;">
+                            <a id="chat-lead-details-btn" href="#" class="btn btn-xs btn-outline" style="text-decoration: none; padding: 2px 8px; font-size: 11px; text-align: center;">Lead Details</a>
+                            <a id="chat-contractor-details-btn" href="#" class="btn btn-xs btn-outline" style="text-decoration: none; padding: 2px 8px; font-size: 11px; text-align: center;">Contractor Details</a>
+                        </div>
+                    </div>
                     <div id="chat-messages"
                         style="height: 300px; overflow-y: auto; padding: 15px; background: #f8fafc; border-radius: 8px; margin-bottom: 15px; display: flex; flex-direction: column; gap: 10px;">
                         <div class="text-center muted">Loading messages...</div>
@@ -1144,8 +1207,9 @@
                                 <div class="modal-x" onclick="Modal.close('mod-contractor-info')">&#10005;</div>
                             </div>
                             <div class="modal-bd" style="max-height: 70vh; overflow-y: auto;">
-                                <div class="form-grid"
+                                 <div class="form-grid"
                                     style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px;">
+                                    <!-- ── Primary Info ── -->
                                     <div class="form-row">
                                         <label class="form-label req">Contractor Name</label>
                                         <input type="text" id="ec-name" class="form-input" placeholder="Full name">
@@ -1162,6 +1226,60 @@
                                         <label class="form-label">Alternative Mobile</label>
                                         <input type="tel" id="ec-altmobile" class="form-input" maxlength="10" placeholder="Optional">
                                     </div>
+                                    <!-- ── Addresses ── -->
+                                    <div class="form-row" style="grid-column: 1 / -1;">
+                                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                                            <label class="form-label" style="margin-bottom: 0;">Home Address</label>
+                                        </div>
+                                        <div class="suggestions-wrap">
+                                            <textarea id="ec-home" class="form-input" rows="2"
+                                                placeholder="Enter home address..."></textarea>
+                                            <div class="suggestions-box" id="ec-home-suggestions"></div>
+                                        </div>
+                                    </div>
+                                    <div class="form-row" style="grid-column: 1 / -1;">
+                                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                                            <label class="form-label" style="margin-bottom: 0;">Office Address</label>
+                                        </div>
+                                        <div class="suggestions-wrap">
+                                            <textarea id="ec-office" class="form-input" rows="2"
+                                                placeholder="Enter office address..."></textarea>
+                                            <div class="suggestions-box" id="ec-office-suggestions"></div>
+                                        </div>
+                                    </div>
+                                    <!-- ── Location ── -->
+                                    <div class="form-row">
+                                        <label class="form-label req">Pincode</label>
+                                        <input type="text" id="ec-pin" class="form-input" maxlength="6" placeholder="6-digit">
+                                    </div>
+                                    <div class="form-row">
+                                        <label class="form-label req">Local Area / Location</label>
+                                        <div class="suggestions-wrap">
+                                            <input type="text" id="ec-area" class="form-input" placeholder="e.g. Sadar">
+                                            <div class="suggestions-box" id="ec-area-suggestions"></div>
+                                        </div>
+                                    </div>
+                                    <input type="hidden" id="ec-lat">
+                                    <input type="hidden" id="ec-lng">
+                                    <div class="form-row">
+                                        <label class="form-label req">State</label>
+                                        <select id="ec-state" class="form-input">
+                                            <option value="">Select State</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-row">
+                                        <label class="form-label req">District</label>
+                                        <select id="ec-district" class="form-input">
+                                            <option value="">Select District</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-row" style="grid-column: 1 / -1;">
+                                        <label class="form-label">Service Districts <span style="font-weight:400;color:var(--text-3);">(max 2, admin only)</span></label>
+                                        <div id="ec-sd-picker" style="display:flex;flex-wrap:wrap;gap:6px;min-height:38px;border:1px solid var(--border);border-radius:var(--radius-sm);padding:6px 8px;background:var(--input-bg);cursor:pointer;" onclick="openEcSdDropdown()"></div>
+                                        <div id="ec-sd-dropdown" style="display:none;position:absolute;z-index:9999;background:var(--card-bg);border:1px solid var(--border);border-radius:var(--radius-sm);box-shadow:var(--shadow-md);max-height:200px;overflow-y:auto;min-width:220px;padding:4px 0;"></div>
+                                        <div class="form-hint">Districts where contractor also works (excluding primary district)</div>
+                                    </div>
+                                    <!-- ── Other Info ── -->
                                     <div class="form-row">
                                         <label class="form-label">Email</label>
                                         <input type="email" id="ec-email" class="form-input" placeholder="Optional">
@@ -1187,64 +1305,15 @@
                                             <option value="Both">Both (Material + Labour)</option>
                                         </select>
                                     </div>
-                                    <div class="form-row">
-                                        <label class="form-label req">Pincode</label>
-                                        <input type="text" id="ec-pin" class="form-input" maxlength="6" placeholder="6-digit">
-                                    </div>
-                                    <div class="form-row">
-                                        <label class="form-label req">State</label>
-                                        <select id="ec-state" class="form-input">
-                                            <option value="">Select State</option>
-                                        </select>
-                                    </div>
-                                    <div class="form-row">
-                                        <label class="form-label req">District</label>
-                                        <select id="ec-district" class="form-input">
-                                            <option value="">Select District</option>
-                                        </select>
-                                    </div>
-                                    <div class="form-row">
-                                        <label class="form-label req">Area</label>
-                                        <input type="text" id="ec-area" class="form-input" placeholder="e.g. Sadar">
-                                    </div>
-                                    <input type="hidden" id="ec-lat">
-                                    <input type="hidden" id="ec-lng">
                                     <div class="form-row" style="grid-column: 1 / -1;">
                                         <label class="form-label">Service Pincodes</label>
                                         <input type="text" id="ec-spins" class="form-input" placeholder="e.g. 440001, 440002">
                                     </div>
                                     <div class="form-row" style="grid-column: 1 / -1;">
-                                        <label class="form-label">Service Districts <span style="font-weight:400;color:var(--text-3);">(max 2, admin only)</span></label>
-                                        <div id="ec-sd-picker" style="display:flex;flex-wrap:wrap;gap:6px;min-height:38px;border:1px solid var(--border);border-radius:var(--radius-sm);padding:6px 8px;background:var(--input-bg);cursor:pointer;" onclick="openEcSdDropdown()"></div>
-                                        <div id="ec-sd-dropdown" style="display:none;position:absolute;z-index:9999;background:var(--card-bg);border:1px solid var(--border);border-radius:var(--radius-sm);box-shadow:var(--shadow-md);max-height:200px;overflow-y:auto;min-width:220px;padding:4px 0;"></div>
-                                        <div class="form-hint">Districts where contractor also works (excluding primary district)</div>
-                                    </div>
-                                    <div class="form-row" style="grid-column: 1 / -1;">
                                         <label class="form-label">Landmark</label>
                                         <input type="text" id="ec-landmark" class="form-input" placeholder="e.g. Near Temple">
                                     </div>
-                                    <div class="form-row" style="grid-column: 1 / -1;">
-                                        <div
-                                            style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                                            <label class="form-label" style="margin-bottom: 0;">Home Address</label>
-                                        </div>
-                                        <div class="suggestions-wrap">
-                                            <textarea id="ec-home" class="form-input" rows="2"
-                                                placeholder="Enter home address..."></textarea>
-                                            <div class="suggestions-box" id="ec-home-suggestions"></div>
-                                        </div>
-                                    </div>
-                                    <div class="form-row" style="grid-column: 1 / -1;">
-                                        <div
-                                            style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                                            <label class="form-label" style="margin-bottom: 0;">Office Address</label>
-                                        </div>
-                                        <div class="suggestions-wrap">
-                                            <textarea id="ec-office" class="form-input" rows="2"
-                                                placeholder="Enter office address..."></textarea>
-                                            <div class="suggestions-box" id="ec-office-suggestions"></div>
-                                        </div>
-                                    </div>
+                                    <!-- ── Documents ── -->
                                     <div class="form-row" style="grid-column: 1 / -1;">
                                         <label class="form-label"
                                             style="font-weight:700; border-bottom: 1.5px dashed var(--border); padding-bottom: 6px; margin-top: 10px; margin-bottom: 10px;">Update
@@ -1267,6 +1336,7 @@
                                         <input type="file" id="ec-bill" class="form-input" accept="image/*,.pdf">
                                     </div>
                                 </div>
+
                             </div>
                             <div class="modal-ft">
                                 <button class="btn btn-outline" onclick="Modal.close('mod-contractor-info')">Cancel</button>
@@ -1321,6 +1391,8 @@
 
                                 setupAddressAutocomplete('ec-home', 'ec-home-suggestions', 'home');
                                 setupAddressAutocomplete('ec-office', 'ec-office-suggestions', 'office');
+                                setupAreaSuggestions('ec-area', 'ec-area-suggestions', 'ec-pin');
+
                                 loadStatesList();
                             });
 
@@ -1384,13 +1456,16 @@
                                             ? 'background:rgba(245, 158, 11, 0.08);color:#f59e0b;border:1px solid rgba(245, 158, 11, 0.2)'
                                             : c.status === 'LAZY_PROFILE'
                                                 ? 'background:rgba(234, 179, 8, 0.08);color:#eab308;border:1px solid rgba(234, 179, 8, 0.2)'
-                                                : 'background:#f1f5f9;color:#475569;border:1px solid var(--border)';
+                                                : c.status === 'NOT_REGISTERED'
+                                                    ? 'background:rgba(100, 116, 139, 0.08);color:#64748b;border:1px solid rgba(100, 116, 139, 0.2)'
+                                                    : 'background:#f1f5f9;color:#475569;border:1px solid var(--border)';
 
                                 var statusLabel = c.status === 'ACTIVE' ? 'Account: Active'
                                     : c.status === 'BLOCKED' ? 'Account: Blocked'
                                         : c.status === 'PENDING_APPROVAL' ? 'Account: Pending'
                                             : c.status === 'LAZY_PROFILE' ? 'Account: Lazy Profile'
-                                                : c.status;
+                                                : c.status === 'NOT_REGISTERED' ? 'Account: Not Registered'
+                                                    : c.status;
 
                                 var pkgLabel = {
                                     BASIC: 'Basic',
@@ -1428,9 +1503,10 @@
                                     { label: 'WhatsApp', value: c.altMobile || '—', span: 1 },
                                     { label: 'Home Address', value: c.homeAddress || '—', span: 3 },
                                     { label: 'Office Address', value: c.officeAddress || '—', span: 3 },
-                                    { label: 'Area', value: c.area || '—', span: 1 },
+                                    { label: 'Local Area / Location', value: c.area || '—', span: 1 },
                                     { label: 'Landmark', value: c.landmark || '—', span: 1 },
                                     { label: 'District', value: c.district || '—', span: 1 },
+                                    { label: 'Service Districts', value: (c.serviceDistricts && c.serviceDistricts.trim()) ? c.serviceDistricts.split(',').map(function(d){return d.trim();}).filter(function(d){return d;}).join(' • ') : '—', span: 3 },
                                     { label: 'Pin Code', value: c.pincode || '—', span: 1 },
                                     { label: 'State', value: c.state || '—', span: 1 },
                                     { label: 'Work Type', value: c.workCategories || '—', span: 3 },
@@ -1451,7 +1527,8 @@
                                 document.getElementById('info-docs').innerHTML = docsHtml;
 
                                 document.getElementById('review-row').style.display = c.status === 'PENDING_APPROVAL' ? 'grid' : 'none';
-                                document.getElementById('action-row').style.display = c.status !== 'PENDING_APPROVAL' ? 'block' : 'none';
+                                document.getElementById('deactivated-row').style.display = (c.status !== 'ACTIVE' && c.status !== 'PENDING_APPROVAL') ? 'block' : 'none';
+                                document.getElementById('action-row').style.display = (c.status === 'ACTIVE' || c.status === 'BLOCKED' || c.status === 'LAZY_PROFILE' || c.status === 'SUBSCRIPTION_EXPIRED') ? 'block' : 'none';
 
                                 if (c.status !== 'PENDING_APPROVAL') {
                                     var bb = document.getElementById('btn-block-toggle');
@@ -1476,12 +1553,19 @@
                                     }
                                 }
 
-                                document.getElementById('p-assigned').textContent = c.totalLeadsSent || 0;
+                                var hot = c.hotLeadsSent || 0;
+                                var warm = c.warmLeadsSent || 0;
+                                var cold = c.coldLeadsSent || 0;
+                                var assigned = hot + warm + cold;
+                                
+                                document.getElementById('p-assigned').textContent = assigned;
                                 document.getElementById('p-accepted').textContent = c.totalLeadsAccepted || 0;
-                                document.getElementById('p-hot').textContent = c.hotLeadsSent || 0;
-                                document.getElementById('p-warm').textContent = c.warmLeadsSent || 0;
-                                document.getElementById('p-cold').textContent = c.coldLeadsSent || 0;
-                                var ratio = c.totalLeadsSent > 0 ? Math.round((c.totalLeadsAccepted / c.totalLeadsSent) * 100) : 0;
+                                document.getElementById('p-not-accepted').textContent = assigned - (c.totalLeadsAccepted || 0);
+                                document.getElementById('p-hot').textContent = hot;
+                                document.getElementById('p-warm').textContent = warm;
+                                document.getElementById('p-cold').textContent = cold;
+                                document.getElementById('p-interested').textContent = c.totalInterestedLeads || 0;
+                                var ratio = assigned > 0 ? Math.round((c.totalLeadsAccepted / assigned) * 100) : 0;
                                 document.getElementById('p-ratio').textContent = ratio + '%';
                             }
 
@@ -1494,7 +1578,8 @@
                                     'WhatsApp': '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>',
                                     'Home Address': '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>',
                                     'Office Address': '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="18" x="3" y="3" rx="2"/><rect width="8" height="10" x="13" y="11" rx="2"/><path d="M3 14h8"/><path d="M8 3v18"/></svg>',
-                                    'Area': '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h18v18H3z"/><path d="M21 3 3 21"/></svg>',
+                                    'Local Area / Location': '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h18v18H3z"/><path d="M21 3 3 21"/></svg>',
+                                    'Service Districts': '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
                                     'Landmark': '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/></svg>',
                                     'District': '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>',
                                     'Pin Code': '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>',
@@ -1671,6 +1756,30 @@
                                 currentChatAssignmentId = assignmentId;
                                 currentChatLeadId = leadId;
                                 document.getElementById('chat-lead-id').textContent = leadId;
+                                
+                                document.getElementById('chat-contractor-name').textContent = 'Loading...';
+                                document.getElementById('chat-customer-name').textContent = 'Loading...';
+                                
+                                API.get((window.CONTEXT_PATH || '') + '/api/admin/leads/' + leadId).then(function(res) {
+                                    var lead = res.data;
+                                    var cName = (currentContractor && currentContractor.contractorName) ? currentContractor.contractorName : 'Contractor';
+                                    var cMobile = (currentContractor && currentContractor.mobile) ? currentContractor.mobile : '';
+                                    var cArea = (currentContractor && currentContractor.area) ? currentContractor.area : 'N/A';
+                                    
+                                    document.getElementById('chat-contractor-name').textContent = cName + (cMobile ? ' (' + cMobile + ')' : '');
+                                    document.getElementById('chat-contractor-area').textContent = cArea;
+                                    
+                                    var leadArea = lead.area || lead.district || lead.address || 'N/A';
+                                    
+                                    document.getElementById('chat-customer-name').textContent = (lead.customerName || 'Unknown') + (lead.mobile ? ' (' + lead.mobile + ')' : '');
+                                    document.getElementById('chat-customer-area').textContent = leadArea;
+                                    document.getElementById('chat-lead-details-btn').href = (window.CONTEXT_PATH || '') + '/admin/leads/' + leadId;
+                                    var contractorId = (currentContractor && currentContractor.id) ? currentContractor.id : C_ID;
+                                    document.getElementById('chat-contractor-details-btn').href = (window.CONTEXT_PATH || '') + '/admin/contractors/' + contractorId;
+                                }).catch(function() {
+                                    document.getElementById('chat-customer-name').textContent = 'Error loading details';
+                                });
+
                                 Modal.open('mod-chat');
                                 loadChatMessages(assignmentId, false);
 
@@ -1701,7 +1810,7 @@
                                 if (!silent) {
                                     el.innerHTML = '<div class="text-center muted">Loading messages...</div>';
                                 }
-                                API.get('/api/admin/assignments/' + assignmentId + '/messages').then(function (r) {
+                                API.get('/api/admin/leads/assignments/' + assignmentId + '/messages').then(function (r) {
                                     var list = r.data || [];
                                     if (list.length === 0) {
                                         el.innerHTML = '<div class="text-center muted">No messages yet. Start communication!</div>';
@@ -1755,7 +1864,7 @@
                                 var msg = input.value.trim();
                                 if (!msg || !currentChatAssignmentId) return;
 
-                                API.post('/api/admin/assignments/' + currentChatAssignmentId + '/messages', { message: msg }).then(function () {
+                                API.post('/api/admin/leads/assignments/' + currentChatAssignmentId + '/messages', { message: msg }).then(function () {
                                     input.value = '';
                                     // Force a refresh & scroll to bottom after sending a message
                                     loadChatMessages(currentChatAssignmentId, true);
@@ -1953,6 +2062,14 @@
                                 if (!r) { Toast.warn('Reason required'); return; }
                                 API.put('/api/admin/contractors/' + C_ID + '/reject', { reason: r })
                                     .then(function () { Toast.ok('Rejected'); Modal.close('mod-reject'); loadContractor(); })
+                                    .catch(function (e) { Toast.err(e.message); });
+                            }
+
+                            function submitNotRegister() {
+                                var r = document.getElementById('nr-reason').value.trim();
+                                if (!r) { Toast.warn('Reason required'); return; }
+                                API.put('/api/admin/contractors/' + C_ID + '/not-register', { reason: r })
+                                    .then(function () { Toast.ok('Marked Not Registered'); Modal.close('mod-not-register'); loadContractor(); })
                                     .catch(function (e) { Toast.err(e.message); });
                             }
 
@@ -2461,11 +2578,15 @@
                                         return;
                                     }
 
-                                    debounceTimer = setTimeout(function () {
+                                debounceTimer = setTimeout(function () {
                                         var url = 'https://nominatim.openstreetmap.org/search?format=json&q=' + encodeURIComponent(query) + '&addressdetails=1&countrycodes=in&limit=5';
 
-                                        fetch(url)
-                                            .then(function (res) { return res.json(); })
+                                        fetch(url, { headers: { 'Accept-Language': 'en', 'User-Agent': 'AXOG-CRM/1.0' } })
+                                            .then(function (res) {
+                                                if (res.status === 429) throw new Error('rate_limit');
+                                                if (!res.ok) throw new Error('network_error');
+                                                return res.json();
+                                            })
                                             .then(function (data) {
                                                 suggestionsBox.innerHTML = '';
                                                 if (data && data.length > 0) {
@@ -2502,14 +2623,91 @@
                                                 }
                                             })
                                             .catch(function (err) {
-                                                console.error('Geocoding suggestions error:', err);
-                                                suggestionsBox.style.display = 'none';
+                                                if (err.message === 'rate_limit') {
+                                                    console.warn('Nominatim rate limit hit, retrying in 2s...');
+                                                    setTimeout(function() { suggestionsBox.style.display = 'none'; }, 2000);
+                                                } else {
+                                                    console.error('Geocoding suggestions error:', err);
+                                                    suggestionsBox.style.display = 'none';
+                                                }
                                             });
-                                    }, 500);
+                                    }, 800);
                                 });
 
                                 document.addEventListener('click', function (e) {
                                     if (!addressInput.contains(e.target) && !suggestionsBox.contains(e.target)) {
+                                        suggestionsBox.style.display = 'none';
+                                    }
+                                });
+                            }
+
+                            function setupAreaSuggestions(inputId, suggestionsId, pinInputId) {
+                                var debounceTimer;
+                                var areaInput = document.getElementById(inputId);
+                                var suggestionsBox = document.getElementById(suggestionsId);
+
+                                areaInput.addEventListener('input', function () {
+                                    clearTimeout(debounceTimer);
+                                    var query = this.value.trim();
+
+                                    if (query.length < 3) {
+                                        suggestionsBox.style.display = 'none';
+                                        return;
+                                    }
+
+                                    debounceTimer = setTimeout(function () {
+                                        var url = 'https://nominatim.openstreetmap.org/search?format=json&q=' + encodeURIComponent(query) + '&addressdetails=1&countrycodes=in&limit=5';
+
+                                        fetch(url, { headers: { 'Accept-Language': 'en', 'User-Agent': 'AXOG-CRM/1.0' } })
+                                            .then(function (res) {
+                                                if (res.status === 429) throw new Error('rate_limit');
+                                                if (!res.ok) throw new Error('network_error');
+                                                return res.json();
+                                            })
+                                            .then(function (data) {
+                                                suggestionsBox.innerHTML = '';
+                                                if (data && data.length > 0) {
+                                                    data.forEach(function (item) {
+                                                        var div = document.createElement('div');
+                                                        div.className = 'suggestion-item';
+                                                        div.textContent = item.display_name;
+                                                        div.onclick = function () {
+                                                            var areaName = item.address.suburb || item.address.neighbourhood || item.address.city_district || item.address.locality || item.address.village || item.address.town || item.display_name || '';
+                                                            areaInput.value = areaName;
+                                                            suggestionsBox.style.display = 'none';
+
+                                                            if (item.address) {
+                                                                if (item.address.postcode) {
+                                                                    document.getElementById('ec-pin').value = item.address.postcode;
+                                                                }
+                                                                var state = item.address.state || '';
+                                                                var dist = item.address.state_district || item.address.district || item.address.city || item.address.county || '';
+                                                                if (state) {
+                                                                    setSelectedStateAndDistrict(state, dist);
+                                                                }
+                                                            }
+                                                        };
+                                                        suggestionsBox.appendChild(div);
+                                                    });
+                                                    suggestionsBox.style.display = 'block';
+                                                } else {
+                                                    suggestionsBox.style.display = 'none';
+                                                }
+                                            })
+                                            .catch(function (err) {
+                                                if (err.message === 'rate_limit') {
+                                                    console.warn('Nominatim rate limit hit, retrying in 2s...');
+                                                    setTimeout(function() { suggestionsBox.style.display = 'none'; }, 2000);
+                                                } else {
+                                                    console.error('Area suggestions error:', err);
+                                                    suggestionsBox.style.display = 'none';
+                                                }
+                                            });
+                                    }, 800);
+                                });
+
+                                document.addEventListener('click', function (e) {
+                                    if (!areaInput.contains(e.target) && !suggestionsBox.contains(e.target)) {
                                         suggestionsBox.style.display = 'none';
                                     }
                                 });
@@ -2662,12 +2860,6 @@
 
                             // ── Service Districts Chip-Picker for Edit Modal (max 2) ────────────
                             window._ecSelectedSd = [];
-                            window._ecAllDistricts = [];
-
-                            // Load all districts from active-regions
-                            API.get('/api/public/active-regions').then(function(r) {
-                                window._ecAllDistricts = r.data && r.data.districts ? r.data.districts : [];
-                            });
 
                             function renderEcSdChips() {
                                 var picker = document.getElementById('ec-sd-picker');
@@ -2696,8 +2888,18 @@
                                 var picker = document.getElementById('ec-sd-picker');
                                 if (!dd || !picker) return;
                                 dd.innerHTML = '';
-                                var primaryDistrict = (currentContractor && currentContractor.district ? currentContractor.district : '').trim();
-                                var available = (_ecAllDistricts || []).filter(function(d) {
+                                
+                                var _ecAllDistricts = [];
+                                var distSel = document.getElementById('ec-district');
+                                if (distSel) {
+                                    for (var i = 0; i < distSel.options.length; i++) {
+                                        var val = distSel.options[i].value;
+                                        if (val) _ecAllDistricts.push(val);
+                                    }
+                                }
+
+                                var primaryDistrict = document.getElementById('ec-district').value.trim();
+                                var available = _ecAllDistricts.filter(function(d) {
                                     return d !== primaryDistrict && (_ecSelectedSd || []).indexOf(d) === -1;
                                 });
                                 if (available.length === 0) {
@@ -2735,11 +2937,12 @@
                             // Automatically open chat if specified in URL
                             document.addEventListener('DOMContentLoaded', function() {
                                 var urlParams = new URLSearchParams(window.location.search);
+                                var chatAssignmentId = urlParams.get('openChatAssignmentId');
                                 var chatLeadId = urlParams.get('openChatLeadId');
-                                if (chatLeadId) {
+                                if (chatAssignmentId && chatLeadId) {
                                     // Slight delay to ensure modals are initialized
                                     setTimeout(function() {
-                                        openChat(chatLeadId);
+                                        openChat(chatAssignmentId, chatLeadId);
                                     }, 500);
                                 }
                             });

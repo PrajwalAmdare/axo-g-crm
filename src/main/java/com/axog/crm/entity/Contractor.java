@@ -135,6 +135,9 @@ public class Contractor {
     @Formula("(SELECT COUNT(*) FROM lead_assignments a JOIN leads l ON a.lead_id = l.id WHERE a.contractor_id = id AND l.status = 'COLD')")
     private Integer coldLeadsSent = 0;
 
+    @Formula("(SELECT COUNT(*) FROM lead_assignments a JOIN leads l ON a.lead_id = l.id WHERE a.contractor_id = id AND l.status = 'INTERESTED')")
+    private Integer interestedLeadsSent = 0;
+
     @Formula("(SELECT COUNT(*) FROM lead_assignments a WHERE a.contractor_id = id AND a.status = 'ACCEPTED')")
     private Integer totalLeadsAccepted = 0;
 
@@ -204,6 +207,9 @@ public class Contractor {
     public boolean isSubscriptionActive() {
         if (packagePlan == PackagePlan.FREE_5YEAR)
             return true;
+        // LAZY_PROFILE and PENDING_APPROVAL contractors have basic app access (can see leads & details)
+        if (status == ContractorStatus.LAZY_PROFILE || status == ContractorStatus.PENDING_APPROVAL)
+            return true;
         if (subscriptionExpiry == null)
             return false;
         return !LocalDate.now().isAfter(subscriptionExpiry);
@@ -211,6 +217,7 @@ public class Contractor {
 
     @Transient
     public boolean isAvailable() {
+        // Only fully ACTIVE contractors with valid subscriptions receive new leads
         return status == ContractorStatus.ACTIVE && isSubscriptionActive();
     }
 
@@ -219,6 +226,7 @@ public class Contractor {
     public Integer getTotalFinals() { return totalFinals != null ? totalFinals : 0; }
     public Integer getHotLeadsSent() { return hotLeadsSent != null ? hotLeadsSent : 0; }
     public Integer getWarmLeadsSent() { return warmLeadsSent != null ? warmLeadsSent : 0; }
+    public Integer getInterestedLeadsSent() { return interestedLeadsSent != null ? interestedLeadsSent : 0; }
     public Integer getColdLeadsSent() { return coldLeadsSent != null ? coldLeadsSent : 0; }
     public Integer getTotalLeadsAccepted() { return totalLeadsAccepted != null ? totalLeadsAccepted : 0; }
     public Integer getTotalInterestedLeads() { return totalInterestedLeads != null ? totalInterestedLeads : 0; }

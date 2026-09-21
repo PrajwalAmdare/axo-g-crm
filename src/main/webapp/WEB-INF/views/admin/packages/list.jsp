@@ -79,7 +79,7 @@
                             <option value="SILVER">Silver Pack</option>
                             <option value="GOLDEN">Golden Pack</option>
                             <option value="PLATINUM">Platinum Pack</option>
-                            <option value="DIMAND">Dimand Pack</option>
+                            <option value="DIAMOND">Diamond Pack</option>
                             <option value="FREE_5YEAR">Free 5 Years</option>
                         </select>
                     </div>

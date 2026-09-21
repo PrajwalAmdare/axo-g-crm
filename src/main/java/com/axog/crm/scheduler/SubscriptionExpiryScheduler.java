@@ -30,6 +30,7 @@ public class SubscriptionExpiryScheduler {
 
     // ── Daily at 12:00 AM ─────────────────────────────────────────────────
     @Scheduled(cron = "0 0 0 * * *")
+    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
     @Transactional
     public void checkSubscriptions() {
         LocalDate today = LocalDate.now();
