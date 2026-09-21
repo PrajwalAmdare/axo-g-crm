@@ -13,4 +13,4 @@ public class ContractorActionRequest {
     private ContractorAction action;
 
     private String note;
-}
+}

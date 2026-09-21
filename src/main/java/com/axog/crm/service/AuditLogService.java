@@ -15,9 +15,10 @@ public class AuditLogService {
     public void log(String action, String entityType, Long entityId,
             String oldValue, String newValue, String note) {
 
-        String by = SecurityContextHolder.getContext()
-                .getAuthentication().getName();
-
+        String by = "SYSTEM";
+        if (SecurityContextHolder.getContext().getAuthentication() != null) {
+            by = SecurityContextHolder.getContext().getAuthentication().getName();
+        }
         AuditLog log = new AuditLog();
         log.setAction(action);
         log.setEntityType(entityType);

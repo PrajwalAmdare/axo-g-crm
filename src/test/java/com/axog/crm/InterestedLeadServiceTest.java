@@ -59,12 +59,13 @@ public class InterestedLeadServiceTest {
         l.setAddress("123 Test St");
         l.setPincode("440001");
         l.setConstructionWork("Civil");
-        l.setStatus(com.axog.crm.enums.LeadStatus.UNASSIGNED);
+        l.setStatus(com.axog.crm.enums.LeadStatus.HOT);
         l = leadRepo.save(l);
 
         LeadAssignment a = new LeadAssignment();
         a.setLead(l);
         a.setContractor(c);
+        a.setStatus(com.axog.crm.enums.AssignmentStatus.ACCEPTED);
         a.setExpiresAt(java.time.LocalDateTime.now().plusDays(1));
         a = assignmentRepo.save(a);
 

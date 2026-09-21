@@ -103,7 +103,7 @@ public class LeadReassignmentTest {
                 lead.setAddress("Some Address in Nagpur");
                 lead.setPincode("440001");
                 lead.setConstructionWork("Civil");
-                lead.setStatus(LeadStatus.UNASSIGNED);
+                lead.setStatus(LeadStatus.HOT);
                 lead = leadRepo.save(lead);
 
                 // 3. Admin assigns lead to Contractor

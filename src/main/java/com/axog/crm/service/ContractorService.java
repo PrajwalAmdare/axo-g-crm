@@ -77,7 +77,7 @@ public class ContractorService {
         return (auth != null) ? auth.getName() : "anonymousUser";
     }
 
-    // ── CREATE ────────────────────────────────────────────────────────────
+    // â”€â”€ CREATE â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     @Transactional
     public ContractorResponse create(ContractorCreateRequest req) {
         if (contractorRepo.existsByMobile(req.getMobile()))
@@ -145,7 +145,7 @@ public class ContractorService {
         return ContractorResponse.from(saved);
     }
 
-    // ── LIST ──────────────────────────────────────────────────────────────
+    // â”€â”€ LIST â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public PagedResponse<ContractorResponse> list(
             String search, String district, String status,
@@ -198,6 +198,7 @@ public class ContractorService {
 
         Page<Contractor> pg = contractorRepo.findWithFilters(
                 blankNull(search), blankNull(district), statusEnum,
+                ContractorStatus.ACTIVE, ContractorStatus.SUBSCRIPTION_EXPIRED,
                 blankNull(work), hasInterested, start, end, allDistricts, dList,
                 PageRequest.of(page, size, Sort.by("createdAt").descending()));
 
@@ -208,7 +209,7 @@ public class ContractorService {
         }));
     }
 
-    // ── GET BY ID ─────────────────────────────────────────────────────────
+    // â”€â”€ GET BY ID â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public ContractorResponse getById(Long id) {
         Contractor c = findOrThrow(id);
@@ -240,7 +241,7 @@ public class ContractorService {
         }
     }
 
-    // ── UPDATE ────────────────────────────────────────────────────────────
+    // â”€â”€ UPDATE â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     @Transactional
     public ContractorResponse update(Long id, ContractorCreateRequest req) {
         Contractor c = findOrThrow(id);
@@ -322,7 +323,7 @@ public class ContractorService {
         return ContractorResponse.from(contractorRepo.save(c));
     }
 
-    // ── APPROVE ───────────────────────────────────────────────────────────
+    // â”€â”€ APPROVE â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     @Transactional
     public ContractorResponse approve(Long id) {
         Contractor c = findOrThrow(id);
@@ -356,7 +357,7 @@ public class ContractorService {
         return ContractorResponse.from(saved);
     }
 
-    // ── REJECT ────────────────────────────────────────────────────────────
+    // â”€â”€ REJECT â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     @Transactional
     public ContractorResponse reject(Long id, String reason) {
         Contractor c = findOrThrow(id);
@@ -368,6 +369,20 @@ public class ContractorService {
         c.setReviewedAt(java.time.LocalDateTime.now());
         Contractor saved = contractorRepo.save(c);
         audit.log("CONTRACTOR_REJECTED", "CONTRACTOR", saved.getId(), null, saved.getContractorName(), reason);
+        return ContractorResponse.from(saved);
+    }
+
+    // âŒ NOT REGISTER âŒ
+    @Transactional
+    public ContractorResponse markNotRegistered(Long id, String reason) {
+        Contractor c = findOrThrow(id);
+        validateDistrictAccess(c.getDistrict());
+        c.setStatus(ContractorStatus.NOT_REGISTERED);
+        c.setRejectionReason(reason);
+        c.setReviewedBy(currentUser());
+        c.setReviewedAt(java.time.LocalDateTime.now());
+        Contractor saved = contractorRepo.save(c);
+        audit.log("CONTRACTOR_NOT_REGISTERED", "CONTRACTOR", saved.getId(), null, saved.getContractorName(), reason);
 
         try {
             pushNotificationService.notifyProfileRejected(saved, reason);
@@ -404,7 +419,7 @@ public class ContractorService {
         }
     }
 
-    // ── UPDATE GRADE ──────────────────────────────────────────────────────
+    // â”€â”€ UPDATE GRADE â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     @Transactional
     public ContractorResponse updateGrade(Long id, GradeUpdateRequest req) {
         Contractor c = findOrThrow(id);
@@ -413,18 +428,18 @@ public class ContractorService {
         c.setGrade(req.getGrade());
         Contractor saved = contractorRepo.save(c);
 
-        // AUDIT LOG — mandatory per contract
+        // AUDIT LOG â€” mandatory per contract
         audit.log("GRADE_CHANGE", "CONTRACTOR", id,
                 String.valueOf(old), String.valueOf(req.getGrade()),
                 req.getReason());
 
-        // 3 finals → auto Free 5-Year membership
+        // 3 finals â†’ auto Free 5-Year membership
         checkFiveYearEligibility(saved);
 
         return ContractorResponse.from(saved);
     }
 
-    // ── BLOCK ─────────────────────────────────────────────────────────────
+    // â”€â”€ BLOCK â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     @Transactional
     public ContractorResponse block(Long id, BlockRequest req) {
         Contractor c = findOrThrow(id);
@@ -437,7 +452,7 @@ public class ContractorService {
         return ContractorResponse.from(saved);
     }
 
-    // ── UNBLOCK ───────────────────────────────────────────────────────────
+    // â”€â”€ UNBLOCK â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     @Transactional
     public ContractorResponse unblock(Long id) {
         Contractor c = findOrThrow(id);
@@ -451,7 +466,7 @@ public class ContractorService {
         return ContractorResponse.from(saved);
     }
 
-    // ── LAZY PROFILE ──────────────────────────────────────────────────────
+    // â”€â”€ LAZY PROFILE â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     @Transactional
     public ContractorResponse markLazyProfile(Long id) {
         Contractor c = findOrThrow(id);
@@ -465,7 +480,7 @@ public class ContractorService {
     }
 
 
-    // ── ACTIVATE SUBSCRIPTION ─────────────────────────────────────────────
+    // â”€â”€ ACTIVATE SUBSCRIPTION â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     @Transactional
     public ContractorResponse activateSubscription(Long id, SubscriptionRequest req) {
         Contractor c = findOrThrow(id);
@@ -533,7 +548,7 @@ public class ContractorService {
         return ContractorResponse.from(saved);
     }
 
-    // ── SUBSCRIPTION HISTORY ──────────────────────────────────────────────
+    // â”€â”€ SUBSCRIPTION HISTORY â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     public List<Map<String, Object>> getSubscriptionHistory(Long id) {
         Contractor c = findOrThrow(id);
         validateDistrictAccess(c.getDistrict());
@@ -554,7 +569,7 @@ public class ContractorService {
                 }).collect(Collectors.toList());
     }
 
-    // ── STATS ─────────────────────────────────────────────────────────────
+    // â”€â”€ STATS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     public Map<String, Long> getStats() {
         Employee emp = empRepo.findByUsername(currentUser())
                 .orElse(null);
@@ -566,17 +581,19 @@ public class ContractorService {
             d = Collections.singletonList("__NEVER_MATCH__");
 
         Map<String, Long> m = new LinkedHashMap<>();
-        m.put("total", contractorRepo.countByFilters(null, all, d));
-        m.put("active", contractorRepo.countByFilters(ContractorStatus.ACTIVE, all, d));
-        m.put("blocked", contractorRepo.countByFilters(ContractorStatus.BLOCKED, all, d));
-        m.put("expired", contractorRepo.countByFilters(ContractorStatus.SUBSCRIPTION_EXPIRED, all, d));
-        m.put("pending", contractorRepo.countByFilters(ContractorStatus.PENDING_APPROVAL, all, d));
-        m.put("rejected", contractorRepo.countByFilters(ContractorStatus.DEACTIVATED, all, d));
-        m.put("lazyProfile", contractorRepo.countByFilters(ContractorStatus.LAZY_PROFILE, all, d));
+        m.put("total", contractorRepo.countByFilters(null, ContractorStatus.ACTIVE, ContractorStatus.SUBSCRIPTION_EXPIRED, all, d));
+        m.put("active", contractorRepo.countByFilters(ContractorStatus.ACTIVE, ContractorStatus.ACTIVE, ContractorStatus.SUBSCRIPTION_EXPIRED, all, d));
+        m.put("blocked", contractorRepo.countByFilters(ContractorStatus.BLOCKED, ContractorStatus.ACTIVE, ContractorStatus.SUBSCRIPTION_EXPIRED, all, d));
+        m.put("expired", contractorRepo.countByFilters(ContractorStatus.SUBSCRIPTION_EXPIRED, ContractorStatus.ACTIVE, ContractorStatus.SUBSCRIPTION_EXPIRED, all, d));
+        m.put("pending", contractorRepo.countByFilters(ContractorStatus.PENDING_APPROVAL, ContractorStatus.ACTIVE, ContractorStatus.SUBSCRIPTION_EXPIRED, all, d));
+        m.put("pendingToday", contractorRepo.countTodayByStatus(ContractorStatus.PENDING_APPROVAL, all, d));
+        m.put("rejected", contractorRepo.countByFilters(ContractorStatus.DEACTIVATED, ContractorStatus.ACTIVE, ContractorStatus.SUBSCRIPTION_EXPIRED, all, d));
+        m.put("notRegistered", contractorRepo.countByFilters(ContractorStatus.NOT_REGISTERED, ContractorStatus.ACTIVE, ContractorStatus.SUBSCRIPTION_EXPIRED, all, d));
+        m.put("lazyProfile", contractorRepo.countByFilters(ContractorStatus.LAZY_PROFILE, ContractorStatus.ACTIVE, ContractorStatus.SUBSCRIPTION_EXPIRED, all, d));
         return m;
     }
 
-    // ── helpers ───────────────────────────────────────────────────────────
+    // â”€â”€ helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     private Contractor findOrThrow(Long id) {
         return contractorRepo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Contractor", "id", id));
@@ -647,10 +664,14 @@ public class ContractorService {
     }
     private void validateEnglishOnly(String... inputs) {
         if (inputs == null) return;
+        java.util.regex.Pattern indic = java.util.regex.Pattern
+                .compile("[\\u0600-\\u06FF\\u0900-\\u0D7F]");
         for (String s : inputs) {
             if (s != null && !s.trim().isEmpty()) {
-                if (!s.matches("^[\\x00-\\x7F]*$")) {
-                    throw new BadRequestException("Please enter information in English only. Marathi/Hindi or other languages are not allowed.");
+                if (indic.matcher(s).find()) {
+                    throw new BadRequestException(
+                        "Please enter information in English only. " +
+                        "Marathi/Hindi or other regional languages are not allowed.");
                 }
             }
         }

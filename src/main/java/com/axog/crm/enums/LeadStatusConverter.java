@@ -31,7 +31,7 @@ public class LeadStatusConverter implements AttributeConverter<LeadStatus, Strin
                 try {
                     return LeadStatus.valueOf(dbData);
                 } catch (IllegalArgumentException e) {
-                    return LeadStatus.UNASSIGNED;
+                    return LeadStatus.HOT;
                 }
         }
     }

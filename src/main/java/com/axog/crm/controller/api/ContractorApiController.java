@@ -106,6 +106,11 @@ public class ContractorApiController {
         return ok("Contractor rejected", contractorService.reject(id, payload.get("reason")));
     }
 
+    @PutMapping("/{id}/not-register")
+    public ResponseEntity<ApiResponse<ContractorResponse>> notRegister(@PathVariable Long id, @RequestBody Map<String, String> payload) {
+        return ok("Contractor marked as not registered", contractorService.markNotRegistered(id, payload.get("reason")));
+    }
+
     @PutMapping("/{id}/grade")
     public ResponseEntity<ApiResponse<ContractorResponse>> updateGrade(@PathVariable Long id, @RequestBody GradeUpdateRequest req) {
         return ok("Grade updated", contractorService.updateGrade(id, req));

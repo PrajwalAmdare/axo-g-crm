@@ -48,6 +48,9 @@
                                 <button type="button" class="tab-btn" data-status="WARM" onclick="setStatusTab('WARM')">
                                     Warm <span class="badge-count" id="count-warm">0</span>
                                 </button>
+                                <button type="button" class="tab-btn" data-status="INTERESTED" onclick="setStatusTab('INTERESTED')">
+                                    Interested <span class="badge-count" id="count-interested">0</span>
+                                </button>
                             </div>
                             
                             <!-- State Selector -->
@@ -313,13 +316,15 @@
         function updateTabCounts() {
             API.get((window.CONTEXT_PATH || '') + '/api/admin/leads/counts').then(r => {
                 if (r.data) {
-                    const allCount = (r.data.HOT || 0) + (r.data.WARM || 0);
+                    const allCount = (r.data.HOT || 0) + (r.data.WARM || 0) + (r.data.INTERESTED || 0);
                     const hotCount = r.data.HOT || 0;
                     const warmCount = r.data.WARM || 0;
+                    const intCount = r.data.INTERESTED || 0;
 
                     document.getElementById('count-all').textContent = allCount;
                     document.getElementById('count-hot').textContent = hotCount;
                     document.getElementById('count-warm').textContent = warmCount;
+                    document.getElementById('count-interested').textContent = intCount;
                 }
             });
         }
@@ -503,8 +508,8 @@
         }
 
         let currentLead = null;
-        let currentContractors = [];
         let currentAssignedIds = [];
+        let currentAssignments = [];
 
         function runMatching(leadId) {
             const body = document.getElementById('modal-results-body');
@@ -519,6 +524,7 @@
                 currentLead = responses[0].data;
                 currentContractors = responses[1].data || [];
                 const assignments = responses[2].data || [];
+                currentAssignments = assignments;
                 currentAssignedIds = assignments.map(a => a.contractorId);
 
                 if (currentContractors.length === 0) {
@@ -666,7 +672,20 @@
                       '</div>' +
                     '</div>' +
                     '<div style="margin-top: 6px;">' +
-                      '<button onclick="assign(' + currentLead.id + ', ' + c.id + ')" class="' + btnClass + '" style="padding: 3px 8px; font-size: 10.5px; width: 100%; justify-content: center; height: 26px; line-height: 1;">' + btnText + '</button>' +
+                      (function() {
+                          var assignBtn = '<button onclick="assign(' + currentLead.id + ', ' + c.id + ')" class="' + btnClass + '" style="padding: 3px 8px; font-size: 10.5px; width: ' + (isSent ? 'auto' : '100%') + '; flex: 1; justify-content: center; height: 26px; line-height: 1;">' + btnText + '</button>';
+                          if (isSent) {
+                              var assignment = currentAssignments.find(function(a) { return a.contractorId === c.id && a.assignmentStatus !== 'RECALLED'; });
+                              var assignmentId = assignment ? assignment.id : null;
+                              if (assignmentId) {
+                                  return '<div style="display: flex; gap: 4px; width: 100%;">' +
+                                          assignBtn +
+                                          '<button onclick="unassign(' + currentLead.id + ', ' + assignmentId + ')" class="btn btn-outline btn-xs" style="color: #ef4444; border-color: #fca5a5; padding: 3px 8px; font-size: 10.5px; justify-content: center; height: 26px; line-height: 1;" title="Recall/Unassign">Unassign</button>' +
+                                         '</div>';
+                              }
+                          }
+                          return assignBtn;
+                      })() +
                     '</div>' +
                 '</div>';
             }).join('');
@@ -743,7 +762,20 @@
                         (isSent ? '<span class="badge" style="background:#fee2e2; color:#991b1b; font-size:9px; padding:1px 4px; border-radius:4px; line-height: 1;">Sent</span>' : '<span class="badge" style="background:#f1f5f9; color:#64748b; font-size:9px; padding:1px 4px; border-radius:4px; line-height: 1;">Pending</span>') +
                     '</td>' +
                     '<td style="padding:6px 8px; text-align:center;">' +
-                        '<button onclick="assign(' + currentLead.id + ', ' + c.id + ')" class="' + btnClass + '" style="padding: 2px 6px; font-size: 10px; width: 100%; height: 22px; justify-content: center; line-height: 1; margin-bottom:0;">' + btnText + '</button>' +
+                        (function() {
+                            var assignBtn = '<button onclick="assign(' + currentLead.id + ', ' + c.id + ')" class="' + btnClass + '" style="padding: 2px 6px; font-size: 10px; width: ' + (isSent ? 'auto' : '100%') + '; flex: 1; height: 22px; justify-content: center; line-height: 1; margin-bottom:0;">' + btnText + '</button>';
+                            if (isSent) {
+                                var assignment = currentAssignments.find(function(a) { return a.contractorId === c.id && a.assignmentStatus !== 'RECALLED'; });
+                                var assignmentId = assignment ? assignment.id : null;
+                                if (assignmentId) {
+                                    return '<div style="display: flex; gap: 4px; width: 100%;">' +
+                                            assignBtn +
+                                            '<button onclick="unassign(' + currentLead.id + ', ' + assignmentId + ')" class="btn btn-outline btn-xs" style="color: #ef4444; border-color: #fca5a5; padding: 2px 6px; font-size: 10px; justify-content: center; height: 22px; line-height: 1; margin-bottom:0;" title="Recall/Unassign">Unassign</button>' +
+                                           '</div>';
+                                }
+                            }
+                            return assignBtn;
+                        })() +
                     '</td>' +
                 '</tr>';
             }
@@ -759,6 +791,18 @@
             })
                 .then(() => { 
                     Toast.ok('Lead assigned successfully!'); 
+                    loadLeadQueue(); 
+                    runMatching(leadId);
+                })
+                .catch(e => Toast.err(e.message));
+        }
+
+        function unassign(leadId, assignmentId) {
+            if (!assignmentId) return;
+            if (!confirm('Are you sure you want to unassign this contractor?')) return;
+            API.put((window.CONTEXT_PATH || '') + '/api/admin/leads/assignments/' + assignmentId + '/recall', {})
+                .then(() => { 
+                    Toast.ok('Contractor unassigned successfully!'); 
                     loadLeadQueue(); 
                     runMatching(leadId);
                 })
@@ -876,7 +920,8 @@
                     workArea: l.workArea || null,
                     workDate: l.workDate || null,
                     note: noteVal,
-                    followUpDate: formatToDDMMYYYY(followUpDateVal)
+                    followUpDate: formatToDDMMYYYY(followUpDateVal),
+                    clearFollowUpDate: !followUpDateVal
                 }).then(() => {
                     Toast.ok('Lead reminder and notes updated successfully!');
                     Modal.close('mod-follow-up');

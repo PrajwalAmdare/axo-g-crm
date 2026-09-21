@@ -110,7 +110,7 @@
                                             <div class="form-err" id="e-district"></div>
                                         </div>
                                         <div class="form-row">
-                                            <label class="form-label req">Area</label>
+                                            <label class="form-label req">Local Area / Location</label>
                                             <input type="text" id="f-area" class="form-input" placeholder="e.g. Sadar">
                                             <div class="form-err" id="e-area"></div>
                                         </div>
@@ -140,16 +140,14 @@
                                         <div class="form-row">
                                             <label class="form-label">Package Plan</label>
                                             <select id="f-plan" class="form-input" onchange="onPlanChange()">
-                                                <option value="COPPER">Copper Pack</option>
-                                                <option value="SILVER" selected>Silver Pack</option>
-                                                <option value="GOLDEN">Golden Pack</option>
-                                                <option value="PLATINUM">Platinum Pack</option>
-                                                <option value="DIMAND">Dimand Pack</option>
-                                                <option value="BASIC">Basic (Free)</option>
-                                                <option value="STANDARD">Standard</option>
-                                                <option value="PREMIUM">Premium</option>
-                                                <option value="CUSTOM">Custom</option>
-                                            </select>
+                            <option value="COPPER">Copper Pack</option>
+                            <option value="SILVER">Silver Pack</option>
+                            <option value="GOLDEN">Golden Pack</option>
+                            <option value="PLATINUM">Platinum Pack</option>
+                            <option value="DIAMOND">Diamond Pack</option>
+                            <option value="FREE_5YEAR">Free 5 Years</option>
+                        </select>
+                                        
                                         </div>
                                         <div class="form-row">
                                             <label class="form-label">Amount Paid (&#8377;)</label>
@@ -329,7 +327,7 @@
                         amtEl.value = 1000;
                     } else if (plan === 'PLATINUM') {
                         amtEl.value = 10000;
-                    } else if (plan === 'DIMAND') {
+                    } else if (plan === 'DIMAND' || plan === 'DIAMOND') {
                         amtEl.value = 15000;
                     } else {
                         amtEl.value = 0;

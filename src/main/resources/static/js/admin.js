@@ -105,7 +105,8 @@ function statusLabel(s) {
         URGENT: 'Urgent', MEDIUM: '1–2 Months', LONG_TERM: '3–12 Months',
         UNASSIGNED: 'Unassigned', ASSIGNED: 'Assigned',
         NOT_INTERESTED: 'Not Interested', CANCELLED: 'Cancelled',
-        POSTPONED: 'Postponed', WORK_STARTED: 'Work Started', SITE_FINAL: 'Site Final'
+        POSTPONED: 'Postponed', WORK_STARTED: 'Work Started', SITE_FINAL: 'Site Final',
+        INTERESTED: 'Interested'
     }[s] || s;
 }
 function rowCls(s) {
@@ -160,6 +161,17 @@ function setActiveNav(id) {
                 followUpBadge.style.display = 'inline';
             }
         });
+
+        // Contractor Stats (Pending Today)
+        var pendingContractorsBadge = document.getElementById('sb-pending-contractors-count');
+        if (pendingContractorsBadge) {
+            API.get((window.CONTEXT_PATH || '') + '/api/admin/contractors/stats').then(function(cr) {
+                if (cr.data && cr.data.pendingToday > 0) {
+                    pendingContractorsBadge.textContent = cr.data.pendingToday;
+                    pendingContractorsBadge.style.display = 'inline';
+                }
+            });
+        }
 
         // Work Tracking (Current Month MM/YYYY)
         var now = new Date();

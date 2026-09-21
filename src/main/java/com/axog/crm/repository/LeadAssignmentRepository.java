@@ -18,6 +18,9 @@ public interface LeadAssignmentRepository
     // All assignments for a lead
     List<LeadAssignment> findByLeadIdOrderByCreatedAtDesc(Long leadId);
 
+    @Query("SELECT a FROM LeadAssignment a JOIN FETCH a.contractor WHERE a.lead.id IN :leadIds ORDER BY a.createdAt DESC")
+    List<LeadAssignment> findByLeadIdInOrderByCreatedAtDescWithContractor(@Param("leadIds") List<Long> leadIds);
+
     // All active assignments for a contractor (for their app)
     @Query("SELECT a FROM LeadAssignment a " +
             "WHERE a.contractor.id = :contractorId " +

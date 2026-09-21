@@ -39,6 +39,10 @@
                     min-width: 160px;
                 }
 
+                .tbl-wrap table {
+                    width: 100%;
+                }
+
                 .tbl-wrap th {
                     background: var(--border-light);
                     color: var(--text-muted);
@@ -46,23 +50,26 @@
                     font-size: 11.5px;
                     text-transform: uppercase;
                     letter-spacing: 0.02em;
-                    padding: 6px 10px !important;
+                    padding: 8px 10px !important;
                     text-align: left;
                     position: sticky;
                     top: 0;
                     z-index: 10;
+                    white-space: nowrap;
                 }
 
                 .tbl-wrap td {
-                    padding: 6px 10px !important;
+                    padding: 8px 10px !important;
                     border-bottom: 1px solid var(--border-light);
                     font-size: 12.5px;
                     color: var(--text);
-                    vertical-align: middle;
+                    vertical-align: top;
+                    white-space: normal;
+                    word-break: break-word;
                 }
 
                 .tbl-wrap tr:hover td {
-                    background: var(--border-light);
+                    background: var(--bg-hover, #f8fafc);
                 }
             </style>
     </head>
@@ -92,6 +99,12 @@
                                 <div class="filter-item">
                                     <label>Month</label>
                                     <input type="month" id="tracking-month" class="form-input">
+                                </div>
+                                <div class="filter-item">
+                                    <label>&nbsp;</label>
+                                    <button class="btn btn-outline" id="btn-old-inquiries" onclick="loadOldInquiries()" style="height:38px; color: var(--danger); border-color: var(--danger);">
+                                        &#9888; Old Customer Inquiry
+                                    </button>
                                 </div>
                                 <div class="filter-item">
                                     <label>State</label>
@@ -171,6 +184,8 @@
 
                     document.getElementById('tracking-month').addEventListener('change', function () {
                         S.month = this.value || 'all';
+                        document.getElementById('btn-old-inquiries').style.background = '';
+                        document.getElementById('btn-old-inquiries').style.color = 'var(--danger)';
                         loadWorkTracking();
                     });
 
@@ -189,6 +204,15 @@
                         filterTable();
                     });
                 });
+
+                function loadOldInquiries() {
+                    S.month = 'old';
+                    document.getElementById('tracking-month').value = '';
+                    var btn = document.getElementById('btn-old-inquiries');
+                    btn.style.background = 'var(--danger-light)';
+                    btn.style.color = 'var(--danger-dark)';
+                    loadWorkTracking();
+                }
 
                 function initLocationFilters() {
                     var sel = document.getElementById('f-state');
@@ -276,14 +300,23 @@
                     tbody.innerHTML = '<tr><td colspan="7" class="spin-wrap"><div class="spin"></div>&nbsp; Loading leads...</td></tr>';
 
                     var displayDate = S.month;
-                    if (S.month && S.month !== 'all') {
+                    if (S.month === 'old') {
+                        displayDate = 'Old Inquiries';
+                        document.getElementById('table-title').textContent = 'Old Customer Inquiries';
+                    } else if (S.month && S.month !== 'all') {
                         var parts = S.month.split('-');
                         displayDate = parts[1] + '/' + parts[0];
+                        document.getElementById('table-title').textContent = 'Scheduled for ' + displayDate;
+                    } else {
+                        document.getElementById('table-title').textContent = 'All Scheduled Leads';
                     }
 
-                    document.getElementById('table-title').textContent = (S.month === 'all') ? 'All Scheduled Leads' : 'Scheduled for ' + displayDate;
+                    var url = (window.CONTEXT_PATH || '') + '/api/admin/leads/work-tracking';
+                    if (S.month) {
+                        url += '?date=' + encodeURIComponent(S.month);
+                    }
 
-                    API.get((window.CONTEXT_PATH || '') + '/api/admin/leads/work-tracking').then(function (r) {
+                    API.get(url).then(function (r) {
                         allRows = r.data;
                         filterTable();
                     }).catch(function () {
@@ -295,7 +328,10 @@
                     var tbody = document.getElementById('tracking-tbody');
 
                     var filterMonth = null;
-                    if (S.month && S.month !== 'all') {
+                    var isOldInquiry = false;
+                    if (S.month === 'old') {
+                        isOldInquiry = true;
+                    } else if (S.month && S.month !== 'all') {
                         var parts = S.month.split('-'); // ["YYYY", "MM"]
                         filterMonth = { month: parseInt(parts[1], 10), year: parseInt(parts[0], 10) };
                     }
@@ -310,7 +346,9 @@
 
                         // 2. Month Filter matching June 2026, 06/2026, etc. via parseWorkMonthYear
                         var matchMonth = true;
-                        if (filterMonth) {
+                        if (isOldInquiry) {
+                            matchMonth = true; // Backend already filters old inquiries
+                        } else if (filterMonth) {
                             var parsed = parseWorkMonthYear(l.workDate);
                             matchMonth = parsed && parsed.month === filterMonth.month && parsed.year === filterMonth.year;
                         }
@@ -339,7 +377,10 @@
                             + '<td class="muted small"><div class="badge" style="background:#f1f5f9;color:#475569">' + esc(l.workDate || 'Not Set') + '</div></td>'
                             + '<td>' + badgeHtml(l.status) + '</td>'
                             + '<td onclick="event.stopPropagation()">'
-                            + '  <div class="act"><a href="' + (window.CONTEXT_PATH || '') + '/admin/leads/' + l.id + '" class="act-btn act-view">View</a></div>'
+                            + '  <div class="act">'
+                            + '    <a href="' + (window.CONTEXT_PATH || '') + '/admin/leads/' + l.id + '" class="act-btn act-view">View</a>'
+                            + '    <button onclick="dismissWorkTracking(' + l.id + ', \'' + l.status + '\')" style="background:none;border:none;cursor:pointer;color:#dc2626;display:flex;align-items:center;" title="Dismiss Work Reminder"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg></button>'
+                            + '  </div>'
                             + '</td></tr>';
                     }).join('');
                 }
@@ -368,6 +409,20 @@
                         }
                     }
                     return null;
+                }
+
+                function dismissWorkTracking(leadId, status) {
+                    if (!confirm('Are you sure you want to dismiss this work reminder?')) return;
+                    
+                    API.put((window.CONTEXT_PATH || '') + '/api/admin/leads/' + leadId + '/status', {
+                        status: status,
+                        clearWorkDate: true
+                    }).then(function() {
+                        Toast.ok('Work reminder dismissed successfully');
+                        loadWorkTracking();
+                    }).catch(function(err) {
+                        Toast.err('Failed to dismiss work reminder: ' + err.message);
+                    });
                 }
             </script>
     </body>

@@ -17,14 +17,18 @@ public interface LeadRepository extends JpaRepository<Lead, Long> {
         // ── Main filtered query ──────────────────────────────────────────────
         // allDistricts = true → SUPER_ADMIN (skip district filter)
         // allDistricts = false → Employee (filter by their district list)
-        @Query("SELECT l FROM Lead l LEFT JOIN l.assignedEmployee ae WHERE " +
+        // allAdminAreas = true → no admin selected, no geographic restriction
+        // allAdminAreas = false → filter by the selected admin's assigned states & districts
+        @Query("SELECT l FROM Lead l WHERE " +
                         "(:hasStatus = false OR l.status IN :statusList) AND " +
-                        "(:hasAssignStatus = false OR l.assignmentStatus IN :assignStatusList OR " +
-                        "(l.assignmentStatus IS NULL AND :includeUnassigned = true)) AND " +
+                        "(:hasAssignStatus = false OR " +
+                        "(:includeUnassigned = false AND l.status NOT IN (com.axog.crm.enums.LeadStatus.NOT_INTERESTED, com.axog.crm.enums.LeadStatus.WORK_STARTED, com.axog.crm.enums.LeadStatus.CANCELLED, com.axog.crm.enums.LeadStatus.SITE_FINAL) AND EXISTS (SELECT 1 FROM LeadAssignment la WHERE la.lead = l AND la.status = com.axog.crm.enums.AssignmentStatus.ACCEPTED)) OR " +
+                        "(:includeUnassigned = true AND l.status IN (com.axog.crm.enums.LeadStatus.HOT, com.axog.crm.enums.LeadStatus.WARM, com.axog.crm.enums.LeadStatus.INTERESTED) AND NOT EXISTS (SELECT 1 FROM LeadAssignment la WHERE la.lead = l AND la.status = com.axog.crm.enums.AssignmentStatus.ACCEPTED))) AND " +
                         "(:district IS NULL OR LOWER(l.district) LIKE LOWER(CONCAT('%',:district,'%'))) AND " +
                         "(:stateName IS NULL OR LOWER(l.state) LIKE LOWER(CONCAT('%',:stateName,'%'))) AND " +
                         "(:work IS NULL OR LOWER(l.constructionWork) LIKE LOWER(CONCAT('%',:work,'%'))) AND " +
-                        "(:assignedTo IS NULL OR ae.id = :assignedTo) AND " +
+                        "(:allAdminAreas = true OR l.state IN :adminStates) AND " +
+                        "(:allAdminDistricts = true OR l.district IN :adminDistricts) AND " +
                         "(:fromDate IS NULL OR l.createdAt >= :fromDate) AND " +
                         "(:toDate IS NULL OR l.createdAt <= :toDate) AND " +
                         "(:search IS NULL OR (" +
@@ -38,19 +42,21 @@ public interface LeadRepository extends JpaRepository<Lead, Long> {
                         @Param("hasStatus") boolean hasStatus,
                         @Param("statusList") List<LeadStatus> statusList,
                         @Param("hasAssignStatus") boolean hasAssignStatus,
-                        @Param("assignStatusList") List<AssignmentStatus> assignStatusList,
                         @Param("includeUnassigned") boolean includeUnassigned,
                         @Param("district") String district,
                         @Param("stateName") String stateName,
                         @Param("work") String work,
-                        @Param("assignedTo") Long assignedTo,
+                        @Param("allAdminAreas") boolean allAdminAreas,
+                        @Param("adminStates") List<String> adminStates,
+                        @Param("allAdminDistricts") boolean allAdminDistricts,
+                        @Param("adminDistricts") List<String> adminDistricts,
                         @Param("fromDate") java.time.LocalDateTime fromDate,
                         @Param("toDate") java.time.LocalDateTime toDate,
                         @Param("search") String search,
                         @Param("allDistricts") boolean allDistricts,
                         @Param("districts") List<String> districts,
                         Pageable pageable);
-
+ 
         // ── Count per status (respects district binding) ─────────────────────
         @Query("SELECT l.status, COUNT(l) FROM Lead l WHERE " +
                         "(:allDistricts = true OR l.district IN :districts) " +
@@ -58,11 +64,27 @@ public interface LeadRepository extends JpaRepository<Lead, Long> {
         List<Object[]> countGroupedByStatus(
                         @Param("allDistricts") boolean allDistricts,
                         @Param("districts") List<String> districts);
-
+ 
         @Query("SELECT l.assignmentStatus, COUNT(l) FROM Lead l WHERE " +
                         "(:allDistricts = true OR l.district IN :districts) " +
                         "GROUP BY l.assignmentStatus")
         List<Object[]> countGroupedByAssignmentStatus(
+                        @Param("allDistricts") boolean allDistricts,
+                        @Param("districts") List<String> districts);
+ 
+        @Query("SELECT COUNT(l) FROM Lead l WHERE " +
+                        "(:allDistricts = true OR l.district IN :districts) AND " +
+                        "l.status NOT IN (com.axog.crm.enums.LeadStatus.NOT_INTERESTED, com.axog.crm.enums.LeadStatus.WORK_STARTED, com.axog.crm.enums.LeadStatus.CANCELLED, com.axog.crm.enums.LeadStatus.SITE_FINAL) AND " +
+                        "EXISTS (SELECT 1 FROM LeadAssignment la WHERE la.lead = l AND la.status = com.axog.crm.enums.AssignmentStatus.ACCEPTED)")
+        long countAssignedLeads(
+                        @Param("allDistricts") boolean allDistricts,
+                        @Param("districts") List<String> districts);
+
+        @Query("SELECT COUNT(l) FROM Lead l WHERE " +
+                        "(:allDistricts = true OR l.district IN :districts) AND " +
+                        "NOT EXISTS (SELECT 1 FROM LeadAssignment la WHERE la.lead = l AND la.status = com.axog.crm.enums.AssignmentStatus.ACCEPTED) AND " +
+                        "l.status IN (com.axog.crm.enums.LeadStatus.HOT, com.axog.crm.enums.LeadStatus.WARM, com.axog.crm.enums.LeadStatus.INTERESTED)")
+        long countUnassignedFilteredLeads(
                         @Param("allDistricts") boolean allDistricts,
                         @Param("districts") List<String> districts);
 
@@ -93,11 +115,32 @@ public interface LeadRepository extends JpaRepository<Lead, Long> {
                         @Param("districts") List<String> districts);
 
         @Query("SELECT l FROM Lead l WHERE " +
+                        "l.followUpDate IS NOT NULL AND " +
+                        "l.followUpDate < :today AND " +
+                        "(:allDistricts = true OR l.district IN :districts) " +
+                        "ORDER BY l.followUpDate ASC, l.id DESC")
+        List<Lead> findOverdueFollowUps(
+                        @Param("today") LocalDate today,
+                        @Param("allDistricts") boolean allDistricts,
+                        @Param("districts") List<String> districts);
+
+        @Query("SELECT l FROM Lead l WHERE " +
                         "l.workDate = :date AND " +
                         "(:allDistricts = true OR l.district IN :districts) " +
                         "ORDER BY l.id DESC")
         List<Lead> findByWorkDate(
                         @Param("date") String date,
+                        @Param("allDistricts") boolean allDistricts,
+                        @Param("districts") List<String> districts);
+
+        @Query("SELECT l FROM Lead l WHERE " +
+                        "l.workDate != '' AND l.workDate IS NOT NULL AND " +
+                        "(SUBSTRING(l.workDate, 4, 4) < :year OR (SUBSTRING(l.workDate, 4, 4) = :year AND SUBSTRING(l.workDate, 1, 2) < :month)) AND " +
+                        "(:allDistricts = true OR l.district IN :districts) " +
+                        "ORDER BY SUBSTRING(l.workDate, 4, 4) DESC, SUBSTRING(l.workDate, 1, 2) DESC, l.id DESC")
+        List<Lead> findOldWorkTracking(
+                        @Param("year") String year,
+                        @Param("month") String month,
                         @Param("allDistricts") boolean allDistricts,
                         @Param("districts") List<String> districts);
 
@@ -117,9 +160,15 @@ public interface LeadRepository extends JpaRepository<Lead, Long> {
                         @Param("allDistricts") boolean allDistricts,
                         @Param("districts") List<String> districts);
 
+        Lead findByMobile(String mobile);
+
         boolean existsByMobile(String mobile);
 
+        boolean existsByAlternativeMobile(String alternativeMobile);
 
+        boolean existsByMobileAndIdNot(String mobile, Long id);
+
+        boolean existsByAlternativeMobileAndIdNot(String alternativeMobile, Long id);
 
         List<Lead> findByFollowUpDate(LocalDate today);
 

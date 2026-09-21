@@ -42,7 +42,11 @@ public class DashboardApiController {
 
         Map<String, Object> stats = leadService.getDashboardStats(all, d);
         stats.put("totalEmployees", employeeRepo.count());
-        stats.put("activeContractors", contractorRepo.countByFilters(com.axog.crm.enums.ContractorStatus.ACTIVE, all, d));
+        stats.put("activeContractors", contractorRepo.countByFilters(
+                com.axog.crm.enums.ContractorStatus.ACTIVE,
+                com.axog.crm.enums.ContractorStatus.ACTIVE,
+                com.axog.crm.enums.ContractorStatus.SUBSCRIPTION_EXPIRED,
+                all, d));
         stats.put("pendingRegistrations", contractorRepo.countRegistrations(com.axog.crm.enums.RegistrationStatus.PENDING, all, d));
 
         return ResponseEntity.ok(ApiResponse.ok("Success", stats));

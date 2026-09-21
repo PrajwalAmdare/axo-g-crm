@@ -47,6 +47,7 @@ public class ContractorResponse {
     private Integer totalLeadsSent;
     private Integer hotLeadsSent;
     private Integer warmLeadsSent;
+    private Integer interestedLeadsSent;
     private Integer coldLeadsSent;
     private Integer totalLeadsAccepted;
     private Integer totalFinals;
@@ -59,6 +60,7 @@ public class ContractorResponse {
     private String aadharBackImage;
     private String electricBillImage;
     private String profileImage;
+    private String rejectionReason;
     
     // Performance metrics
     private Long assignedCount;
@@ -116,6 +118,7 @@ public class ContractorResponse {
         r.totalLeadsSent = c.getTotalLeadsSent();
         r.hotLeadsSent = c.getHotLeadsSent();
         r.warmLeadsSent = c.getWarmLeadsSent();
+        r.interestedLeadsSent = c.getInterestedLeadsSent();
         r.coldLeadsSent = c.getColdLeadsSent();
         r.totalLeadsAccepted = c.getTotalLeadsAccepted();
         r.totalFinals = c.getTotalFinals();
@@ -127,7 +130,11 @@ public class ContractorResponse {
         r.hotLeadsCount = c.getHotLeadsSent() != null ? c.getHotLeadsSent().longValue() : 0L;
         r.warmLeadsCount = c.getWarmLeadsSent() != null ? c.getWarmLeadsSent().longValue() : 0L;
         r.coldLeadsCount = c.getColdLeadsSent() != null ? c.getColdLeadsSent().longValue() : 0L;
-        r.status = c.getStatus();
+        if (c.getStatus() == ContractorStatus.ACTIVE && !c.isSubscriptionActive()) {
+            r.status = ContractorStatus.SUBSCRIPTION_EXPIRED;
+        } else {
+            r.status = c.getStatus();
+        }
         r.blockReason = c.getBlockReason();
         r.registeredBy = c.getRegisteredBy();
         r.createdAt = c.getCreatedAt();
@@ -135,6 +142,7 @@ public class ContractorResponse {
         r.aadharBackImage = c.getAadharBackImage();
         r.electricBillImage = c.getElectricBillImage();
         r.profileImage = c.getProfileImage();
+        r.rejectionReason = c.getRejectionReason();
         return r;
     }
 }

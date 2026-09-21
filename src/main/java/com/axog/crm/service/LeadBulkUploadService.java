@@ -34,6 +34,8 @@ public class LeadBulkUploadService {
     public BulkUploadResponse processFile(MultipartFile file) throws Exception {
         BulkUploadResponse response = new BulkUploadResponse();
         List<Lead> toSave = new ArrayList<>();
+        Set<String> seenMobiles = new java.util.HashSet<>();
+        Set<String> seenAltMobiles = new java.util.HashSet<>();
 
         try (Workbook wb = new XSSFWorkbook(file.getInputStream())) {
             Sheet sheet = wb.getSheetAt(0);
@@ -53,6 +55,47 @@ public class LeadBulkUploadService {
                     response.getFailedRows().add(
                             new BulkUploadResponse.RowError(excelRowNum, reason));
                     continue;
+                }
+
+                // Validate English-only fields
+                String englishError = validateEnglishFields(req.getCustomerName(), req.getAddress(), req.getDistrict(), req.getState(),
+                        req.getConstructionWork(), req.getBudget(), req.getNote(), req.getArea(), req.getWorkArea(), req.getAlternativeMobile());
+                if (englishError != null) {
+                    response.getFailedRows().add(
+                            new BulkUploadResponse.RowError(excelRowNum, englishError));
+                    continue;
+                }
+
+                // Validate duplicate mobile numbers
+                if (req.getMobile() != null && !req.getMobile().trim().isEmpty()) {
+                    String mobile = req.getMobile().trim();
+                    if (seenMobiles.contains(mobile)) {
+                        response.getFailedRows().add(
+                                new BulkUploadResponse.RowError(excelRowNum, "Duplicate mobile number '" + mobile + "' in the uploaded file"));
+                        continue;
+                    }
+                    if (leadRepository.existsByMobile(mobile)) {
+                        response.getFailedRows().add(
+                                new BulkUploadResponse.RowError(excelRowNum, "Lead with mobile number '" + mobile + "' already exists in the system"));
+                        continue;
+                    }
+                    seenMobiles.add(mobile);
+                }
+
+                // Validate duplicate alternative mobile numbers
+                if (req.getAlternativeMobile() != null && !req.getAlternativeMobile().trim().isEmpty()) {
+                    String altMobile = req.getAlternativeMobile().trim();
+                    if (seenAltMobiles.contains(altMobile)) {
+                        response.getFailedRows().add(
+                                new BulkUploadResponse.RowError(excelRowNum, "Duplicate alternative mobile number '" + altMobile + "' in the uploaded file"));
+                        continue;
+                    }
+                    if (leadRepository.existsByAlternativeMobile(altMobile)) {
+                        response.getFailedRows().add(
+                                new BulkUploadResponse.RowError(excelRowNum, "Lead with alternative mobile number '" + altMobile + "' already exists in the system"));
+                        continue;
+                    }
+                    seenAltMobiles.add(altMobile);
                 }
 
                 toSave.add(mapToEntity(req));
@@ -81,7 +124,7 @@ public class LeadBulkUploadService {
         req.setBudget(getCell(row, 8));
         req.setArea(getCell(row, 9));
         req.setSource("BULK_UPLOAD");
-        req.setStatus(LeadStatus.UNASSIGNED);
+        req.setStatus(LeadStatus.HOT);
         return req;
     }
 
@@ -119,5 +162,20 @@ public class LeadBulkUploadService {
             }
         }
         return true;
+    }
+
+    private String validateEnglishFields(String... inputs) {
+        if (inputs == null) return null;
+        java.util.regex.Pattern indic = java.util.regex.Pattern
+                .compile("[\\u0600-\\u06FF\\u0900-\\u0D7F]");
+        for (String s : inputs) {
+            if (s != null && !s.trim().isEmpty()) {
+                if (indic.matcher(s).find()) {
+                    return "Information must be entered in English only. " +
+                           "Marathi/Hindi or other regional languages are not allowed.";
+                }
+            }
+        }
+        return null;
     }
 }
