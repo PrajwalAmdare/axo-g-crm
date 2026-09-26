@@ -100,7 +100,7 @@ public class WhatsAppService {
 
         Map<String, Object> body = buildMessage(
                 mobile,
-                settings.getConfig("whatsapp_tpl_otp", "axo_otp_template"),
+                settings.getConfig("whatsapp_tpl_otp", "otp"),
                 Collections.singletonList(otp),
                 Collections.singletonList(otp));
         send(body, mobile);

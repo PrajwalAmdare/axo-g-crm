@@ -42,7 +42,7 @@ public class LeadApiTest {
         createReq.put("district", "Nagpur");
         createReq.put("state", "Maharashtra");
         createReq.put("followUpDate", "18/05/2026");
-        createReq.put("status", "UNASSIGNED");
+        createReq.put("status", "PENDING");
         createReq.put("address", "Test Address");
         createReq.put("pincode", "123456");
         createReq.put("constructionWork", "Test Work");

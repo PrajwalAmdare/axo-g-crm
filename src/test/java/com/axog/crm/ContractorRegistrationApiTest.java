@@ -14,6 +14,12 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import com.axog.crm.service.WhatsAppService;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyString;
 
 @SpringBootTest(properties = "app.otp.expose-dev=true")
 @AutoConfigureMockMvc
@@ -26,6 +32,9 @@ public class ContractorRegistrationApiTest {
     @Autowired
     private OtpService otpService;
 
+    @MockBean
+    private WhatsAppService whatsAppService;
+
     @Test
     public void testSendOtp() throws Exception {
         String mobile = "8888877777";
@@ -35,6 +44,9 @@ public class ContractorRegistrationApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.devOtp").exists());
+                
+        // Verify WhatsApp OTP was sent
+        verify(whatsAppService, times(1)).sendOtp(eq(mobile), anyString());
     }
 
     @Test

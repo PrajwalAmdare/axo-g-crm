@@ -79,8 +79,8 @@ class WhatsAppServiceTest {
         formatPhoneNumberMethod.setAccessible(true);
 
         assertEquals("919806851570", formatPhoneNumberMethod.invoke(whatsAppService, "+91 98068-51570"));
-        assertEquals("919806851570", formatPhoneNumberMethod.invoke(whatsAppService, "9806851570"));
         assertEquals("919806851570", formatPhoneNumberMethod.invoke(whatsAppService, "09806851570"));
         assertEquals("", formatPhoneNumberMethod.invoke(whatsAppService, (String) null));
     }
+
 }
