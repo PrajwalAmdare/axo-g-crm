@@ -26,7 +26,6 @@ public class OtpService {
     public String generateOtp(String mobile) {
         String otp = String.format("%06d", new Random().nextInt(999999));
         storage.put(mobile, new OtpData(otp, System.currentTimeMillis() + (OTP_TTL_SEC * 1000)));
-        System.out.println("=== GENERATED OTP FOR " + mobile + ": " + otp + " ===");
         return otp;
     }
 

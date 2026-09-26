@@ -127,11 +127,6 @@ public class ContractorAuthController {
         // Send OTP via WhatsApp (or log in dev)
         whatsAppService.sendOtp(req.getMobile(), otp);
 
-        // Log OTP for dev mode
-        System.out.println("====================================");
-        System.out.println("OTP for " + req.getMobile() + " : " + otp);
-        System.out.println("====================================");
-
         Map<String, Object> resp = new HashMap<>();
         resp.put("message", "OTP sent to " + maskMobile(req.getMobile()));
         resp.put("expiresIn", 300);
