@@ -35,6 +35,7 @@ public interface LeadRepository extends JpaRepository<Lead, Long> {
                         "    LOWER(l.customerName) LIKE LOWER(CONCAT('%',:search,'%')) OR " +
                         "    l.mobile LIKE CONCAT('%',:search,'%') OR " +
                         "    LOWER(l.address) LIKE LOWER(CONCAT('%',:search,'%')) OR " +
+                        "    LOWER(l.district) LIKE LOWER(CONCAT('%',:search,'%')) OR " +
                         "    LOWER(l.workArea) LIKE LOWER(CONCAT('%',:search,'%'))" +
                         ")) AND " +
                         "(:allDistricts = true OR l.district IN :districts)")

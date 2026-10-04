@@ -25,7 +25,7 @@ public class LeadAssignmentService {
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(LeadAssignmentService.class);
 
-    private static final int EXPIRY_HOURS = 24;
+    private static final int EXPIRY_HOURS = 48;
 
     private static final Set<ContractorAction> ALLOWED_ACTIONS = Collections
             .unmodifiableSet(new HashSet<>(Arrays.asList(
