@@ -27,7 +27,8 @@ public class PublicContractorResponse {
         r.id = c.getId();
         r.name = c.getContractorName();
         r.firmName = c.getFirmName();
-        r.district = c.getDistrict();
+        String cleanDist = com.axog.crm.util.AddressSanitizer.cleanDistrictName(c.getDistrict());
+        r.district = cleanDist;
         r.pincode = c.getPincode();
         r.grade = c.getGrade();
         r.experienceYears = c.getExperienceYears();
@@ -36,8 +37,8 @@ public class PublicContractorResponse {
         r.distanceKm = distKm;
         r.verified = c.getGrade() != null && c.getGrade() >= 3;
         r.gstNumber = c.getGstNumber();
-        r.homeAddress = c.getHomeAddress();
-        r.officeAddress = c.getOfficeAddress();
+        r.homeAddress = com.axog.crm.util.AddressSanitizer.deduplicateCityDistrict(c.getHomeAddress(), cleanDist);
+        r.officeAddress = com.axog.crm.util.AddressSanitizer.deduplicateCityDistrict(c.getOfficeAddress(), cleanDist);
 
         // tier label shown on website
         if (c.getGrade() != null && c.getGrade() >= 4)

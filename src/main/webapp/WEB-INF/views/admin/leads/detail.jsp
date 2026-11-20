@@ -380,6 +380,188 @@
                     font-size: 13px; font-weight: 500;
                 }
                 #dup-modal .dup-actions .btn-continue:hover { background: #f1f5f9; }
+
+                /* ── Unified Lead Edit & Status Popup Modal Styles (Compact, Multi-column) ── */
+                .modal-unified-dialog {
+                    width: 1200px !important;
+                    max-width: 96vw !important;
+                    max-height: 95vh !important;
+                    border-radius: 14px !important;
+                    overflow: hidden;
+                    box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.35) !important;
+                }
+
+                .modal-unified-dialog .modal-hd {
+                    padding: 9px 18px !important;
+                    background: #ffffff;
+                    border-bottom: 1px solid #e2e8f0;
+                }
+
+                .modal-unified-dialog .modal-bd {
+                    padding: 10px 18px !important;
+                    max-height: calc(95vh - 90px);
+                    overflow-y: auto;
+                }
+
+                .unified-form-grid {
+                    display: grid;
+                    grid-template-columns: 1.45fr 1fr;
+                    gap: 16px;
+                    align-items: start;
+                }
+
+                @media (max-width: 992px) {
+                    .unified-form-grid {
+                        grid-template-columns: 1fr;
+                        gap: 14px;
+                    }
+                }
+
+                .modal-unified-dialog .form-row {
+                    margin-bottom: 5px !important;
+                }
+
+                .modal-unified-dialog .form-label {
+                    font-size: 11px !important;
+                    font-weight: 600 !important;
+                    color: #475569 !important;
+                    margin-bottom: 2px !important;
+                    display: block;
+                    line-height: 1.2;
+                }
+
+                .modal-unified-dialog .form-label.req::after {
+                    content: " *";
+                    color: #ef4444;
+                }
+
+                .modal-unified-dialog .form-input {
+                    height: 31px !important;
+                    padding: 3px 8px !important;
+                    font-size: 12px !important;
+                    border-radius: 6px !important;
+                    border: 1px solid #cbd5e1 !important;
+                    box-sizing: border-box;
+                    width: 100%;
+                    transition: all 0.15s ease;
+                }
+
+                .modal-unified-dialog select.form-input {
+                    padding-top: 2px !important;
+                    padding-bottom: 2px !important;
+                }
+
+                .modal-unified-dialog .form-input:focus {
+                    border-color: #6366f1 !important;
+                    box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.15) !important;
+                    outline: none;
+                }
+
+                .modal-unified-dialog textarea.form-input {
+                    height: 46px !important;
+                    min-height: 46px !important;
+                    resize: vertical;
+                    line-height: 1.35;
+                }
+
+                .fields-3col-compact {
+                    display: grid;
+                    grid-template-columns: repeat(3, minmax(0, 1fr));
+                    gap: 8px;
+                }
+
+                .fields-2col-compact {
+                    display: grid;
+                    grid-template-columns: repeat(2, minmax(0, 1fr));
+                    gap: 8px;
+                }
+
+                @media (max-width: 640px) {
+                    .fields-3col-compact, .fields-2col-compact {
+                        grid-template-columns: 1fr !important;
+                    }
+                }
+
+                .section-box-header {
+                    display: flex;
+                    align-items: center;
+                    justify-content: space-between;
+                    padding-bottom: 6px !important;
+                    border-bottom: 1.5px solid #e2e8f0;
+                    margin-bottom: 6px !important;
+                    gap: 8px;
+                    flex-wrap: wrap;
+                }
+
+                .section-box-title {
+                    display: flex;
+                    align-items: center;
+                    gap: 6px;
+                    font-size: 13.5px;
+                    font-weight: 700;
+                    color: #1e293b;
+                }
+
+                .status-mgmt-box {
+                    background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+                    border: 1px solid #e2e8f0;
+                    border-radius: 12px;
+                    padding: 10px 14px !important;
+                    display: flex;
+                    flex-direction: column;
+                    gap: 5px !important;
+                }
+
+                .btn-action-save {
+                    border: 1.5px solid #6366f1 !important;
+                    color: #4338ca !important;
+                    background: #eef2ff !important;
+                    font-weight: 700 !important;
+                    padding: 5px 12px !important;
+                    font-size: 12px !important;
+                    border-radius: 7px !important;
+                    display: inline-flex !important;
+                    align-items: center !important;
+                    gap: 5px !important;
+                    cursor: pointer;
+                    white-space: nowrap;
+                    transition: all 0.15s ease;
+                }
+                .btn-action-save:hover {
+                    background: #e0e7ff !important;
+                    border-color: #4f46e5 !important;
+                    transform: translateY(-1px);
+                    box-shadow: 0 3px 8px rgba(99, 102, 241, 0.18);
+                }
+
+                .btn-action-status {
+                    background: linear-gradient(135deg, #059669 0%, #10b981 100%) !important;
+                    border: none !important;
+                    color: #ffffff !important;
+                    font-weight: 700 !important;
+                    padding: 5px 13px !important;
+                    font-size: 12px !important;
+                    border-radius: 7px !important;
+                    display: inline-flex !important;
+                    align-items: center !important;
+                    gap: 5px !important;
+                    cursor: pointer;
+                    white-space: nowrap;
+                    box-shadow: 0 2px 8px rgba(16, 185, 129, 0.25) !important;
+                    transition: all 0.15s ease;
+                }
+                .btn-action-status:hover {
+                    background: linear-gradient(135deg, #047857 0%, #059669 100%) !important;
+                    transform: translateY(-1px);
+                    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.32) !important;
+                }
+
+                .modal-unified-dialog #edit-map {
+                    width: 100%;
+                    height: 115px !important;
+                    border-radius: 8px;
+                    background: #f1f5f9;
+                }
             </style>
     </head>
 
@@ -420,19 +602,10 @@
                                                 </div>
                                             </div>
                                             <div class="lead-actions">
-                                                <button class="btn btn-outline btn-sm" onclick="openEditModal()">
-                                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                                        <path d="M12 20h9"></path>
-                                                        <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+                                                <button class="btn btn-outline btn-sm" onclick="openEditModal()" title="Edit Lead &amp; Update Status" style="display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; border-radius: 8px;">
+                                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                        <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path>
                                                     </svg>
-                                                    Edit Lead
-                                                </button>
-                                                <button class="btn btn-outline btn-sm" onclick="toggleStatusPanel()">
-                                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                                        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-                                                        <path d="M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-                                                    </svg>
-                                                    Change Status
                                                 </button>
                                                 <button class="btn btn-primary btn-sm" onclick="openContractorsModal()">
                                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -520,143 +693,213 @@
                         </div>
                     </div>
                 </div>
-                
-                <!-- Status Change Modal -->
-                <div class="modal-bg" id="mod-status">
-                    <div class="modal" style="width: 90%; max-width: 500px;">
+
+                <!-- Unified Edit Lead & Change Status Popup Modal -->
+                <div class="modal-bg" id="mod-unified-lead">
+                    <div class="modal modal-unified-dialog">
                         <div class="modal-hd">
-                            <div class="modal-title">Change Status</div>
-                            <div class="modal-x" onclick="Modal.close('mod-status')">&#10005;</div>
+                            <div style="display: flex; align-items: center; gap: 10px;">
+                                <div style="width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg, #4f46e5 0%, #06b6d4 100%); display: flex; align-items: center; justify-content: center; color: white; font-size: 15px; box-shadow: 0 2px 6px rgba(79, 70, 229, 0.25);">
+                                    ⚡
+                                </div>
+                                <div>
+                                    <div class="modal-title" style="font-size: 14.5px; font-weight: 700; color: var(--slate-900); line-height: 1.2;">
+                                        Edit Lead &amp; Update Status
+                                    </div>
+                                    <div style="font-size: 11px; color: #64748b; margin-top: 1px;">
+                                        Lead #<span id="unified-lead-num">—</span> • <span id="unified-lead-time">Ready to edit</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="modal-x" onclick="Modal.close('mod-unified-lead')" title="Close">&#10005;</div>
                         </div>
-                        <div class="modal-bd" style="padding: 20px;">
-                            <div class="form-row mb-2">
-                                <label class="form-label req">New Status</label>
-                                <select id="sp-status" class="form-input">
-                                    <option value="HOT">&#128293; Hot</option>
-                                    <option value="WARM">&#127777; Warm</option>
-                                    <option value="INTERESTED">&#128077; Interested</option>
-                                    <option value="COLD">&#10052; Cold</option>
-                                    <option value="NOT_INTERESTED">&#128683; Not Interested</option>
-                                    <option value="CANCELLED">&#128683; Cancelled</option>
-                                    <option value="WORK_STARTED">&#128119; Work Started</option>
-                                    <option value="SITE_FINAL">&#127959; Site Final</option>
-                        </select>
-                        </div>
-                        <div class="form-row mb-2">
-                            <label class="form-label">Follow-up Date</label>
-                            <input type="date" id="sp-followup" class="form-input">
-                        </div>
-                        <div class="form-row mb-2">
-                        <label class="form-label">Assignment Status</label>
-                        <select id="sp-assign-status" class="form-input">
-                            <option value="">— Select Status —</option>
-                            <option value="SEND">SEND</option>
-                            <option value="SENT">SENT</option>
-                            <option value="UNASSIGNED">UNASSIGNED</option>
-                            <option value="ACCEPTED">ACCEPTED</option>
-                            <option value="EXPIRED">EXPIRED</option>
-                            <option value="RECALLED">RECALLED</option>
-                        </select>
-                        </div>
-                        <div class="form-row mb-2">
-                            <label class="form-label">Work Area (Sq. ft)</label>
-                            <input type="text" id="sp-work-area" class="form-input" placeholder="e.g. 1500">
-                        </div>
-                        <div class="form-row mb-2">
-                            <label class="form-label">Work Month/Year</label>
-                            <input type="text" id="sp-work-date" class="form-input" placeholder="e.g. MM/YYYY">
-                        </div>
-                        <div class="form-row mb-2">
-                        <label class="form-label">Note</label>
-                        <textarea id="sp-note" class="form-input" rows="3" placeholder="Reason..."></textarea>
-                        </div>
-                </div>
-                <div class="modal-ft">
-                    <button class="btn btn-outline" onclick="Modal.close('mod-status')">Cancel</button>
-                    <button class="btn btn-primary" onclick="submitStatusChange()">Update Status</button>
-                </div>
-                </div>
-                </div>
 
+                        <div class="modal-bd">
+                            <div class="unified-form-grid">
+                                
+                                <!-- Left Column: Edit Lead Details (Compact 3-column rows) -->
+                                <div class="unified-col" id="section-lead-details" style="display: flex; flex-direction: column; gap: 4px;">
+                                    <div class="section-box-header">
+                                        <div class="section-box-title">
+                                            <span>📋</span> Edit Lead Information
+                                        </div>
+                                        <button type="button" class="btn btn-action-save" id="btn-save-lead" onclick="submitEdit()">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
+                                            Save Lead Details
+                                        </button>
+                                    </div>
 
-        <!-- Edit Lead Modal -->
-        <div class="modal-bg" id="mod-edit">
-            <div class="modal" style="width: 90%; max-width: 600px;">
-                <div class="modal-hd">
-                    <div class="modal-title">Edit Lead Details</div>
-                    <div class="modal-x" onclick="Modal.close('mod-edit')">&#10005;</div>
+                                    <!-- Row 1: Name, Mobile, Alt Mobile (3-col) -->
+                                    <div class="fields-3col-compact">
+                                        <div class="form-row">
+                                            <label class="form-label req">Customer Name</label>
+                                            <input type="text" id="el-name" class="form-input" placeholder="Customer name">
+                                        </div>
+                                        <div class="form-row">
+                                            <label class="form-label req">Mobile</label>
+                                            <input type="text" id="el-mobile" class="form-input" placeholder="10-digit mobile" onblur="checkMobileDuplicate()">
+                                        </div>
+                                        <div class="form-row">
+                                            <label class="form-label">Alt Mobile</label>
+                                            <input type="text" id="el-alt-mobile" class="form-input" placeholder="Alternative mobile">
+                                        </div>
+                                    </div>
+
+                                    <!-- Row 2: Construction Work, Budget, Source (3-col) -->
+                                    <div class="fields-3col-compact">
+                                        <div class="form-row">
+                                            <label class="form-label req">Construction Work</label>
+                                            <input type="text" id="el-work" class="form-input" placeholder="e.g. Residential">
+                                        </div>
+                                        <div class="form-row">
+                                            <label class="form-label">Budget</label>
+                                            <input type="text" id="el-budget" class="form-input" placeholder="e.g. 20 Lakhs">
+                                        </div>
+                                        <div class="form-row">
+                                            <label class="form-label">Source</label>
+                                            <input type="text" id="el-source" class="form-input" placeholder="e.g. Website, Walk-in">
+                                        </div>
+                                    </div>
+
+                                    <!-- Row 3: State, District, Pincode (3-col) -->
+                                    <div class="fields-3col-compact">
+                                        <div class="form-row">
+                                            <label class="form-label req">State</label>
+                                            <select id="el-state" class="form-input" onchange="onEditStateChange()">
+                                                <option value="">Select state</option>
+                                            </select>
+                                        </div>
+                                        <div class="form-row">
+                                            <label class="form-label req">District</label>
+                                            <select id="el-district" class="form-input">
+                                                <option value="">Select state first</option>
+                                            </select>
+                                        </div>
+                                        <div class="form-row">
+                                            <label class="form-label">Pincode</label>
+                                            <input type="text" id="el-pincode" class="form-input" placeholder="6-digit pincode">
+                                        </div>
+                                    </div>
+
+                                    <!-- Row 4: Address (55%) & Local Area (45%) -->
+                                    <div style="display: grid; grid-template-columns: 1.25fr 1fr; gap: 8px;">
+                                        <div class="form-row">
+                                            <label class="form-label req">Address</label>
+                                            <input type="text" id="el-address" class="form-input" placeholder="Full address, house/plot no, street...">
+                                        </div>
+                                        <div class="form-row">
+                                            <label class="form-label">Local Area (Search Map)</label>
+                                            <div style="position: relative;">
+                                                <input type="text" id="el-area" class="form-input" placeholder="Search area or locality...">
+                                                <div id="el-area-suggestions" class="suggestions-box"></div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Row 5: Coordinates & Compact Map -->
+                                    <div class="form-row" style="margin-bottom: 0 !important;">
+                                        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 3px;">
+                                            <div id="el-loc-display" class="loc-info" style="display:none; margin-top: 0;">
+                                                <span style="color: #10b981; font-weight: 700; font-size: 11px;">✓ Location Pinned:</span>
+                                                <span style="font-size: 11px;"><b>Lat:</b> <span id="el-v-lat"></span>, <b>Lng:</b> <span id="el-v-lng"></span></span>
+                                                <input type="hidden" id="el-lat">
+                                                <input type="hidden" id="el-lng">
+                                            </div>
+                                            <span style="font-size: 10.5px; color: #94a3b8; margin-left: auto;">Click or drag pin to adjust location</span>
+                                        </div>
+                                        <div class="map-card" style="margin-top: 0; border-radius: 8px;">
+                                            <div id="edit-map"></div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Right Column: Status & Follow-Up Management (Compact 2-column rows) -->
+                                <div class="unified-col" id="section-status-mgmt">
+                                    <div class="status-mgmt-box">
+                                        <div class="section-box-header" style="border-bottom-color: #e2e8f0;">
+                                            <div class="section-box-title">
+                                                <span>⚡</span> Change Lead Status
+                                            </div>
+                                            <button type="button" class="btn btn-action-status" id="btn-update-status" onclick="submitStatusChange()">
+                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+                                                Update Status
+                                            </button>
+                                        </div>
+
+                                        <!-- Row 1: Lead Status & Follow-up Date -->
+                                        <div class="fields-2col-compact">
+                                            <div class="form-row">
+                                                <label class="form-label req">Lead Status</label>
+                                                <select id="sp-status" class="form-input" style="font-weight: 600;">
+                                                    <option value="HOT">&#128293; Hot</option>
+                                                    <option value="WARM">&#127777; Warm</option>
+                                                    <option value="INTERESTED">&#128077; Interested</option>
+                                                    <option value="COLD">&#10052; Cold</option>
+                                                    <option value="NOT_INTERESTED">&#128683; Not Interested</option>
+                                                    <option value="CANCELLED">&#128683; Cancelled</option>
+                                                    <option value="WORK_STARTED">&#128119; Work Started</option>
+                                                    <option value="SITE_FINAL">&#127959; Site Final</option>
+                                                </select>
+                                            </div>
+                                            <div class="form-row">
+                                                <label class="form-label">Follow-up Date</label>
+                                                <input type="date" id="sp-followup" class="form-input">
+                                            </div>
+                                        </div>
+
+                                        <!-- Row 2: Assignment Status & Work Area -->
+                                        <div class="fields-2col-compact">
+                                            <div class="form-row">
+                                                <label class="form-label">Assignment Status</label>
+                                                <select id="sp-assign-status" class="form-input">
+                                                    <option value="">— Select Status —</option>
+                                                    <option value="SEND">SEND</option>
+                                                    <option value="SENT">SENT</option>
+                                                    <option value="UNASSIGNED">UNASSIGNED</option>
+                                                    <option value="ACCEPTED">ACCEPTED</option>
+                                                    <option value="EXPIRED">EXPIRED</option>
+                                                    <option value="RECALLED">RECALLED</option>
+                                                </select>
+                                            </div>
+                                            <div class="form-row">
+                                                <label class="form-label">Work Area (Sq. ft)</label>
+                                                <input type="text" id="sp-work-area" class="form-input" placeholder="e.g. 1500">
+                                            </div>
+                                        </div>
+
+                                        <!-- Row 3: Work Month/Year & Quick tip -->
+                                        <div class="fields-2col-compact">
+                                            <div class="form-row">
+                                                <label class="form-label">Work Month/Year</label>
+                                                <input type="text" id="sp-work-date" class="form-input" placeholder="e.g. MM/YYYY">
+                                            </div>
+                                            <div class="form-row" style="display: flex; flex-direction: column; justify-content: flex-end;">
+                                                <div style="font-size: 11px; color: #64748b; line-height: 1.35; padding: 4px 6px; background: rgba(255, 255, 255, 0.7); border-radius: 6px; border: 1px dashed #cbd5e1;">
+                                                    💡 Appends to History automatically.
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- Row 4: Status Note -->
+                                        <div class="form-row" style="margin-bottom: 0 !important;">
+                                            <label class="form-label">Status Note / Remarks</label>
+                                            <textarea id="sp-note" class="form-input" rows="2" placeholder="Enter reason, progress notes, customer feedback..."></textarea>
+                                        </div>
+                                    </div>
+                                </div>
+
+                            </div>
+                        </div>
+
+                        <!-- Modal Footer with Close Button -->
+                        <div class="modal-ft" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 7px 18px; border-bottom-left-radius: 14px; border-bottom-right-radius: 14px;">
+                            <div style="font-size: 11.5px; color: #64748b; display: flex; align-items: center; gap: 6px;">
+                                <span>🔒 Changes save immediately using each section's header button</span>
+                            </div>
+                            <button type="button" class="btn btn-outline" style="padding: 4px 12px; font-size: 12px;" onclick="Modal.close('mod-unified-lead')">Close</button>
+                        </div>
+                    </div>
                 </div>
-                <div class="modal-bd" style="padding: 20px; max-height: 70vh; overflow-y: auto;">
-                    <div class="form-row mb-2">
-                        <label class="form-label req">Customer Name</label>
-                        <input type="text" id="el-name" class="form-input">
-                    </div>
-                    <div class="form-row mb-2">
-                        <label class="form-label req">Mobile</label>
-                        <input type="text" id="el-mobile" class="form-input" onblur="checkMobileDuplicate()">
-                    </div>
-                    <div class="form-row mb-2">
-                        <label class="form-label">Alternative Mobile</label>
-                        <input type="text" id="el-alt-mobile" class="form-input">
-                    </div>
-                    <div class="form-row mb-2">
-                        <label class="form-label req">Construction Work</label>
-                        <input type="text" id="el-work" class="form-input">
-                    </div>
-                    <div class="form-row mb-2">
-                        <label class="form-label">Budget</label>
-                        <input type="text" id="el-budget" class="form-input">
-                    </div>
-                    <div class="form-row mb-2">
-                        <label class="form-label req">State</label>
-                        <select id="el-state" class="form-input" onchange="onEditStateChange()">
-                            <option value="">Select state</option>
-                        </select>
-                    </div>
-                    <div class="form-row mb-2">
-                        <label class="form-label req">District</label>
-                        <select id="el-district" class="form-input">
-                            <option value="">Select state first</option>
-                        </select>
-                    </div>
-                    <div class="form-row mb-2">
-                        <label class="form-label">Pincode</label>
-                        <input type="text" id="el-pincode" class="form-input">
-                    </div>
-                    <div class="form-row mb-2">
-                        <label class="form-label">Address</label>
-                        <input type="text" id="el-address" class="form-input">
-                    </div>
-                    <div class="form-row mb-2">
-                        <label class="form-label">Local Area / Location</label>
-                        <div style="position: relative;">
-                            <input type="text" id="el-area" class="form-input" placeholder="Start typing locality or area...">
-                            <div id="el-area-suggestions" class="suggestions-box"></div>
-                        </div>
-                        </div>
-                    <div class="form-row mb-2" style="grid-column: 1 / -1;">
-                        <div id="el-loc-display" class="loc-info" style="display:none">
-                            <span>Verified:</span>
-                            <b>Lat:</b> <span id="el-v-lat"></span>,
-                            <b>Lng:</b> <span id="el-v-lng"></span>
-                            <input type="hidden" id="el-lat">
-                            <input type="hidden" id="el-lng">
-                        </div>
-                        <div class="map-card">
-                            <div id="edit-map"></div>
-                        </div>
-                    </div>
-                    <div class="form-row mb-2">
-                        <label class="form-label">Source</label>
-                        <input type="text" id="el-source" class="form-input">
-                    </div>
-                    </div>
-                <div class="modal-ft">
-                    <button class="btn btn-outline" onclick="Modal.close('mod-edit')">Cancel</button>
-                    <button class="btn btn-primary" onclick="submitEdit()">Save Changes</button>
-                </div>
-                </div>
-        </div>
 
         <%@ include file="/WEB-INF/views/layout/scripts.jsp" %>
             <script>
@@ -857,7 +1100,8 @@
                         { label: 'Created By', val: l.createdBy, icon: '✍️' },
                         { label: 'Created At', val: fmtDT(l.createdAt), icon: '🕒' },
                         { label: 'Updated At', val: fmtDT(l.updatedAt), icon: '🔄' },
-                        { label: 'Finalized Contractor', val: (l.finalizedContractorName && l.finalizedContractorName !== '—') ? l.finalizedContractorName : 'Not Finalized yet', icon: '🏆' }
+                        { label: 'Finalized Contractor', val: (l.finalizedContractorName && l.finalizedContractorName !== '—') ? l.finalizedContractorName : 'Not Finalized yet', icon: '🏆' },
+                        { label: 'Distance', val: l.distanceKm != null ? (l.distanceKm + ' km') : '—', icon: '📏' }
                     ];
 
                     document.getElementById('info-list').innerHTML = items.map(function (item) {
@@ -867,6 +1111,8 @@
                             + '  <div class="info-card-value">' + valHtml + '</div>'
                             + '</div>';
                     }).join('');
+
+                    populateUnifiedForm(l);
                 }
 
                 function loadHistory() {
@@ -1052,7 +1298,7 @@
                                   + 'Score: <strong style="color:#4f46e5;">' + (c.matchScore || 0) + '%</strong>'
                                   + ' &middot; ' + stars
                                   + '<br>'
-                                  + 'Dist: <strong>' + (c.distanceKm ? c.distanceKm + ' km' : '0 km') + '</strong>'
+                                  + 'Dist: <strong>' + (c.distanceKm != null ? c.distanceKm + ' km' : '—') + '</strong>'
                                   + ' &middot; Sent: <strong>' + (c.totalLeadsSent || 0) + '</strong> (H' + (c.hotLeadsSent || 0) + ' W' + (c.warmLeadsSent || 0) + ' C' + (c.coldLeadsSent || 0) + ' I' + (c.totalInterestedLeads || 0) + ')'
                                   + ' &middot; Accepted: <strong>' + (c.totalLeadsAccepted || 0) + '</strong>'
                                 + '</div>'
@@ -1119,7 +1365,7 @@
                             + '</td>'
                             + '<td style="padding:6px 8px; text-align:center; font-weight:700; color:#4f46e5; font-size:12.5px;">' + (c.matchScore || 0) + '%</td>'
                             + '<td style="padding:6px 8px; text-align:center; white-space:nowrap;">' + stars + '</td>'
-                            + '<td style="padding:6px 8px; text-align:center; font-weight:500; color:#334155;">' + (c.distanceKm ? c.distanceKm + ' km' : '0 km') + '</td>'
+                            + '<td style="padding:6px 8px; text-align:center; font-weight:500; color:#334155;">' + (c.distanceKm != null ? c.distanceKm + ' km' : '—') + '</td>'
                             + '<td style="padding:6px 8px; text-align:center; font-weight:500; color:#64748b; font-size:11px; white-space:nowrap;">' + (c.totalLeadsSent || 0) + ' (H' + (c.hotLeadsSent || 0) + ' W' + (c.warmLeadsSent || 0) + ' C' + (c.coldLeadsSent || 0) + ' I' + (c.totalInterestedLeads || 0) + ')<br>Acc: ' + (c.totalLeadsAccepted || 0) + '</td>'
                             + '<td style="padding:6px 8px; text-align:center;">'
                                 + (isSent ? '<span class="badge" style="background:#fee2e2; color:#991b1b; font-size:9px; padding:1px 4px; border-radius:4px; line-height: 1;">Sent</span>' : '<span class="badge" style="background:#f1f5f9; color:#64748b; font-size:9px; padding:1px 4px; border-radius:4px; line-height: 1;">Pending</span>')
@@ -1159,74 +1405,137 @@
                         return d;
                     }
 
-                function toggleStatusPanel() {
-                            if (currentLead) {
-                                document.getElementById('sp-status').value = currentLead.status || '';
-                                document.getElementById('sp-followup').value = formatToYYYYMMDD(currentLead.followUpDate);
-                                document.getElementById('sp-assign-status').value = currentLead.assignmentStatus || '';
-                                document.getElementById('sp-work-area').value = currentLead.workArea || '';
-                                document.getElementById('sp-work-date').value = currentLead.workDate || '';
-                                document.getElementById('sp-note').value = '';
+                    function formatToDDMMYYYY(d) {
+                        if (!d) return null;
+                        var p = d.split('-');
+                        if (p.length === 3) return p[2] + '/' + p[1] + '/' + p[0];
+                        return d;
+                    }
+
+                    function populateUnifiedForm(l) {
+                        if (!l) return;
+                        document.getElementById('el-name').value = l.customerName || '';
+                        document.getElementById('el-mobile').value = l.mobile || '';
+                        document.getElementById('el-alt-mobile').value = l.alternativeMobile || '';
+                        document.getElementById('el-work').value = l.constructionWork || '';
+                        document.getElementById('el-budget').value = l.budget || '';
+                        document.getElementById('el-pincode').value = l.pincode || '';
+                        document.getElementById('el-address').value = l.address || '';
+                        document.getElementById('el-area').value = l.area || '';
+                        document.getElementById('el-source').value = l.source || '';
+                        document.getElementById('el-lat').value = l.latitude || '';
+                        document.getElementById('el-lng').value = l.longitude || '';
+
+                        if (l.latitude && l.longitude) {
+                            var latVal = parseFloat(l.latitude);
+                            var lngVal = parseFloat(l.longitude);
+                            if (!isNaN(latVal) && !isNaN(lngVal)) {
+                                document.getElementById('el-v-lat').textContent = latVal.toFixed(6);
+                                document.getElementById('el-v-lng').textContent = lngVal.toFixed(6);
+                                document.getElementById('el-loc-display').style.display = 'flex';
                             }
-                            Modal.open('mod-status');
+                        } else {
+                            document.getElementById('el-loc-display').style.display = 'none';
                         }
 
-                        function formatToDDMMYYYY(d) {
-                            if (!d) return null;
-                            var p = d.split('-');
-                            if (p.length === 3) return p[2] + '/' + p[1] + '/' + p[0];
-                            return d;
-                }
+                        document.getElementById('sp-status').value = l.status || 'HOT';
+                        document.getElementById('sp-followup').value = formatToYYYYMMDD(l.followUpDate);
+                        document.getElementById('sp-assign-status').value = l.assignmentStatus || '';
+                        document.getElementById('sp-work-area').value = l.workArea || '';
+                        document.getElementById('sp-work-date').value = l.workDate || '';
+                        document.getElementById('sp-note').value = '';
 
-                function submitStatusChange() {
-                    API.put('/api/admin/leads/' + LEAD_ID + '/status', {
-                        status: document.getElementById('sp-status').value,
-                        note: document.getElementById('sp-note').value,
-                        followUpDate: formatToDDMMYYYY(document.getElementById('sp-followup').value),
-                        clearFollowUpDate: !document.getElementById('sp-followup').value,
-                        assignmentStatus: document.getElementById('sp-assign-status').value || null,
-                        workArea: document.getElementById('sp-work-area').value || null,
-                        workDate: document.getElementById('sp-work-date').value || null
-                    }).then(function () {
-                        Toast.ok('Status updated!');
-                        Modal.close('mod-status');
-                        setTimeout(function() { location.reload(); }, 800);
-                    }).catch(function (e) { Toast.err(e.message); });
-                }
-
-                    function openEditModal() {
-                        if (!currentLead) return;
-                        document.getElementById('el-name').value = currentLead.customerName || '';
-                        document.getElementById('el-mobile').value = currentLead.mobile || '';
-                        document.getElementById('el-alt-mobile').value = currentLead.alternativeMobile || '';
-                        document.getElementById('el-work').value = currentLead.constructionWork || '';
-                        document.getElementById('el-budget').value = currentLead.budget || '';
-                        document.getElementById('el-pincode').value = currentLead.pincode || '';
-                        document.getElementById('el-address').value = currentLead.address || '';
-                        document.getElementById('el-area').value = currentLead.area || '';
-                        document.getElementById('el-source').value = currentLead.source || '';
-
-                        document.getElementById('el-lat').value = currentLead.latitude || '';
-                        document.getElementById('el-lng').value = currentLead.longitude || '';
+                        var numEl = document.getElementById('unified-lead-num');
+                        if (numEl) numEl.textContent = l.id;
+                        var timeEl = document.getElementById('unified-lead-time');
+                        if (timeEl && l.updatedAt) timeEl.textContent = 'Last updated: ' + fmtDT(l.updatedAt);
 
                         loadEditStates(function () {
-                            if (currentLead.state) {
-                                autoSelectEditStateAndDistrict(currentLead.state, currentLead.district);
+                            if (l.state) {
+                                autoSelectEditStateAndDistrict(l.state, l.district);
                             }
                         });
 
-                        Modal.open('mod-edit');
-
                         setTimeout(function () {
                             initEditMap();
-                            if (currentLead.latitude && currentLead.longitude) {
-                                var pos = [currentLead.latitude, currentLead.longitude];
-                                editMap.setView(pos, 16);
-                                editMarker.setLatLng(pos);
-                                updateEditCoords(currentLead.latitude, currentLead.longitude);
+                            if (editMap) {
+                                editMap.invalidateSize();
+                                if (l.latitude && l.longitude) {
+                                    var latVal = parseFloat(l.latitude);
+                                    var lngVal = parseFloat(l.longitude);
+                                    if (!isNaN(latVal) && !isNaN(lngVal)) {
+                                        var pos = [latVal, lngVal];
+                                        editMap.setView(pos, 15);
+                                        if (editMarker) editMarker.setLatLng(pos);
+                                        updateEditCoords(latVal, lngVal);
+                                    }
+                                }
                             }
                             setupEditAreaAutocomplete();
-                        }, 300);
+                        }, 280);
+                    }
+
+                    function openEditModal(target) {
+                        if (!currentLead) return;
+                        populateUnifiedForm(currentLead);
+                        Modal.open('mod-unified-lead');
+                        var modalBd = document.querySelector('#mod-unified-lead .modal-bd');
+                        if (modalBd) modalBd.scrollTop = 0;
+                        setTimeout(function () {
+                            if (editMap) editMap.invalidateSize();
+                            if (target === 'status') {
+                                var sel = document.getElementById('sp-status');
+                                if (sel) {
+                                    try { sel.focus({ preventScroll: true }); } catch (e) { sel.focus(); }
+                                }
+                            } else {
+                                var nameInp = document.getElementById('el-name');
+                                if (nameInp) {
+                                    try { nameInp.focus({ preventScroll: true }); } catch (e) { nameInp.focus(); }
+                                }
+                            }
+                        }, 280);
+                    }
+
+                    function toggleStatusPanel() {
+                        openEditModal('status');
+                    }
+
+                    function submitStatusChange() {
+                        var status = document.getElementById('sp-status').value;
+                        if (!status) {
+                            Toast.err('Please select a status');
+                            return;
+                        }
+
+                        var statusBtns = document.querySelectorAll('.btn-action-status');
+                        statusBtns.forEach(function(b) { b.disabled = true; b.innerHTML = 'Updating...'; });
+
+                        API.put('/api/admin/leads/' + LEAD_ID + '/status', {
+                            status: status,
+                            note: (document.getElementById('sp-note').value || '').trim(),
+                            followUpDate: formatToDDMMYYYY(document.getElementById('sp-followup').value),
+                            clearFollowUpDate: !document.getElementById('sp-followup').value,
+                            assignmentStatus: document.getElementById('sp-assign-status').value || null,
+                            workArea: (document.getElementById('sp-work-area').value || '').trim() || null,
+                            workDate: (document.getElementById('sp-work-date').value || '').trim() || null
+                        }).then(function () {
+                            Toast.ok('Status updated successfully!');
+                            statusBtns.forEach(function(b) {
+                                b.disabled = false;
+                                b.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg> Update Status';
+                            });
+                            document.getElementById('sp-note').value = '';
+                            var timeEl = document.getElementById('unified-lead-time');
+                            if (timeEl) timeEl.textContent = 'Status updated just now';
+                            loadLead();
+                        }).catch(function (e) {
+                            Toast.err(e.message || 'Failed to update status');
+                            statusBtns.forEach(function(b) {
+                                b.disabled = false;
+                                b.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg> Update Status';
+                            });
+                        });
                     }
 
                     // ── Duplicate-mobile popup helpers ──
@@ -1261,43 +1570,102 @@
                     });
 
                     function submitEdit() {
+                        var name = (document.getElementById('el-name').value || '').trim();
+                        var mobile = (document.getElementById('el-mobile').value || '').trim();
+                        var work = (document.getElementById('el-work').value || '').trim();
+                        var state = document.getElementById('el-state').value;
+                        var district = document.getElementById('el-district').value;
+                        var address = (document.getElementById('el-address').value || '').trim();
+
+                        if (!name) {
+                            Toast.err('Customer name is required');
+                            document.getElementById('el-name').focus();
+                            return;
+                        }
+                        if (!mobile || mobile.length !== 10 || !/^\d+$/.test(mobile)) {
+                            Toast.err('Valid 10-digit mobile number is required');
+                            document.getElementById('el-mobile').focus();
+                            return;
+                        }
+                        if (!work) {
+                            Toast.err('Construction work type is required');
+                            document.getElementById('el-work').focus();
+                            return;
+                        }
+                        if (!state) {
+                            Toast.err('Please select a state');
+                            document.getElementById('el-state').focus();
+                            return;
+                        }
+                        if (!district) {
+                            Toast.err('Please select a district');
+                            document.getElementById('el-district').focus();
+                            return;
+                        }
+                        if (!address) {
+                            Toast.err('Address is required');
+                            document.getElementById('el-address').focus();
+                            return;
+                        }
+
                         var reqData = {
-                            customerName: document.getElementById('el-name').value,
-                            mobile: document.getElementById('el-mobile').value,
-                            alternativeMobile: document.getElementById('el-alt-mobile').value,
-                            constructionWork: document.getElementById('el-work').value,
-                            budget: document.getElementById('el-budget').value,
-                            state: document.getElementById('el-state').value,
-                            district: document.getElementById('el-district').value,
-                            pincode: document.getElementById('el-pincode').value,
-                            address: document.getElementById('el-address').value,
-                            area: document.getElementById('el-area').value,
-                            source: document.getElementById('el-source').value,
+                            customerName: name,
+                            mobile: mobile,
+                            alternativeMobile: (document.getElementById('el-alt-mobile').value || '').trim(),
+                            constructionWork: work,
+                            budget: (document.getElementById('el-budget').value || '').trim(),
+                            state: state,
+                            district: district,
+                            pincode: (document.getElementById('el-pincode').value || '').trim(),
+                            address: address,
+                            area: (document.getElementById('el-area').value || '').trim(),
+                            source: (document.getElementById('el-source').value || '').trim(),
+                            status: (currentLead && currentLead.status) ? currentLead.status : undefined,
                             latitude: document.getElementById('el-lat').value || null,
                             longitude: document.getElementById('el-lng').value || null
                         };
 
+                        var saveBtns = document.querySelectorAll('.btn-action-save');
+                        saveBtns.forEach(function(b) { b.disabled = true; b.innerHTML = 'Saving...'; });
+
                         API.put('/api/admin/leads/' + LEAD_ID, reqData)
                             .then(function (r) {
                                 Toast.ok('Lead details updated successfully!');
-                                Modal.close('mod-edit');
-                                setTimeout(function () { location.reload(); }, 800);
+                                saveBtns.forEach(function(b) {
+                                    b.disabled = false;
+                                    b.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg> Save Lead Details';
+                                });
+                                var timeEl = document.getElementById('unified-lead-time');
+                                if (timeEl) timeEl.textContent = 'Updated just now';
+                                loadLead();
                             })
                             .catch(function (e) {
                                 Toast.err(e.message || 'Failed to update lead');
+                                saveBtns.forEach(function(b) {
+                                    b.disabled = false;
+                                    b.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg> Save Lead Details';
+                                });
                             });
                     }
 
-                    // Map Logic for Edit Modal
+                    // Map Logic for On-Page Edit
                     var editMap, editMarker;
 
                     function initEditMap() {
+                        var mapContainer = document.getElementById('edit-map');
+                        if (!mapContainer) return;
+
                         if (editMap) {
                             editMap.invalidateSize();
                             return;
                         }
                         var defaultPos = [21.1458, 79.0882]; // Nagpur
-                        editMap = L.map('edit-map').setView(defaultPos, 12);
+                        if (currentLead && currentLead.latitude && currentLead.longitude) {
+                            var lt = parseFloat(currentLead.latitude);
+                            var lg = parseFloat(currentLead.longitude);
+                            if (!isNaN(lt) && !isNaN(lg)) defaultPos = [lt, lg];
+                        }
+                        editMap = L.map('edit-map').setView(defaultPos, 13);
                         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
                             attribution: '&copy; OpenStreetMap contributors'
                         }).addTo(editMap);
@@ -1308,6 +1676,17 @@
                             var pos = editMarker.getLatLng();
                             updateEditCoords(pos.lat, pos.lng);
                             reverseGeocodeEdit(pos.lat, pos.lng);
+                        });
+
+                        editMap.on('click', function(e) {
+                            var pos = e.latlng;
+                            editMarker.setLatLng(pos);
+                            updateEditCoords(pos.lat, pos.lng);
+                            reverseGeocodeEdit(pos.lat, pos.lng);
+                        });
+
+                        window.addEventListener('resize', function() {
+                            if (editMap) editMap.invalidateSize();
                         });
                     }
 
@@ -1320,12 +1699,33 @@
                     }
 
                     function reverseGeocodeEdit(lat, lng) {
+                        var url = (window.CONTEXT_PATH || '') + '/api/location/places/reverse-geocode?lat=' + lat + '&lng=' + lng;
+                        fetch(url)
+                            .then(function (res) { return res.json(); })
+                            .then(function (response) {
+                                var item = (response && response.data) ? response.data : response;
+                                if (item && (item.area || item.state || item.pincode)) {
+                                    if (item.pincode) document.getElementById('el-pincode').value = item.pincode;
+                                    if (item.area) document.getElementById('el-area').value = item.area;
+                                    if (item.state) {
+                                        autoSelectEditStateAndDistrict(item.state, item.district);
+                                    }
+                                    return;
+                                }
+                                fallbackOsmReverseEdit(lat, lng);
+                            })
+                            .catch(function (err) {
+                                fallbackOsmReverseEdit(lat, lng);
+                            });
+                    }
+
+                    function fallbackOsmReverseEdit(lat, lng) {
                         var url = 'https://nominatim.openstreetmap.org/reverse?format=json&lat=' + lat + '&lon=' + lng + '&addressdetails=1';
                         fetch(url).then(function (res) { return res.json(); }).then(function (item) {
                             if (item && item.address) {
                                 if (item.address.postcode) document.getElementById('el-pincode').value = item.address.postcode;
                                 var areaName = item.address.suburb || item.address.neighbourhood || item.address.city_district || item.address.locality || item.address.village || item.address.town || item.display_name || "";
-                                document.getElementById('el-area').value = areaName;
+                                if (areaName) document.getElementById('el-area').value = areaName;
                                 var state = item.address.state || "";
                                 var dist = item.address.state_district || item.address.district || item.address.city || item.address.county || "";
                                 if (state) {
@@ -1407,46 +1807,96 @@
                         areaInput.addEventListener('input', function () {
                             clearTimeout(debounceTimer);
                             var query = this.value.trim();
-                            if (query.length < 3) { suggestionsBox.style.display = 'none'; return; }
+                            if (query.length < 2) { suggestionsBox.style.display = 'none'; return; }
 
                             debounceTimer = setTimeout(function () {
-                                var url = 'https://nominatim.openstreetmap.org/search?format=json&q=' + encodeURIComponent(query) + '&addressdetails=1&countrycodes=in&limit=5';
-                                fetch(url).then(function (res) { return res.json(); }).then(function (data) {
-                                    suggestionsBox.innerHTML = '';
-                                    if (data && data.length > 0) {
-                                        data.forEach(function (item) {
-                                            var div = document.createElement('div');
-                                            div.className = 'suggestion-item';
-                                            div.textContent = item.display_name;
-                                            div.onclick = function () {
-                                                var areaName = item.address.suburb || item.address.neighbourhood || item.address.city_district || item.address.locality || item.address.village || item.address.town || item.display_name || "";
-                                                areaInput.value = areaName;
-                                                suggestionsBox.style.display = 'none';
+                                var url = (window.CONTEXT_PATH || '') + '/api/location/places/autocomplete?q=' + encodeURIComponent(query);
+                                fetch(url)
+                                    .then(function (res) { return res.json(); })
+                                    .then(function (response) {
+                                        var data = (response && response.data) ? response.data : (Array.isArray(response) ? response : []);
+                                        suggestionsBox.innerHTML = '';
+                                        if (data && data.length > 0) {
+                                            data.forEach(function (item) {
+                                                var div = document.createElement('div');
+                                                div.className = 'suggestion-item';
+                                                div.style.padding = '8px 12px';
+                                                div.style.cursor = 'pointer';
+                                                div.style.borderBottom = '1px solid #f1f5f9';
+                                                div.style.display = 'flex';
+                                                div.style.alignItems = 'flex-start';
+                                                div.style.gap = '8px';
 
-                                                var lat = parseFloat(item.lat);
-                                                var lng = parseFloat(item.lon);
-                                                var newPos = [lat, lng];
-                                                editMap.setView(newPos, 16);
-                                                editMarker.setLatLng(newPos);
-                                                updateEditCoords(lat, lng);
+                                                var icon = document.createElement('span');
+                                                icon.style.fontSize = '14px';
+                                                icon.style.marginTop = '1px';
+                                                icon.textContent = '📍';
 
-                                                if (item.address) {
-                                                    if (item.address.postcode) document.getElementById('el-pincode').value = item.address.postcode;
-                                                    var state = item.address.state || "";
-                                                    var dist = item.address.state_district || item.address.district || item.address.city || item.address.county || "";
-                                                    if (state) {
-                                                        autoSelectEditStateAndDistrict(state, dist);
-                                                    }
+                                                var textWrap = document.createElement('div');
+                                                var mainEl = document.createElement('div');
+                                                mainEl.style.fontWeight = '600';
+                                                mainEl.style.fontSize = '13px';
+                                                mainEl.style.color = '#1e293b';
+                                                mainEl.textContent = item.mainText || item.description || '';
+                                                textWrap.appendChild(mainEl);
+
+                                                if (item.secondaryText) {
+                                                    var secEl = document.createElement('div');
+                                                    secEl.style.fontSize = '11px';
+                                                    secEl.style.color = '#64748b';
+                                                    secEl.textContent = item.secondaryText;
+                                                    textWrap.appendChild(secEl);
                                                 }
-                                            };
-                                            suggestionsBox.appendChild(div);
-                                        });
-                                        suggestionsBox.style.display = 'block';
-                                    } else {
-                                        suggestionsBox.style.display = 'none';
-                                    }
-                                }).catch(function (e) { console.error(e); suggestionsBox.style.display = 'none'; });
-                            }, 500);
+
+                                                div.appendChild(icon);
+                                                div.appendChild(textWrap);
+
+                                                div.onclick = function () {
+                                                    // Set Local Area from Google suggestion
+                                                    var areaName = item.mainText || item.description || '';
+                                                    areaInput.value = areaName;
+                                                    suggestionsBox.style.display = 'none';
+
+                                                    if (item.placeId && !item.placeId.startsWith('osm_')) {
+                                                        var detailUrl = (window.CONTEXT_PATH || '') + '/api/location/places/details?placeId=' + encodeURIComponent(item.placeId);
+                                                        fetch(detailUrl)
+                                                            .then(function (r) { return r.json(); })
+                                                            .then(function (detResp) {
+                                                                var det = detResp.data || detResp;
+                                                                if (det) {
+                                                                    if (det.area && !areaInput.value) {
+                                                                        areaInput.value = det.area;
+                                                                    }
+                                                                    if (det.latitude && det.longitude) {
+                                                                        var lat = parseFloat(det.latitude);
+                                                                        var lng = parseFloat(det.longitude);
+                                                                        var newPos = [lat, lng];
+                                                                        if (window.editMap) editMap.setView(newPos, 16);
+                                                                        if (window.editMarker) editMarker.setLatLng(newPos);
+                                                                        updateEditCoords(lat, lng);
+                                                                    }
+                                                                    if (det.pincode) {
+                                                                        var pinEl = document.getElementById('el-pincode');
+                                                                        if (pinEl) pinEl.value = det.pincode;
+                                                                    }
+                                                                    if (det.state) {
+                                                                        autoSelectEditStateAndDistrict(det.state, det.district);
+                                                                    }
+                                                                }
+                                                            })
+                                                            .catch(function (err) {
+                                                                console.error('Error fetching Google place details:', err);
+                                                            });
+                                                    }
+                                                };
+                                                suggestionsBox.appendChild(div);
+                                            });
+                                            suggestionsBox.style.display = 'block';
+                                        } else {
+                                            suggestionsBox.style.display = 'none';
+                                        }
+                                    }).catch(function (e) { console.error('Suggestions error:', e); suggestionsBox.style.display = 'none'; });
+                            }, 350);
                         });
 
                         document.addEventListener('click', function (e) {

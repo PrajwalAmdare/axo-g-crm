@@ -18,4 +18,7 @@ public class ContractorAuthResponse {
     private LocalDate       subscriptionExpiry;
     private boolean         subscriptionActive;
     private Integer         grade;
+    private String          displayName;
+    private Boolean         isLazy;
+    private Integer         warningLevel;
 }

@@ -133,13 +133,14 @@ public class LeadBulkUploadService {
         lead.setCustomerName(req.getCustomerName());
         lead.setMobile(req.getMobile());
         lead.setAlternativeMobile(req.getAlternativeMobile());
-        lead.setAddress(req.getAddress());
+        String cleanDist = com.axog.crm.util.AddressSanitizer.cleanDistrictName(req.getDistrict());
+        lead.setDistrict(cleanDist);
+        lead.setAddress(com.axog.crm.util.AddressSanitizer.deduplicateCityDistrict(req.getAddress(), cleanDist));
         lead.setPincode(req.getPincode());
-        lead.setDistrict(req.getDistrict());
         lead.setState(req.getState());
         lead.setConstructionWork(req.getConstructionWork());
         lead.setBudget(req.getBudget());
-        lead.setArea(req.getArea());
+        lead.setArea(com.axog.crm.util.AddressSanitizer.deduplicateCityDistrict(req.getArea(), cleanDist));
         lead.setSource(req.getSource());
         lead.setStatus(req.getStatus());
         return lead;

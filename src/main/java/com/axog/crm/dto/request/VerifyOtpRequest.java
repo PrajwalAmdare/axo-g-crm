@@ -6,11 +6,11 @@ import javax.validation.constraints.*;
 @Data
 public class VerifyOtpRequest {
 
-    @NotBlank
-    @Size(min = 10, max = 10)
+    @NotBlank(message = "Mobile number is required")
+    @Pattern(regexp = "^(\\+?91[\\s-]?)?[0-9]{10}$", message = "Mobile must be a valid 10-digit number")
     private String mobile;
 
     @NotBlank(message = "OTP is required")
-    @Size(min = 6, max = 6, message = "OTP must be 6 digits")
+    @Pattern(regexp = "^[0-9]{6}$", message = "OTP must be 6 digits")
     private String otp;
 }

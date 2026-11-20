@@ -83,9 +83,11 @@ public class LeadApiController {
 
     // ───────────── GET SINGLE LEAD ─────────────
     @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<?>> getOne(@PathVariable Long id) {
+    public ResponseEntity<ApiResponse<?>> getOne(
+            @PathVariable Long id,
+            @RequestParam(required = false) Long contractorId) {
         return ResponseEntity.ok(
-                ApiResponse.ok("Success", leadService.getLeadById(id)));
+                ApiResponse.ok("Success", leadService.getLeadById(id, contractorId)));
     }
 
     // ───────────── CHECK DUPLICATE MOBILE ─────────────

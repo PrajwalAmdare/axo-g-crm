@@ -26,12 +26,12 @@ class WhatsAppServiceTest {
     @SuppressWarnings("unchecked")
     @Test
     void testBuildMessageForOtp() throws Exception {
-        when(settingsService.getConfig(Mockito.eq("whatsapp_company_id"), Mockito.any())).thenReturn("1035");
+        when(settingsService.getConfig(Mockito.eq("whatsapp_company_id"), Mockito.any())).thenReturn("1856");
         when(settingsService.getConfig(Mockito.eq("whatsapp_tpl_language"), Mockito.any())).thenReturn("en_US");
         when(settingsService.getConfig(Mockito.eq("whatsapp_api_key"), Mockito.any())).thenReturn("test_token");
 
         // Use reflection to access the private buildMessage method
-        Method buildMessageMethod = WhatsAppService.class.getDeclaredMethod("buildMessage", 
+        Method buildMessageMethod = WhatsAppService.class.getDeclaredMethod("buildMessage",
                 String.class, String.class, List.class, List.class);
         buildMessageMethod.setAccessible(true);
 
@@ -45,7 +45,7 @@ class WhatsAppServiceTest {
 
         // Assertions
         assertEquals("test_token", payload.get("token"));
-        assertEquals(1035, payload.get("company_id"));
+        assertEquals(1856, payload.get("company_id"));
         assertEquals("919806851570", payload.get("phone"));
         assertEquals("otp", payload.get("template_name"));
         assertEquals("en_US", payload.get("template_language"));

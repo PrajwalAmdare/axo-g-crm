@@ -106,14 +106,17 @@ public class PublicApiService {
         validateEnglishOnly(req.getCustomerName(), req.getPincode(), req.getDistrict(), req.getState(),
                 req.getCity(), req.getWorkArea(), req.getConstructionWork(), req.getBudget(), req.getMessage());
 
+        String cleanDist = com.axog.crm.util.AddressSanitizer.cleanDistrictName(req.getDistrict());
+        String cleanCity = com.axog.crm.util.AddressSanitizer.cleanDistrictName(req.getCity());
+
         // 1. Save public inquiry
         PublicInquiry inq = new PublicInquiry();
         inq.setCustomerName(req.getCustomerName());
         inq.setMobile(req.getMobile());
         inq.setPincode(req.getPincode());
-        inq.setDistrict(req.getDistrict());
+        inq.setDistrict(cleanDist);
         inq.setState(req.getState());
-        inq.setCity(req.getCity());
+        inq.setCity(cleanCity);
         inq.setConstructionWork(req.getConstructionWork());
         inq.setBudget(req.getBudget());
         inq.setWorkArea(req.getWorkArea());
@@ -134,9 +137,20 @@ public class PublicApiService {
         com.axog.crm.entity.Lead lead = new com.axog.crm.entity.Lead();
         lead.setCustomerName(req.getCustomerName());
         lead.setMobile(req.getMobile());
-        lead.setAddress(req.getCity() != null ? req.getCity() + ", " + req.getDistrict() : req.getDistrict());
+
+        String leadAddr;
+        if (cleanCity != null && !cleanCity.trim().isEmpty()) {
+            if (cleanDist != null && cleanCity.equalsIgnoreCase(cleanDist)) {
+                leadAddr = cleanDist;
+            } else {
+                leadAddr = cleanCity + (cleanDist != null ? ", " + cleanDist : "");
+            }
+        } else {
+            leadAddr = cleanDist;
+        }
+        lead.setAddress(com.axog.crm.util.AddressSanitizer.deduplicateCityDistrict(leadAddr, cleanDist));
         lead.setPincode(req.getPincode());
-        lead.setDistrict(req.getDistrict());
+        lead.setDistrict(cleanDist);
         lead.setState(req.getState());
         lead.setConstructionWork(req.getConstructionWork());
         lead.setBudget(req.getBudget());
@@ -211,7 +225,10 @@ public class PublicApiService {
             if (state != null && !state.isEmpty()) {
                 if (admin.getStateList().contains("ALL") || 
                     admin.getStateList().stream().anyMatch(s -> s.equalsIgnoreCase(state))) {
-                    districts.addAll(admin.getDistrictList());
+                    admin.getDistrictList().stream()
+                            .map(com.axog.crm.util.AddressSanitizer::cleanDistrictName)
+                            .filter(d -> d != null && !d.isEmpty())
+                            .forEach(districts::add);
                 }
             }
         }
@@ -223,7 +240,8 @@ public class PublicApiService {
         if (state != null && !state.isEmpty()) {
             List<StateDistrict> stateDistricts = stateDistrictRepo.findByStateNameIgnoreCase(state);
             Set<String> validDistrictsInState = stateDistricts.stream()
-                    .map(StateDistrict::getDistrictName)
+                    .map(d -> com.axog.crm.util.AddressSanitizer.cleanDistrictName(d.getDistrictName()))
+                    .filter(Objects::nonNull)
                     .collect(Collectors.toSet());
             districts.retainAll(validDistrictsInState);
         }

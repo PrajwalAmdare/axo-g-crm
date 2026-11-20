@@ -663,7 +663,12 @@
                         </select>
                     </div>
 
-
+                    <div class="form-row mb-3" id="exp-admin-wrap" style="display: none; flex-direction: column; gap: 6px; margin-bottom: 15px;">
+                        <label class="form-label" style="font-weight: 600; font-size: 13px; color: #334155;">Admin Filter</label>
+                        <select id="exp-admin" class="form-input" style="width: 100%; height: 38px; border-radius: 8px; border: 1px solid #cbd5e1; padding: 0 10px; box-sizing: border-box; cursor: pointer;">
+                            <option value="">All Admins</option>
+                        </select>
+                    </div>
 
                     <div class="form-row mb-3" style="display: flex; flex-direction: column; gap: 6px; margin-bottom: 15px;">
                         <label class="form-label" style="font-weight: 600; font-size: 13px; color: #334155;">Date Range</label>
@@ -1450,7 +1455,7 @@
                                   'Score: <strong style="color:#4f46e5;">' + (c.matchScore || 0) + '%</strong>' +
                                   ' &middot; ' + stars +
                                   '<br>' +
-                                  'Dist: <strong>' + (c.distanceKm ? c.distanceKm + ' km' : '0 km') + '</strong>' +
+                                  'Dist: <strong>' + (c.distanceKm != null ? c.distanceKm + ' km' : '—') + '</strong>' +
                             ' &middot; Sent: <strong>' + (c.totalLeadsSent || 0) + '</strong> (H' + (c.hotLeadsSent || 0) + ' W' + (c.warmLeadsSent || 0) + ' C' + (c.coldLeadsSent || 0) + ' I' + (c.totalInterestedLeads || 0) + ')' +
                                   ' &middot; Accepted: <strong>' + (c.totalLeadsAccepted || 0) + '</strong>' +
                                 '</div>' +
@@ -1525,7 +1530,7 @@
                                 stars +
                             '</td>' +
                             '<td style="padding:6px 8px; text-align:center; font-weight:500; color:#334155;">' +
-                                (c.distanceKm ? c.distanceKm + ' km' : '0 km') +
+                                (c.distanceKm != null ? c.distanceKm + ' km' : '—') +
                             '</td>' +
                             '<td style="padding:6px 8px; text-align:center; font-weight:500; color:#64748b; font-size:11px; white-space:nowrap;">' +
                             (c.totalLeadsSent || 0) + ' (H' + (c.hotLeadsSent || 0) + ' W' + (c.warmLeadsSent || 0) + ' C' + (c.coldLeadsSent || 0) + ' I' + (c.totalInterestedLeads || 0) + ')<br>Acc: ' + (c.totalLeadsAccepted || 0) +
@@ -1599,6 +1604,24 @@
                     expDistrict.disabled = fDistrict.disabled;
                     if (fDistrict.style.background) expDistrict.style.background = fDistrict.style.background;
 
+                    var fAdminWrap = document.getElementById('admin-filter-wrap');
+                    if (fAdminWrap && fAdminWrap.style.display !== 'none') {
+                        var expAdminWrap = document.getElementById('exp-admin-wrap');
+                        var fAdmin = document.getElementById('f-admin');
+                        var expAdmin = document.getElementById('exp-admin');
+                        if (expAdminWrap && fAdmin && expAdmin) {
+                            expAdminWrap.style.display = 'flex';
+                            expAdmin.innerHTML = '';
+                            for (var k = 0; k < fAdmin.options.length; k++) {
+                                var opt = document.createElement('option');
+                                opt.value = fAdmin.options[k].value;
+                                opt.textContent = fAdmin.options[k].textContent;
+                                expAdmin.appendChild(opt);
+                            }
+                            expAdmin.value = S.empId || '';
+                        }
+                    }
+
                     // Pre-fill active dashboard filters into the modal fields
                     document.getElementById('exp-status').value = S.status || '';
                     document.getElementById('exp-from').value = S.from || '';
@@ -1671,7 +1694,13 @@
 
                     // Remaining filters from active dashboard state
                     if (S.search) q += '&search=' + encodeURIComponent(S.search);
-                    if (S.empId) q += '&assignedTo=' + S.empId;
+                    var expAdminWrap = document.getElementById('exp-admin-wrap');
+                    var expAdmin = document.getElementById('exp-admin');
+                    if (expAdminWrap && expAdminWrap.style.display !== 'none' && expAdmin && expAdmin.value) {
+                        q += '&assignedTo=' + encodeURIComponent(expAdmin.value);
+                    } else if (S.empId) {
+                        q += '&assignedTo=' + encodeURIComponent(S.empId);
+                    }
                     if (S.work) q += '&work=' + encodeURIComponent(S.work);
 
                     API.get((window.CONTEXT_PATH || '') + '/api/admin/leads' + q)

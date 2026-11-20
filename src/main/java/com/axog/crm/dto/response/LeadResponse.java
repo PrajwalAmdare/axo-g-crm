@@ -46,6 +46,8 @@ public class LeadResponse {
     private LocalDateTime lastSentAt;
     private String finalizedContractorName;
     private Long assignmentId;
+    private Double distanceKm;
+    private String distanceText;
 
     public static LeadResponse from(Lead l) {
         LeadResponse r = new LeadResponse();
@@ -53,9 +55,10 @@ public class LeadResponse {
         r.customerName        = l.getCustomerName();
         r.mobile              = l.getMobile();
         r.alternativeMobile   = l.getAlternativeMobile();
-        r.address             = l.getAddress();
+        String cleanDist      = com.axog.crm.util.AddressSanitizer.cleanDistrictName(l.getDistrict());
+        r.district            = cleanDist;
+        r.address             = com.axog.crm.util.AddressSanitizer.deduplicateCityDistrict(l.getAddress(), cleanDist);
         r.pincode             = l.getPincode();
-        r.district            = l.getDistrict();
         r.state               = l.getState();
         r.constructionWork    = l.getConstructionWork();
         r.budget              = l.getBudget();
@@ -68,7 +71,7 @@ public class LeadResponse {
         r.followUpDate        = l.getFollowUpDate();
         r.note                = l.getNote();
         r.source              = l.getSource();
-        r.area                = l.getArea();
+        r.area                = com.axog.crm.util.AddressSanitizer.deduplicateCityDistrict(l.getArea(), cleanDist);
         r.createdBy           = l.getCreatedBy();
         r.createdAt           = l.getCreatedAt();
         r.updatedAt           = l.getUpdatedAt();

@@ -23,9 +23,13 @@ public class AssignmentResponse {
     private String           constructionWork;
     private String           budget;
     private String           workArea;
-    private String           distanceKm;      // "5 km away"
+    private Double           distanceKm;      // e.g. 5.2 (rounded to 1 decimal, null if missing/invalid)
+    private String           distanceText;    // e.g. "5.2 km away", or null
     private Long             contractorId;
     private String           contractorName;
+    private String           displayName;
+    private Boolean          isLazy;
+    private Integer          warningLevel;
     private AssignmentStatus assignmentStatus;
     private LeadStatus       status;
     private ContractorAction contractorAction;
@@ -60,8 +64,9 @@ public class AssignmentResponse {
         if (a.getLead() != null) {
             r.leadId           = a.getLead().getId();
             r.customerName     = a.getLead().getCustomerName();
-            r.address          = a.getLead().getAddress();
-            r.district         = a.getLead().getDistrict();
+            String cleanDist   = com.axog.crm.util.AddressSanitizer.cleanDistrictName(a.getLead().getDistrict());
+            r.district         = cleanDist;
+            r.address          = com.axog.crm.util.AddressSanitizer.deduplicateCityDistrict(a.getLead().getAddress(), cleanDist);
             r.pincode          = a.getLead().getPincode();
             r.constructionWork = a.getLead().getConstructionWork();
             r.budget           = a.getLead().getBudget();
@@ -98,29 +103,17 @@ public class AssignmentResponse {
         if (a.getContractor() != null) {
             r.contractorId   = a.getContractor().getId();
             r.contractorName = a.getContractor().getContractorName();
+            r.isLazy         = Boolean.TRUE.equals(a.getContractor().getIsLazy());
+            r.warningLevel   = a.getContractor().getWarningLevel();
+            r.displayName    = Boolean.TRUE.equals(a.getContractor().getIsLazy())
+                    ? (a.getContractor().getContractorName() != null ? a.getContractor().getContractorName() : "") + " (Lazy Profile)"
+                    : a.getContractor().getContractorName();
         }
         
-        // Dynamically calculate distance between Lead and Contractor (no DB field)
-        if (a.getLead() != null && a.getContractor() != null) {
-            com.axog.crm.entity.Lead lead = a.getLead();
-            com.axog.crm.entity.Contractor contractor = a.getContractor();
-            
-            if (lead.getLatitude() != null && lead.getLongitude() != null &&
-                contractor.getLatitude() != null && contractor.getLongitude() != null) {
-                double distance = com.axog.crm.service.SmartMatchingEngine.haversineKm(
-                    lead.getLatitude().doubleValue(),
-                    lead.getLongitude().doubleValue(),
-                    contractor.getLatitude().doubleValue(),
-                    contractor.getLongitude().doubleValue()
-                );
-                r.distanceKm = String.format(java.util.Locale.US, "%.1f km away", distance);
-            } else {
-                r.distanceKm = "—";
-            }
-        } else {
-            r.distanceKm = "—";
-        }
-        
+        // Dynamically calculate distance between customer's live site location and contractor's service location
+        r.distanceKm = com.axog.crm.util.DistanceCalculator.calculateDistanceKm(a.getLead(), a.getContractor());
+        r.distanceText = com.axog.crm.util.DistanceCalculator.formatDistanceText(r.distanceKm);
+
         return r;
     }
 }

@@ -90,7 +90,7 @@ public interface ContractorRepository extends JpaRepository<Contractor, Long> {
                     " c.servicePincodes LIKE CONCAT('%',:pincode,',%') OR " +
                     " c.servicePincodes LIKE CONCAT('%,',:pincode,'%') OR " +
                     " c.servicePincodes = :pincode) " +
-            "ORDER BY c.grade DESC, c.packageAmount DESC")
+            "ORDER BY c.isLazy ASC, c.grade DESC, c.packageAmount DESC")
     List<Contractor> findMatchingContractors(
             @Param("district") String district,
             @Param("pincode") String pincode,
@@ -104,7 +104,7 @@ public interface ContractorRepository extends JpaRepository<Contractor, Long> {
                     " LOWER(c.serviceDistricts) LIKE LOWER(CONCAT('%',:district,',%')) OR " +
                     " LOWER(c.serviceDistricts) LIKE LOWER(CONCAT('%,',:district,'%')) OR " +
                     " LOWER(c.serviceDistricts) = LOWER(:district)) " +
-            "ORDER BY c.grade DESC, c.packageAmount DESC")
+            "ORDER BY c.isLazy ASC, c.grade DESC, c.packageAmount DESC")
     List<Contractor> findActiveMatchingContractors(
                     @Param("district") String district,
             Pageable pageable);
@@ -115,7 +115,7 @@ public interface ContractorRepository extends JpaRepository<Contractor, Long> {
                     " LOWER(c.serviceDistricts) LIKE LOWER(CONCAT('%',:district,',%')) OR " +
                     " LOWER(c.serviceDistricts) LIKE LOWER(CONCAT('%,',:district,'%')) OR " +
                     " LOWER(c.serviceDistricts) = LOWER(:district)) " +
-                    "ORDER BY c.grade DESC, c.packageAmount DESC")
+                    "ORDER BY c.isLazy ASC, c.grade DESC, c.packageAmount DESC")
     List<Contractor> findMatchingContractorsByStatus(
                     @Param("district") String district,
                     @Param("status") com.axog.crm.enums.ContractorStatus status,
@@ -148,6 +148,6 @@ public interface ContractorRepository extends JpaRepository<Contractor, Long> {
             "c.status IN (com.axog.crm.enums.ContractorStatus.ACTIVE, com.axog.crm.enums.ContractorStatus.LAZY_PROFILE) AND " +
             "(c.subscriptionExpiry >= CURRENT_DATE OR c.packagePlan = com.axog.crm.enums.PackagePlan.FREE_5YEAR) AND " +
             "c.latitude IS NOT NULL AND c.longitude IS NOT NULL " +
-            "ORDER BY c.grade DESC, c.packageAmount DESC")
+            "ORDER BY c.isLazy ASC, c.grade DESC, c.packageAmount DESC")
     List<Contractor> findAllActiveWithGps();
 }

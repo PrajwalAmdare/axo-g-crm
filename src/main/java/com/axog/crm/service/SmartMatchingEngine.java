@@ -25,6 +25,10 @@ public class SmartMatchingEngine {
     private ContractorRepository contractorRepo;
     @Autowired
     private LeadRepository leadRepo;
+    @Autowired
+    private GoogleMapsService googleMapsService;
+    @Autowired
+    private SettingsService settingsService;
 
     @Transactional(readOnly = true)
     public List<MatchedContractorResponse> getMatchedContractors(Long leadId, String status) {
@@ -59,7 +63,7 @@ public class SmartMatchingEngine {
         final String leadDistrict = district;
         return scored.stream()
                 .map(s -> {
-                    MatchedContractorResponse r = toResponse(s.contractor, s.distanceKm, s.totalScore);
+                    MatchedContractorResponse r = toResponse(s.contractor, s.distanceKm, s.totalScore, s.roadDuration, s.isRoadDistance);
                     // If contractor matched via serviceDistricts (their primary district is different
                     // from the lead's district), hide the distance — showing distance from their home
                     // district to the lead would be misleading since they've explicitly opted into
@@ -69,6 +73,7 @@ public class SmartMatchingEngine {
                             && !s.contractor.getDistrict().equalsIgnoreCase(leadDistrict)
                             && isServiceDistrictMatch(s.contractor.getServiceDistricts(), leadDistrict)) {
                         r.setDistanceKm(null);
+                        r.setRoadDuration(null);
                     }
                     return r;
                 })
@@ -104,17 +109,86 @@ public class SmartMatchingEngine {
             ));
         }
 
-        // Step 2 — Score and sort each contractor using points
+        // Step 2 — Initial Haversine scoring and radius filtering (0 API Calls, ₹0 Cost)
         List<ScoredContractor> scored = candidates.stream()
                 .map(c -> calculateScore(c, leadLat, leadLng, pincode, workCategory))
-                // Primary sort: package tier (Diamond always before Platinum, etc.)
-                // Secondary sort: within same tier, sort by detail score (proximity, work, grade)
+                // Primary sort: contractors with isLazy = true sorted to the bottom (false before true)
+                // Secondary sort: package tier descending (Diamond always before Platinum, etc.)
+                // Tertiary sort: within same tier, sort by detail score descending (proximity, work, grade)
                 .sorted(Comparator
-                        .comparingInt(ScoredContractor::getTierRank).reversed()
-                        .thenComparingDouble(ScoredContractor::getTotalScore).reversed())
+                        .<ScoredContractor, Boolean>comparing(s -> Boolean.TRUE.equals(s.contractor.getIsLazy()))
+                        .thenComparing((s1, s2) -> Integer.compare(s2.getTierRank(), s1.getTierRank()))
+                        .thenComparing((s1, s2) -> Double.compare(s2.getTotalScore(), s1.getTotalScore())))
                 .collect(Collectors.toList());
 
-        // Step 3 — Limit results
+        // Step 3 — Budget-Optimized Stage 2: Road Distance via Google Routes API
+        // Only queries Google Routes API for top candidates within radius (e.g. 5–15 km)
+        // Uses batch computeRouteMatrix (1 API call for all nearby contractors) + 24hr caching
+        if (leadLat != null && leadLng != null && googleMapsService != null && googleMapsService.isRoutesApiEnabled()) {
+            double radiusKm = 15.0;
+            try {
+                radiusKm = Double.parseDouble(settingsService.getConfig("routes_radius_km", "15"));
+            } catch (Exception ignored) {}
+
+            int maxRoutesCall = 10;
+            try {
+                maxRoutesCall = Integer.parseInt(settingsService.getConfig("routes_max_contractors", "10"));
+            } catch (Exception ignored) {}
+
+            final double filterRadius = radiusKm;
+            List<ScoredContractor> nearbyCandidates = scored.stream()
+                    .filter(s -> s.distanceKm != null && s.distanceKm <= filterRadius)
+                    .limit(maxRoutesCall)
+                    .collect(Collectors.toList());
+
+            // If no contractor is within 15km, fallback to closest ones within 35km
+            if (nearbyCandidates.isEmpty()) {
+                nearbyCandidates = scored.stream()
+                        .filter(s -> s.distanceKm != null && s.distanceKm <= 35.0)
+                        .limit(maxRoutesCall)
+                        .collect(Collectors.toList());
+            }
+
+            if (!nearbyCandidates.isEmpty()) {
+                List<GoogleMapsService.TargetLocation> targetLocations = new ArrayList<>();
+                for (ScoredContractor s : nearbyCandidates) {
+                    if (s.contractor.getLatitude() != null && s.contractor.getLongitude() != null) {
+                        targetLocations.add(new GoogleMapsService.TargetLocation(
+                                s.contractor.getId(),
+                                s.contractor.getLatitude().doubleValue(),
+                                s.contractor.getLongitude().doubleValue()));
+                    }
+                }
+
+                if (!targetLocations.isEmpty()) {
+                    // Single batch Routes API call for all nearby contractors
+                    Map<Long, GoogleMapsService.RoadDistanceResult> roadResults =
+                            googleMapsService.computeBatchRoadDistances(leadLat, leadLng, targetLocations);
+
+                    if (!roadResults.isEmpty()) {
+                        for (ScoredContractor s : nearbyCandidates) {
+                            GoogleMapsService.RoadDistanceResult rr = roadResults.get(s.contractor.getId());
+                            if (rr != null) {
+                                s.distanceKm = rr.getDistanceKm();
+                                s.roadDuration = rr.getDurationText();
+                                s.isRoadDistance = true;
+
+                                // Recalculate score with exact driving distance
+                                s.totalScore = computeScorePoints(s.contractor, s.distanceKm, pincode, workCategory);
+                            }
+                        }
+
+                        // Re-sort after accurate road distance calculation
+                        scored.sort(Comparator
+                                .<ScoredContractor, Boolean>comparing(s -> Boolean.TRUE.equals(s.contractor.getIsLazy()))
+                                .thenComparing((s1, s2) -> Integer.compare(s2.getTierRank(), s1.getTierRank()))
+                                .thenComparing((s1, s2) -> Double.compare(s2.getTotalScore(), s1.getTotalScore())));
+                    }
+                }
+            }
+        }
+
+        // Step 4 — Limit results
         return scored.stream()
                 .limit(limit)
                 .collect(Collectors.toList());
@@ -131,10 +205,23 @@ public class SmartMatchingEngine {
 
     private ScoredContractor calculateScore(Contractor c, Double leadLat, Double leadLng, String leadPincode, String leadWork) {
         Double distKm = null;
-        if (leadLat != null && leadLng != null && c.getLatitude() != null && c.getLongitude() != null) {
-            distKm = haversineKm(leadLat, leadLng, c.getLatitude().doubleValue(), c.getLongitude().doubleValue());
+        if (c.getLatitude() != null && c.getLongitude() != null) {
+            distKm = com.axog.crm.util.DistanceCalculator.calculateDistanceKm(
+                    leadLat, leadLng,
+                    c.getLatitude().doubleValue(), c.getLongitude().doubleValue());
         }
 
+        double totalScore = computeScorePoints(c, distKm, leadPincode, leadWork);
+
+        PackagePlan plan = (c.getCurrentPackage() != null && c.getCurrentPackage().getPlanType() != null)
+                ? c.getCurrentPackage().getPlanType()
+                : (c.getPackagePlan() != null ? c.getPackagePlan() : PackagePlan.COPPER);
+        int tierRank = planTierRank(plan);
+
+        return new ScoredContractor(c, distKm, totalScore, tierRank);
+    }
+
+    private double computeScorePoints(Contractor c, Double distKm, String leadPincode, String leadWork) {
         double totalScore = 0;
 
         // 1. Work Category Match Boost (30% Weight = 30,000 pts)
@@ -186,27 +273,16 @@ public class SmartMatchingEngine {
 
         // 6. Lazy Profile Penalty (-10% Weight = -10,000 pts)
         double penaltyLazy = 0.0;
-        if (c.getStatus() == com.axog.crm.enums.ContractorStatus.LAZY_PROFILE) {
+        if (c.getStatus() == com.axog.crm.enums.ContractorStatus.LAZY_PROFILE || Boolean.TRUE.equals(c.getIsLazy())) {
             penaltyLazy = -10000.0;
         }
 
-        totalScore += scoreKm + scoreGrade + scorePackage + penaltyLazy;
-
-        // Tier rank: used as the primary sort key so Diamond always appears above Platinum, etc.
-        int tierRank = planTierRank(plan);
-
-        return new ScoredContractor(c, distKm, totalScore, tierRank);
+        return totalScore + scoreKm + scoreGrade + scorePackage + penaltyLazy;
     }
 
     public static double haversineKm(double lat1, double lng1, double lat2, double lng2) {
-        final double R = 6371.0;
-        double dLat = Math.toRadians(lat2 - lat1);
-        double dLng = Math.toRadians(lng2 - lng1);
-        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
-                + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
-                * Math.sin(dLng / 2) * Math.sin(dLng / 2);
-        double c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-        return Math.round(R * c * 10.0) / 10.0;
+        Double dist = com.axog.crm.util.DistanceCalculator.calculateDistanceKm(lat1, lng1, lat2, lng2);
+        return dist != null ? dist : 0.0;
     }
 
     private static int planWeight(PackagePlan plan) {
@@ -243,10 +319,16 @@ public class SmartMatchingEngine {
         }
     }
 
-    private MatchedContractorResponse toResponse(Contractor c, Double distKm, double score) {
+    private MatchedContractorResponse toResponse(Contractor c, Double distKm, double score, String roadDuration, Boolean isRoadDistance) {
         MatchedContractorResponse r = new MatchedContractorResponse();
         r.setId(c.getId());
         r.setContractorName(c.getContractorName());
+        r.setName(c.getContractorName());
+        r.setIsLazy(Boolean.TRUE.equals(c.getIsLazy()));
+        r.setDisplayName(Boolean.TRUE.equals(c.getIsLazy())
+                ? (c.getContractorName() != null ? c.getContractorName() : "") + " (Lazy Profile)"
+                : c.getContractorName());
+        r.setWarningLevel(c.getWarningLevel());
         r.setFirmName(c.getFirmName());
         
         // Match Score calculation (normalized to 0-100% based on max 100,000 pts)
@@ -254,11 +336,13 @@ public class SmartMatchingEngine {
         r.setMatchScore(Math.max(1, Math.min(100, pct)));
 
         r.setPincode(c.getPincode());
-        r.setDistrict(c.getDistrict());
+        r.setDistrict(com.axog.crm.util.AddressSanitizer.cleanDistrictName(c.getDistrict()));
         r.setGrade(c.getGrade());
         r.setPackageName(planLabel(c));
         r.setPackageAmount(c.getPackageAmount());
         r.setDistanceKm(distKm);
+        r.setRoadDuration(roadDuration);
+        r.setIsRoadDistance(isRoadDistance);
         r.setExperienceYears(c.getExperienceYears());
         r.setWorkCategories(c.getWorkCategories());
         r.setSubscriptionActive(c.isSubscriptionActive());
@@ -303,15 +387,19 @@ public class SmartMatchingEngine {
 
     public static class ScoredContractor {
         public final Contractor contractor;
-        public final Double distanceKm;
-        public final double totalScore;
+        public Double distanceKm;
+        public double totalScore;
         public final int tierRank; // Package tier: Diamond=7, Platinum=6, ... Basic=0
+        public String roadDuration;
+        public Boolean isRoadDistance;
 
         public ScoredContractor(Contractor c, Double d, double s, int tier) {
             this.contractor = c;
             this.distanceKm = d;
             this.totalScore = s;
             this.tierRank = tier;
+            this.roadDuration = null;
+            this.isRoadDistance = false;
         }
 
         public double getTotalScore() { return totalScore; }

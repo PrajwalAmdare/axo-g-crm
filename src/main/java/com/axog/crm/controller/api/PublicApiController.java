@@ -25,6 +25,9 @@ public class PublicApiController {
     @Autowired
     private GeocodingService geocodingService;
 
+    @Autowired(required = false)
+    private com.axog.crm.service.GoogleMapsService googleMapsService;
+
     @Autowired
     private SubscriptionPackageRepository packageRepo;
 
@@ -124,6 +127,9 @@ public class PublicApiController {
     // ── Address Suggestions ──────────────────────────────────────────────
     @GetMapping("/address-suggestions")
     public ResponseEntity<?> addressSuggestions(@RequestParam String q) {
+        if (googleMapsService != null) {
+            return ok(googleMapsService.getPlaceSuggestions(q));
+        }
         JsonNode suggestions = geocodingService.searchSuggestions(q);
         if (suggestions != null) {
             return ok(suggestions);

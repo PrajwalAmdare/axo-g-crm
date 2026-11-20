@@ -21,6 +21,9 @@ import com.axog.crm.service.ContractorService;
 import com.axog.crm.service.ContractorNoteService;
 import com.axog.crm.service.LeadAssignmentService;
 import com.axog.crm.service.PaymentService;
+import com.axog.crm.dto.request.ProfileEditSubmissionRequest;
+import com.axog.crm.dto.response.ProfileEditRequestResponse;
+import com.axog.crm.service.ProfileEditService;
 import com.axog.crm.entity.ContractorNote;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -75,6 +78,9 @@ public class ContractorAppController {
     @Autowired
     private ContractorNoteService noteService;
 
+    @Autowired
+    private ProfileEditService profileEditService;
+
     // ─────────────────────────────────────────────────────────────────────────
     // Helper — extract contractor ID from JWT subject ("contractor_<id>")
     // ─────────────────────────────────────────────────────────────────────────
@@ -118,7 +124,8 @@ public class ContractorAppController {
         data.put("email", c.getEmail());
         data.put("grade", c.getGrade());
         data.put("pincode", c.getPincode());
-        data.put("district", c.getDistrict());
+        String cleanDist = com.axog.crm.util.AddressSanitizer.cleanDistrictName(c.getDistrict());
+        data.put("district", cleanDist);
         data.put("state", c.getState());
         data.put("workCategories", c.getWorkCategories());
         data.put("experienceYears", c.getExperienceYears());
@@ -136,59 +143,91 @@ public class ContractorAppController {
         data.put("status", c.getStatus() == ContractorStatus.LAZY_PROFILE ? ContractorStatus.ACTIVE : c.getStatus());
         data.put("profileImage", c.getProfileImage());
         data.put("gstNumber", c.getGstNumber());
-        data.put("homeAddress", c.getHomeAddress());
-        data.put("officeAddress", c.getOfficeAddress());
+        data.put("homeAddress", com.axog.crm.util.AddressSanitizer.deduplicateCityDistrict(c.getHomeAddress(), cleanDist));
+        data.put("officeAddress", com.axog.crm.util.AddressSanitizer.deduplicateCityDistrict(c.getOfficeAddress(), cleanDist));
         data.put("aadharImage", c.getAadharImage());
         data.put("aadharBackImage", c.getAadharBackImage());
         data.put("electricBillImage", c.getElectricBillImage());
         data.put("servicePincodes", c.getServicePincodes());
-        data.put("serviceDistricts", c.getServiceDistricts());
-        data.put("area", c.getArea());
+        data.put("serviceDistricts", com.axog.crm.util.AddressSanitizer.normalizeDistrictsList(c.getServiceDistricts()));
+        data.put("area", com.axog.crm.util.AddressSanitizer.deduplicateCityDistrict(c.getArea(), cleanDist));
         data.put("landmark", c.getLandmark());
+        data.put("isLazy", Boolean.TRUE.equals(c.getIsLazy()));
+        data.put("warningLevel", c.getWarningLevel());
+        data.put("displayName", Boolean.TRUE.equals(c.getIsLazy())
+                ? (c.getContractorName() != null ? c.getContractorName() : "") + " (Lazy Profile)"
+                : c.getContractorName());
+
+        ProfileEditRequestResponse pendingEdit = profileEditService.getPendingRequestForContractor(c.getId());
+        data.put("hasPendingEdit", pendingEdit != null);
+        data.put("pendingEdit", pendingEdit);
         return ok(data);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // POST /api/contractor/profile/update
-    // Contractor can update personal info only.
-    // serviceDistricts & servicePincodes are ADMIN-ONLY fields — not editable here.
+    // POST /api/contractor/profile/update (or /profile/edit)
+    // Contractor submits profile changes for admin review (creates PENDING request)
+    // Does NOT directly update the live profile.
     // ─────────────────────────────────────────────────────────────────────────
-    @PostMapping("/profile/update")
-    @Transactional
-    public ResponseEntity<ApiResponse<Map<String, Object>>> updateProfile(
-            @RequestBody Map<String, String> body) {
+    @PostMapping(value = {"/profile/update", "/profile/edit", "/profile-edit"})
+    public ResponseEntity<ApiResponse<ProfileEditRequestResponse>> updateProfile(
+            @RequestBody Map<String, Object> body) {
         Contractor c = getContractor();
 
-        if (body.containsKey("contractorName") && body.get("contractorName") != null)
-            c.setContractorName(body.get("contractorName").trim());
-        if (body.containsKey("firmName") && body.get("firmName") != null)
-            c.setFirmName(body.get("firmName").trim());
-        if (body.containsKey("email") && body.get("email") != null)
-            c.setEmail(body.get("email").trim());
-        if (body.containsKey("homeAddress") && body.get("homeAddress") != null)
-            c.setHomeAddress(body.get("homeAddress").trim());
-        if (body.containsKey("officeAddress") && body.get("officeAddress") != null)
-            c.setOfficeAddress(body.get("officeAddress").trim());
-        if (body.containsKey("area") && body.get("area") != null)
-            c.setArea(body.get("area").trim());
-        if (body.containsKey("landmark") && body.get("landmark") != null)
-            c.setLandmark(body.get("landmark").trim());
-        if (body.containsKey("workCategories") && body.get("workCategories") != null)
-            c.setWorkCategories(body.get("workCategories").trim());
-        if (body.containsKey("gstNumber") && body.get("gstNumber") != null)
-            c.setGstNumber(body.get("gstNumber").trim());
+        ProfileEditSubmissionRequest req = new ProfileEditSubmissionRequest();
+        if (body.containsKey("contractorName") && body.get("contractorName") != null) {
+            req.setContractorName(String.valueOf(body.get("contractorName")));
+        } else if (body.containsKey("name") && body.get("name") != null) {
+            req.setContractorName(String.valueOf(body.get("name")));
+        }
+        if (body.containsKey("firmName") && body.get("firmName") != null) {
+            req.setFirmName(String.valueOf(body.get("firmName")));
+        }
+        if (body.containsKey("altMobile") && body.get("altMobile") != null) {
+            req.setAltMobile(String.valueOf(body.get("altMobile")));
+        }
+        if (body.containsKey("email") && body.get("email") != null) {
+            req.setEmail(String.valueOf(body.get("email")));
+        }
+        if (body.containsKey("homeAddress") && body.get("homeAddress") != null) {
+            req.setHomeAddress(String.valueOf(body.get("homeAddress")));
+        }
+        if (body.containsKey("officeAddress") && body.get("officeAddress") != null) {
+            req.setOfficeAddress(String.valueOf(body.get("officeAddress")));
+        }
+        if (body.containsKey("area") && body.get("area") != null) {
+            req.setArea(String.valueOf(body.get("area")));
+        }
+        if (body.containsKey("landmark") && body.get("landmark") != null) {
+            req.setLandmark(String.valueOf(body.get("landmark")));
+        }
+        if (body.containsKey("workCategories") && body.get("workCategories") != null) {
+            req.setWorkCategories(String.valueOf(body.get("workCategories")));
+        }
+        if (body.containsKey("gstNumber") && body.get("gstNumber") != null) {
+            req.setGstNumber(String.valueOf(body.get("gstNumber")));
+        }
+        if (body.containsKey("workingPattern") && body.get("workingPattern") != null) {
+            req.setWorkingPattern(String.valueOf(body.get("workingPattern")));
+        }
+        if (body.containsKey("experienceYears") && body.get("experienceYears") != null) {
+            try {
+                req.setExperienceYears(Integer.parseInt(String.valueOf(body.get("experienceYears")).trim()));
+            } catch (NumberFormatException ignored) {}
+        }
 
-        // NOTE: serviceDistricts and servicePincodes are intentionally NOT updatable
-        // from the contractor app. Only admins can manage these via the admin panel.
+        ProfileEditRequestResponse created = profileEditService.submitEditRequest(c.getId(), req);
+        return ok("Profile edit request submitted for approval", created);
+    }
 
-        contractorRepo.save(c);
-
-        Map<String, Object> resp = new LinkedHashMap<>();
-        resp.put("id", c.getId());
-        resp.put("contractorName", c.getContractorName());
-        resp.put("district", c.getDistrict());
-        resp.put("workCategories", c.getWorkCategories());
-        return ok("Profile updated successfully", resp);
+    // ─────────────────────────────────────────────────────────────────────────
+    // GET /api/contractor/profile/pending-edit
+    // Check status of currently pending profile edit request
+    // ─────────────────────────────────────────────────────────────────────────
+    @GetMapping(value = {"/profile/pending-edit", "/profile-edit/status"})
+    public ResponseEntity<ApiResponse<ProfileEditRequestResponse>> getPendingEdit() {
+        Contractor c = getContractor();
+        return ok("Pending edit status", profileEditService.getPendingRequestForContractor(c.getId()));
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -272,6 +311,16 @@ public class ContractorAppController {
     public ResponseEntity<ApiResponse<List<AssignmentResponse>>> getStarredLeads() {
         Long contractorId = getContractorId();
         return ok(assignmentService.getStarredLeads(contractorId));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // GET /api/contractor/leads/{assignmentId}
+    // Returns single assigned lead details with distanceKm
+    // ─────────────────────────────────────────────────────────────────────────
+    @GetMapping("/leads/{assignmentId}")
+    public ResponseEntity<ApiResponse<AssignmentResponse>> getLeadDetail(@PathVariable Long assignmentId) {
+        Long contractorId = getContractorId();
+        return ok(assignmentService.getContractorLeadDetail(assignmentId, contractorId));
     }
 
     // ─────────────────────────────────────────────────────────────────────────

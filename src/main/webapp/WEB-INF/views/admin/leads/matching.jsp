@@ -279,11 +279,10 @@
             el.innerHTML = '<div class="spin-wrap"><div class="spin"></div></div>';
             
             let statusQuery = '';
-            if (currentStatusTab === 'ALL') statusQuery = 'HOT,WARM';
+            if (currentStatusTab === 'ALL') statusQuery = 'HOT,WARM,INTERESTED';
             else statusQuery = currentStatusTab;
             
             const q = new URLSearchParams();
-            q.append('assignStatus', 'UNASSIGNED,EXPIRED,RECALLED,SEND,SENT');
             q.append('status', statusQuery);
             q.append('page', S.page);
             q.append('size', S.size);
@@ -437,6 +436,9 @@
                                 ? '<span style="color: #b45309; font-weight: 500; display: inline-flex; align-items: center; gap: 3px;">📅 ' + esc(l.followUpDate) + ' <button class="btn-icon" onclick="openFollowUpModal(' + l.id + ')" style="padding: 1px; color: #64748b; margin-bottom: 0;" title="Edit Reminder"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 1 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button></span>' 
                                 : '<span class="muted" style="display: inline-flex; align-items: center; gap: 3px;">📅 No Reminder <button class="btn-icon" onclick="openFollowUpModal(' + l.id + ')" style="padding: 1px; color: #6366f1; margin-bottom: 0;" title="Add Reminder"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v8"/><path d="M8 12h8"/></svg></button></span>') +
                         '</div>' +
+                        (l.lastContractorName && l.lastContractorName !== '—'
+                            ? '<div class="muted xsmall" style="margin-top: 3px; color: #15803d; font-weight: 500;">👷 Assigned: ' + esc(l.lastContractorName) + (l.lastContractorAction ? ' (' + esc(l.lastContractorAction) + ')' : '') + '</div>'
+                            : '') +
                         (l.note ? '<div class="muted xsmall lead-note" style="margin-top: 3px; padding: 2px 4px;" title="' + esc(l.note) + '">📝 ' + esc(l.note) + '</div>' : '') +
                     '</td>' +
                     '<td><span class="badge ' + stCls + '">' + stLbl + '</span></td>' +
@@ -644,9 +646,21 @@
                 let stars = '';
                 for (let j = 1; j <= 5; j++) stars += '<span style="color:' + (j <= c.grade ? '#f59e0b' : '#d1d5db') + '; font-size: 11px;">★</span>';
                 
-                var isSent = currentAssignedIds.includes(c.id);
+                var assignment = currentAssignments.find(function(a) { return a.contractorId === c.id && a.assignmentStatus !== 'RECALLED'; });
+                var isSent = !!assignment;
                 var btnText = isSent ? 'Send Again' : 'Send';
                 var btnClass = isSent ? 'btn btn-outline btn-xs' : 'btn btn-primary btn-xs';
+                
+                var statusBadge = '';
+                if (assignment) {
+                    if (assignment.assignmentStatus === 'ACCEPTED') {
+                        statusBadge = '<span class="badge" style="background:#dcfce7;color:#15803d;font-size:9.5px;padding:1px 4px;margin-left:auto;flex-shrink:0; line-height: 1;">Accepted' + (assignment.contractorAction ? ' (' + esc(assignment.contractorAction) + ')' : '') + '</span>';
+                    } else if (assignment.assignmentStatus === 'EXPIRED') {
+                        statusBadge = '<span class="badge" style="background:#fef2f2;color:#991b1b;font-size:9.5px;padding:1px 4px;margin-left:auto;flex-shrink:0; line-height: 1;">Expired</span>';
+                    } else {
+                        statusBadge = '<span class="badge" style="background:#fee2e2;color:#991b1b;font-size:9.5px;padding:1px 4px;margin-left:auto;flex-shrink:0; line-height: 1;">Sent</span>';
+                    }
+                }
                 
                 const origIndex = currentContractors.findIndex(item => item.id === c.id);
                 const displayNum = origIndex !== -1 ? (origIndex + 1) : (i + 1);
@@ -657,7 +671,7 @@
                         '<div class="fw" style="font-size: 12.5px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">' +
                           '<span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:' + (c.packageColor || '#cbd5e1') + '; flex-shrink:0;"></span>' +
                           '<span class="contractor-title-text" style="word-break: break-word;" title="' + esc(c.contractorName) + '">' + displayNum + '. ' + esc(c.contractorName || 'Unknown') + '</span>' +
-                          (isSent ? '<span class="badge" style="background:#fee2e2;color:#991b1b;font-size:9.5px;padding:1px 4px;margin-left:auto;flex-shrink:0; line-height: 1;">Sent</span>' : '') +
+                          statusBadge +
                         '</div>' +
                         '<div class="muted small" style="font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px;" title="' + esc(c.firmName) + '">' + esc(c.firmName || '—') + '</div>' +
                         '<div class="muted small" style="font-size: 10px; color: #64748b; margin-top: 1px;">' + esc(c.packageName || 'Basic') + (c.subscriptionExpiry ? ' &middot; Exp ' + fmtDateShort(c.subscriptionExpiry) : '') + '</div>' +
@@ -665,7 +679,7 @@
                           'Score: <strong style="color:#4f46e5;">' + (c.matchScore || 0) + '%</strong>' +
                           ' &middot; ' + stars +
                           '<br>' +
-                          'Dist: <strong>' + (c.distanceKm ? c.distanceKm + ' km' : '0 km') + '</strong>' +
+                          'Dist: <strong>' + (c.distanceKm != null ? c.distanceKm + ' km' + (c.roadDuration ? ' <span style="color:#059669; font-weight:600;">(' + esc(c.roadDuration) + ')</span>' : '') : '—') + '</strong>' +
                           ' &middot; Sent: <strong>' + (c.totalLeadsSent || 0) + '</strong> (H' + (c.hotLeadsSent || 0) + ' W' + (c.warmLeadsSent || 0) + ' C' + (c.coldLeadsSent || 0) + ' I' + (c.totalInterestedLeads || 0) + ')' +
                           ' &middot; Accepted: <strong>' + (c.totalLeadsAccepted || 0) + '</strong>' +
                         '</div>' +
@@ -724,9 +738,21 @@
                     stars += '<span style="color:' + (j <= c.grade ? '#f59e0b' : '#d1d5db') + '; font-size:10.5px;">★</span>';
                 }
                 
-                var isSent = currentAssignedIds.includes(c.id);
+                var assignment = currentAssignments.find(function(a) { return a.contractorId === c.id && a.assignmentStatus !== 'RECALLED'; });
+                var isSent = !!assignment;
                 var btnText = isSent ? 'Send Again' : 'Send';
                 var btnClass = isSent ? 'btn btn-outline btn-xs' : 'btn btn-primary btn-xs';
+                
+                var statusCol = '<span class="badge" style="background:#f1f5f9; color:#64748b; font-size:9px; padding:1px 4px; border-radius:4px; line-height: 1;">Pending</span>';
+                if (assignment) {
+                    if (assignment.assignmentStatus === 'ACCEPTED') {
+                        statusCol = '<span class="badge" style="background:#dcfce7; color:#15803d; font-size:9px; padding:1px 4px; border-radius:4px; line-height: 1;">Accepted' + (assignment.contractorAction ? '<br>' + esc(assignment.contractorAction) : '') + '</span>';
+                    } else if (assignment.assignmentStatus === 'EXPIRED') {
+                        statusCol = '<span class="badge" style="background:#fee2e2; color:#991b1b; font-size:9px; padding:1px 4px; border-radius:4px; line-height: 1;">Expired</span>';
+                    } else {
+                        statusCol = '<span class="badge" style="background:#fee2e2; color:#991b1b; font-size:9px; padding:1px 4px; border-radius:4px; line-height: 1;">Sent</span>';
+                    }
+                }
                 
                 const origIndex = currentContractors.findIndex(item => item.id === c.id);
                 const displayNum = origIndex !== -1 ? (origIndex + 1) : (i + 1);
@@ -753,13 +779,13 @@
                         stars +
                     '</td>' +
                     '<td style="padding:6px 8px; text-align:center; font-weight:500; color:#334155;">' +
-                        (c.distanceKm ? c.distanceKm + ' km' : '0 km') +
+                        (c.distanceKm != null ? c.distanceKm + ' km' + (c.roadDuration ? '<br><span style="font-size:9.5px;color:#059669;font-weight:600;">' + esc(c.roadDuration) + '</span>' : '') : '—') +
                     '</td>' +
                     '<td style="padding:6px 8px; text-align:center; font-weight:500; color:#64748b; font-size:11px; white-space:nowrap;">' +
                         (c.totalLeadsSent || 0) + ' (H' + (c.hotLeadsSent || 0) + ' W' + (c.warmLeadsSent || 0) + ' C' + (c.coldLeadsSent || 0) + ' I' + (c.totalInterestedLeads || 0) + ')<br>Acc: ' + (c.totalLeadsAccepted || 0) +
                     '</td>' +
                     '<td style="padding:6px 8px; text-align:center;">' +
-                        (isSent ? '<span class="badge" style="background:#fee2e2; color:#991b1b; font-size:9px; padding:1px 4px; border-radius:4px; line-height: 1;">Sent</span>' : '<span class="badge" style="background:#f1f5f9; color:#64748b; font-size:9px; padding:1px 4px; border-radius:4px; line-height: 1;">Pending</span>') +
+                        statusCol +
                     '</td>' +
                     '<td style="padding:6px 8px; text-align:center;">' +
                         (function() {

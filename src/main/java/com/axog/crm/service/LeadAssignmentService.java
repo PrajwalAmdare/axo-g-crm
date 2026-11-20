@@ -356,6 +356,20 @@ public class LeadAssignmentService {
                 .collect(Collectors.toList());
     }
 
+    // ───────────────── GET CONTRACTOR LEAD DETAIL ─────────────────
+    public AssignmentResponse getContractorLeadDetail(Long assignmentId, Long contractorId) {
+        LeadAssignment a = assignRepo.findById(assignmentId)
+                .orElseThrow(() -> new ResourceNotFoundException("LeadAssignment", "id", assignmentId));
+        if (a.getContractor() == null || !a.getContractor().getId().equals(contractorId)) {
+            throw new BadRequestException("Access denied to this assignment");
+        }
+        if (a.getSeenAt() == null) {
+            a.setSeenAt(LocalDateTime.now());
+            assignRepo.save(a);
+        }
+        return AssignmentResponse.from(a, !Boolean.TRUE.equals(a.getPhoneRevealed()));
+    }
+
     // ───────────────── RECALL ASSIGNMENT ─────────────────
     @Transactional
     public void recallAssignment(Long assignmentId) {

@@ -3,7 +3,10 @@ package com.axog.crm.controller.api;
 import com.axog.crm.dto.request.BlockRequest;
 import com.axog.crm.dto.request.ContractorCreateRequest;
 import com.axog.crm.dto.request.GradeUpdateRequest;
+import com.axog.crm.dto.request.LazyUpdateRequest;
 import com.axog.crm.dto.request.SubscriptionRequest;
+import com.axog.crm.dto.request.WarningLevelUpdateRequest;
+import com.axog.crm.exception.BadRequestException;
 import com.axog.crm.dto.response.AssignmentResponse;
 import com.axog.crm.dto.response.ContractorResponse;
 import com.axog.crm.dto.response.PagedResponse;
@@ -129,6 +132,74 @@ public class ContractorApiController {
     @PutMapping("/{id}/lazy-profile")
     public ResponseEntity<ApiResponse<ContractorResponse>> markLazyProfile(@PathVariable Long id) {
         return ok("Profile marked as lazy", contractorService.markLazyProfile(id));
+    }
+
+    @PutMapping("/{id}/lazy")
+    public ResponseEntity<ApiResponse<ContractorResponse>> updateLazyStatus(
+            @PathVariable Long id,
+            @RequestBody(required = false) LazyUpdateRequest req,
+            @RequestParam(name = "isLazy", required = false) Boolean isLazyParam) {
+        if (id == null || id <= 0) {
+            throw new BadRequestException("Invalid contractor id");
+        }
+        Boolean lazy = null;
+        if (req != null && req.getIsLazy() != null) {
+            lazy = req.getIsLazy();
+        } else if (isLazyParam != null) {
+            lazy = isLazyParam;
+        } else {
+            throw new BadRequestException("isLazy field is required in request body or query parameter");
+        }
+        return ok("Contractor lazy status updated", contractorService.setLazyStatus(id, lazy));
+    }
+
+    @PatchMapping("/{id}/lazy")
+    public ResponseEntity<ApiResponse<ContractorResponse>> patchLazyStatus(
+            @PathVariable Long id,
+            @RequestBody(required = false) LazyUpdateRequest req,
+            @RequestParam(name = "isLazy", required = false) Boolean isLazyParam) {
+        return updateLazyStatus(id, req, isLazyParam);
+    }
+
+    @PutMapping(value = {"/{id}/warning", "/{id}/warning-level"})
+    public ResponseEntity<ApiResponse<ContractorResponse>> updateWarningLevel(
+            @PathVariable Long id,
+            @RequestBody(required = false) WarningLevelUpdateRequest req,
+            @RequestParam(name = "warningLevel", required = false) Integer warningLevelParam,
+            @RequestParam(name = "level", required = false) Integer levelParam,
+            @RequestParam(name = "reason", required = false) String reasonParam) {
+        if (id == null || id <= 0) {
+            throw new BadRequestException("Invalid contractor id");
+        }
+        Integer level = null;
+        String reason = null;
+        if (req != null && req.getWarningLevel() != null) {
+            level = req.getWarningLevel();
+            reason = req.getReason();
+        } else if (warningLevelParam != null) {
+            level = warningLevelParam;
+            reason = reasonParam;
+        } else if (levelParam != null) {
+            level = levelParam;
+            reason = reasonParam;
+        } else {
+            throw new BadRequestException("warningLevel field is required in request body or query parameter");
+        }
+        if (level < 0 || level > 3) {
+            throw new BadRequestException("warningLevel must be between 0 and 3");
+        }
+        String msg = (level == 0) ? "Contractor warning cleared" : "Contractor warning level updated to " + level;
+        return ok(msg, contractorService.updateWarningLevel(id, level, reason));
+    }
+
+    @PatchMapping(value = {"/{id}/warning", "/{id}/warning-level"})
+    public ResponseEntity<ApiResponse<ContractorResponse>> patchWarningLevel(
+            @PathVariable Long id,
+            @RequestBody(required = false) WarningLevelUpdateRequest req,
+            @RequestParam(name = "warningLevel", required = false) Integer warningLevelParam,
+            @RequestParam(name = "level", required = false) Integer levelParam,
+            @RequestParam(name = "reason", required = false) String reasonParam) {
+        return updateWarningLevel(id, req, warningLevelParam, levelParam, reasonParam);
     }
 
     @PutMapping("/{id}/subscription")

@@ -56,7 +56,7 @@ public class EmployeeService {
         emp.setEmail(req.getEmail());
         emp.setRole(req.getRole() != null ? req.getRole() : Role.ADMIN);
         emp.setAssignedDistricts(
-                normalise(req.getAssignedDistricts(), emp.getRole()));
+                normaliseDistricts(req.getAssignedDistricts(), emp.getRole()));
         emp.setAssignedStates(
                 normalise(req.getAssignedStates(), emp.getRole()));
         emp.setIsActive(true);
@@ -114,7 +114,7 @@ public class EmployeeService {
         if (req.getRole() != null)
             emp.setRole(req.getRole());
         if (req.getAssignedDistricts() != null)
-            emp.setAssignedDistricts(normalise(req.getAssignedDistricts(), emp.getRole()));
+            emp.setAssignedDistricts(normaliseDistricts(req.getAssignedDistricts(), emp.getRole()));
         if (req.getAssignedStates() != null)
             emp.setAssignedStates(normalise(req.getAssignedStates(), emp.getRole()));
         if (req.getNewPassword() != null && !req.getNewPassword().trim().isEmpty())
@@ -134,7 +134,7 @@ public class EmployeeService {
         if (req.getDistricts() != null)
             emp.setAssignedDistricts(
                     req.getDistricts().isEmpty() ? null
-                            : String.join(",", req.getDistricts()));
+                            : normaliseDistricts(String.join(",", req.getDistricts()), emp.getRole()));
         if (req.getStates() != null)
             emp.setAssignedStates(
                     req.getStates().isEmpty() ? null
@@ -174,6 +174,15 @@ public class EmployeeService {
 
     private String blankToNull(String s) {
         return (s == null || s.trim().isEmpty()) ? null : s.trim();
+    }
+
+    private String normaliseDistricts(String raw, Role role) {
+        if (role == Role.SUPER_ADMIN)
+            return "ALL";
+        if (raw == null || raw.trim().isEmpty())
+            return null;
+        String normalized = com.axog.crm.util.AddressSanitizer.normalizeDistrictsList(raw);
+        return (normalized == null || normalized.trim().isEmpty()) ? null : normalized.trim();
     }
 
     private String normalise(String raw, Role role) {

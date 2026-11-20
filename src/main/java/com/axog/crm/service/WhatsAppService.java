@@ -21,6 +21,9 @@ public class WhatsAppService {
     @Value("${app.whatsapp.api.key:}")
     private String apiKey;
 
+    @Value("${app.whatsapp.company.id:1856}")
+    private String defaultCompanyId;
+
     private final SettingsService settings;
     private final RestTemplate restTemplate = new RestTemplate();
 
@@ -108,8 +111,9 @@ public class WhatsAppService {
 
     // ── Profile Approved Notification ────────────────────────────────────
     public void sendProfileApproved(com.axog.crm.entity.Contractor contractor) {
-        String mobile = contractor.getAltMobile() != null && !contractor.getAltMobile().isEmpty() 
-            ? contractor.getAltMobile() : contractor.getMobile();
+        String mobile = contractor.getAltMobile() != null && !contractor.getAltMobile().isEmpty()
+                ? contractor.getAltMobile()
+                : contractor.getMobile();
 
         if (!isEnabled()) {
             log.info("[WhatsApp-DEV] Profile Approved Notification → {} ({})", contractor.getContractorName(), mobile);
@@ -119,23 +123,27 @@ public class WhatsAppService {
         Map<String, Object> body = buildMessage(
                 mobile,
                 settings.getConfig("whatsapp_tpl_profile_approved", "profile_approved"),
-                Arrays.asList(contractor.getContractorName(), "https://play.google.com/store/apps/details?id=com.axog.contractor"));
+                Arrays.asList(contractor.getContractorName(),
+                        "https://play.google.com/store/apps/details?id=com.axog.contractor"));
         send(body, mobile);
     }
 
     // ── Profile Rejected Notification ────────────────────────────────────
     public void sendProfileRejected(com.axog.crm.entity.Contractor contractor, String reason) {
-        String mobile = contractor.getAltMobile() != null && !contractor.getAltMobile().isEmpty() 
-            ? contractor.getAltMobile() : contractor.getMobile();
+        String mobile = contractor.getAltMobile() != null && !contractor.getAltMobile().isEmpty()
+                ? contractor.getAltMobile()
+                : contractor.getMobile();
 
         if (!isEnabled()) {
-            log.info("[WhatsApp-DEV] Profile Rejected Notification → {} ({}) Reason: {}", contractor.getContractorName(), mobile, reason);
+            log.info("[WhatsApp-DEV] Profile Rejected Notification → {} ({}) Reason: {}",
+                    contractor.getContractorName(), mobile, reason);
             return;
         }
 
         String supportMobile = settings.getConfig("support_mobile", "9325544274");
         String supportEmail = settings.getConfig("support_email", "support@axog.com");
-        String detailedReason = reason + ". Please contact AXO-G support at " + supportMobile + " or email " + supportEmail + " for assistance.";
+        String detailedReason = reason + ". Please contact AXO-G support at " + supportMobile + " or email "
+                + supportEmail + " for assistance.";
         Map<String, Object> body = buildMessage(
                 mobile,
                 settings.getConfig("whatsapp_tpl_profile_rejected", "profile_rejected"),
@@ -192,7 +200,8 @@ public class WhatsAppService {
     }
 
     private String formatPhoneNumber(String phone) {
-        if (phone == null) return "";
+        if (phone == null)
+            return "";
         String digits = phone.replaceAll("\\D", "");
         if (digits.startsWith("0")) {
             digits = digits.substring(1);
@@ -216,19 +225,22 @@ public class WhatsAppService {
             List<String> buttonParams) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("token", getApiKey());
-        
-        try {
-            body.put("company_id", Integer.parseInt(settings.getConfig("whatsapp_company_id", "1035")));
-        } catch (NumberFormatException e) {
-            body.put("company_id", 1035);
+
+        String companyId = settings.getConfig("whatsapp_company_id",
+                (defaultCompanyId != null && !defaultCompanyId.trim().isEmpty()) ? defaultCompanyId : "1856");
+        if (companyId != null && !companyId.trim().isEmpty()) {
+            try {
+                body.put("company_id", Integer.parseInt(companyId.trim()));
+            } catch (NumberFormatException ignored) {
+            }
         }
-        
+
         body.put("phone", formatPhoneNumber(mobile));
         body.put("template_name", templateName);
         body.put("template_language", settings.getConfig("whatsapp_tpl_language", "en_US"));
 
         List<Map<String, Object>> components = new ArrayList<>();
-        
+
         if (bodyParams != null && !bodyParams.isEmpty()) {
             Map<String, Object> bodyComp = new LinkedHashMap<>();
             bodyComp.put("type", "body");
@@ -268,18 +280,26 @@ public class WhatsAppService {
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
             headers.setAccept(Collections.singletonList(MediaType.APPLICATION_JSON));
-            
+
             HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, headers);
 
             String targetUrl = settings.getConfig("whatsapp_api_url", apiUrl);
             ResponseEntity<String> response = restTemplate.postForEntity(targetUrl, entity, String.class);
 
             if (response.getStatusCode().is2xxSuccessful()) {
-                log.info("[WhatsApp] Message sent to {}", mobile);
+                String responseBody = response.getBody();
+                if (responseBody != null && responseBody.contains("\"status\":\"error\"")) {
+                    log.error("[WhatsApp] API returned error for {}: {}", mobile, responseBody);
+                } else {
+                    log.info("[WhatsApp] Message sent to {}: {}", mobile, responseBody);
+                }
             } else {
                 log.error("[WhatsApp] Failed for {} — {}",
                         mobile, response.getBody());
             }
+        } catch (org.springframework.web.client.HttpStatusCodeException e) {
+            log.error("[WhatsApp] HTTP {} error sending to {}: {}", e.getStatusCode(), mobile,
+                    e.getResponseBodyAsString());
         } catch (Exception e) {
             log.error("[WhatsApp] Error sending to {}: {}", mobile, e.getMessage());
         }

@@ -111,8 +111,13 @@
                                         </div>
                                         <div class="form-row">
                                             <label class="form-label req">Local Area / Location</label>
-                                            <input type="text" id="f-area" class="form-input" placeholder="e.g. Sadar">
+                                            <div style="position: relative;">
+                                                <input type="text" id="f-area" class="form-input" placeholder="e.g. Sadar" autocomplete="off">
+                                                <div id="f-area-suggestions" class="suggestions-box"></div>
+                                            </div>
                                             <div class="form-err" id="e-area"></div>
+                                            <input type="hidden" id="f-lat">
+                                            <input type="hidden" id="f-lng">
                                         </div>
                                         <div class="form-row">
                                             <label class="form-label">Service Districts <span style="font-weight:400;color:var(--text-3);">(max 2)</span></label>
@@ -197,6 +202,14 @@
                 margin: 0 0 14px;
                 padding-top: 4px;
             }
+            .suggestions-box {
+                position: absolute; top: 100%; left: 0; right: 0; background: var(--card-bg, #ffffff);
+                border: 1px solid var(--border); border-radius: var(--radius-sm); z-index: 1000;
+                max-height: 180px; overflow-y: auto; box-shadow: 0 4px 6px rgba(0,0,0,0.1); display: none;
+            }
+            .suggestion-item { padding: 8px 12px; cursor: pointer; border-bottom: 1px solid #f1f5f9; font-size: 12px; line-height: 1.4; }
+            .suggestion-item:last-child { border-bottom: none; }
+            .suggestion-item:hover { background: #f1f5f9; }
         </style>
 
         <%@ include file="/WEB-INF/views/layout/scripts.jsp" %>
@@ -256,6 +269,7 @@
                     });
 
                     onPlanChange();
+                    setupAreaSuggestions('f-area', 'f-area-suggestions', 'f-pin');
                 });
 
                 var activeData = { states: [], districts: [] };
@@ -268,6 +282,148 @@
                         activeData.states.forEach(function(s) {
                             sSel.innerHTML += '<option value="' + s + '">' + s + '</option>';
                         });
+                    });
+                }
+
+                function setSelectedStateAndDistrict(state, dist) {
+                    if (state) {
+                        var sSel = document.getElementById('f-state');
+                        if (sSel && sSel.tagName === 'SELECT') {
+                            for (var i = 0; i < sSel.options.length; i++) {
+                                var txt = sSel.options[i].text.toLowerCase();
+                                if (txt === state.toLowerCase() || txt.indexOf(state.toLowerCase()) !== -1 || state.toLowerCase().indexOf(txt) !== -1) {
+                                    sSel.selectedIndex = i;
+                                    break;
+                                }
+                            }
+                        } else if (sSel && sSel.tagName === 'INPUT' && !sSel.value) {
+                            sSel.value = state;
+                        }
+                    }
+                    if (dist) {
+                        var dSel = document.getElementById('f-district');
+                        if (dSel && dSel.tagName === 'SELECT') {
+                            for (var j = 0; j < dSel.options.length; j++) {
+                                var txt = dSel.options[j].text.toLowerCase();
+                                if (txt === dist.toLowerCase() || txt.indexOf(dist.toLowerCase()) !== -1 || dist.toLowerCase().indexOf(txt) !== -1) {
+                                    dSel.selectedIndex = j;
+                                    break;
+                                }
+                            }
+                        } else if (dSel && dSel.tagName === 'INPUT' && !dSel.value) {
+                            dSel.value = dist;
+                        }
+                    }
+                    onPlanChange();
+                }
+
+                function setupAreaSuggestions(inputId, suggestionsId, pinInputId) {
+                    var debounceTimer;
+                    var areaInput = document.getElementById(inputId);
+                    var suggestionsBox = document.getElementById(suggestionsId);
+
+                    areaInput.addEventListener('input', function () {
+                        clearTimeout(debounceTimer);
+                        var query = this.value.trim();
+
+                        if (query.length < 2) {
+                            suggestionsBox.style.display = 'none';
+                            return;
+                        }
+
+                        debounceTimer = setTimeout(function () {
+                            var url = (window.CONTEXT_PATH || '') + '/api/location/places/autocomplete?q=' + encodeURIComponent(query);
+                            fetch(url)
+                                .then(function (res) { return res.json(); })
+                                .then(function (response) {
+                                    var data = (response && response.data) ? response.data : (Array.isArray(response) ? response : []);
+                                    suggestionsBox.innerHTML = '';
+                                    if (data && data.length > 0) {
+                                        data.forEach(function (item) {
+                                            var div = document.createElement('div');
+                                            div.className = 'suggestion-item';
+                                            div.style.padding = '8px 12px';
+                                            div.style.cursor = 'pointer';
+                                            div.style.borderBottom = '1px solid #f1f5f9';
+                                            div.style.display = 'flex';
+                                            div.style.alignItems = 'flex-start';
+                                            div.style.gap = '8px';
+
+                                            var icon = document.createElement('span');
+                                            icon.style.fontSize = '14px';
+                                            icon.style.marginTop = '1px';
+                                            icon.textContent = '📍';
+
+                                            var textWrap = document.createElement('div');
+                                            var mainEl = document.createElement('div');
+                                            mainEl.style.fontWeight = '600';
+                                            mainEl.style.fontSize = '13px';
+                                            mainEl.style.color = '#1e293b';
+                                            mainEl.textContent = item.mainText || item.description || '';
+                                            textWrap.appendChild(mainEl);
+
+                                            if (item.secondaryText) {
+                                                var secEl = document.createElement('div');
+                                                secEl.style.fontSize = '11px';
+                                                secEl.style.color = '#64748b';
+                                                secEl.textContent = item.secondaryText;
+                                                textWrap.appendChild(secEl);
+                                            }
+
+                                            div.appendChild(icon);
+                                            div.appendChild(textWrap);
+
+                                            div.onclick = function () {
+                                                // Set Local Area from Google suggestion
+                                                var areaName = item.mainText || item.description || '';
+                                                areaInput.value = areaName;
+                                                suggestionsBox.style.display = 'none';
+
+                                                if (item.placeId && !item.placeId.startsWith('osm_')) {
+                                                    var detailUrl = (window.CONTEXT_PATH || '') + '/api/location/places/details?placeId=' + encodeURIComponent(item.placeId);
+                                                    fetch(detailUrl)
+                                                        .then(function (r) { return r.json(); })
+                                                        .then(function (detResp) {
+                                                            var det = detResp.data || detResp;
+                                                            if (det) {
+                                                                if (det.latitude && det.longitude) {
+                                                                    var latEl = document.getElementById('f-lat');
+                                                                    var lngEl = document.getElementById('f-lng');
+                                                                    if (latEl) latEl.value = det.latitude;
+                                                                    if (lngEl) lngEl.value = det.longitude;
+                                                                }
+                                                                if (det.pincode && pinInputId) {
+                                                                    var pinEl = document.getElementById(pinInputId);
+                                                                    if (pinEl) pinEl.value = det.pincode;
+                                                                }
+                                                                if (det.state) {
+                                                                    setSelectedStateAndDistrict(det.state, det.district);
+                                                                }
+                                                            }
+                                                        })
+                                                        .catch(function (err) {
+                                                            console.error('Error fetching Google place details:', err);
+                                                        });
+                                                }
+                                            };
+                                            suggestionsBox.appendChild(div);
+                                        });
+                                        suggestionsBox.style.display = 'block';
+                                    } else {
+                                        suggestionsBox.style.display = 'none';
+                                    }
+                                })
+                                .catch(function (err) {
+                                    console.error('Area suggestions error:', err);
+                                    suggestionsBox.style.display = 'none';
+                                });
+                        }, 350);
+                    });
+
+                    document.addEventListener('click', function (e) {
+                        if (!areaInput.contains(e.target) && !suggestionsBox.contains(e.target)) {
+                            suggestionsBox.style.display = 'none';
+                        }
                     });
                 }
 
@@ -396,6 +552,8 @@
                         district: v('district'),
                         state: v('state'),
                         area: v('area'),
+                        latitude: v('lat') ? parseFloat(v('lat')) : null,
+                        longitude: v('lng') ? parseFloat(v('lng')) : null,
                         serviceDistricts: window._selectedSd ? window._selectedSd.join(',') : '',
                         homeAddress: v('home'),
                         officeAddress: v('office'),

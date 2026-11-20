@@ -7,7 +7,9 @@ import javax.validation.constraints.*;
 public class SendOtpRequest {
 
     @NotBlank(message = "Mobile is required")
-    @Size(min = 10, max = 10, message = "Mobile must be 10 digits")
-    @Pattern(regexp = "\\d{10}", message = "Mobile must be numeric")
+    @Pattern(regexp = "^(\\+?91[\\s-]?)?[0-9]{10}$", message = "Mobile must be a valid 10-digit number")
     private String mobile;
+
+    @Pattern(regexp = "^(\\+?91[\\s-]?)?[0-9]{10}$", message = "WhatsApp mobile must be a valid 10-digit number")
+    private String altMobile;
 }

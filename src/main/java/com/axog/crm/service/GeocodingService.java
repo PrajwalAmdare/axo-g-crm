@@ -19,18 +19,29 @@ public class GeocodingService {
     private static final Logger log = LoggerFactory.getLogger(GeocodingService.class);
     private final ObjectMapper objectMapper;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private GoogleMapsService googleMapsService;
+
     public GeocodingService() {
         this.objectMapper = new ObjectMapper();
     }
 
     /**
-     * Geocodes an address or pincode to latitude and longitude using Nominatim (OSM).
+     * Geocodes an address or pincode to latitude and longitude using Google Geocoding API with Nominatim fallback.
      * @param query The address, pincode, or district to search for.
      * @return double[] {latitude, longitude} or null if not found.
      */
     public double[] geocode(String query) {
         if (query == null || query.trim().isEmpty()) {
             return null;
+        }
+
+        // Try Google Geocoding API first
+        if (googleMapsService != null) {
+            double[] coords = googleMapsService.geocode(query);
+            if (coords != null) {
+                return coords;
+            }
         }
 
         HttpURLConnection conn = null;

@@ -58,4 +58,7 @@ public class ContractorCreateRequest {
     // Subscription dates
     private String subscriptionStart; // YYYY-MM-DD
     private String subscriptionExpiry; // YYYY-MM-DD
+
+    private Boolean isLazy;
+    private Integer warningLevel;
 }

@@ -97,9 +97,9 @@ public class ContractorAuthController {
     @PostMapping("/send-otp")
     public ResponseEntity<?> sendOtp(@Valid @RequestBody SendOtpRequest req) {
         ensureDummyContractorExists(req.getMobile());
-        // Verify contractor exists via WhatsApp (alt) number
-        Contractor c = contractorRepo.findByAltMobile(req.getMobile())
-                .orElseThrow(() -> new ResourceNotFoundException("Contractor", "altMobile", req.getMobile()));
+        // Verify contractor exists via mobile or WhatsApp (alt) number
+        Contractor c = contractorRepo.findByMobileOrAltMobile(req.getMobile(), req.getMobile())
+                .orElseThrow(() -> new ResourceNotFoundException("Contractor", "mobile/altMobile", req.getMobile()));
 
         if (c.getStatus() == ContractorStatus.BLOCKED)
             return ResponseEntity.status(403)
@@ -121,14 +121,34 @@ public class ContractorAuthController {
                     .body(ApiResponse.errorWithCode("आपका पैक समाप्त (Expire) हो गया है। ऐप की सेवाओं का लाभ जारी रखने के लिए AXO-G टीम से संपर्क करके अपना पैक रिन्यू करें।", "PACKAGE_EXPIRED", null));
         }
 
-        // Generate OTP for the provided (WhatsApp) number
-        String otp = otpService.generateOtp(req.getMobile());
+        String rawMobile = req.getMobile() != null ? req.getMobile().trim() : "";
+        String cleanMobile = rawMobile.replaceAll("\\D", "");
+        if (cleanMobile.startsWith("91") && cleanMobile.length() == 12) {
+            cleanMobile = cleanMobile.substring(2);
+        } else if (cleanMobile.startsWith("0") && cleanMobile.length() == 11) {
+            cleanMobile = cleanMobile.substring(1);
+        }
+
+        String altMobile = (c.getAltMobile() != null && !c.getAltMobile().trim().isEmpty()) ? c.getAltMobile().trim() : null;
+        String primaryMobile = (c.getMobile() != null && !c.getMobile().trim().isEmpty()) ? c.getMobile().trim() : null;
+
+        // WhatsApp number target: prefer altMobile if available 10-digits, else cleanMobile
+        String targetNumber = (altMobile != null && altMobile.matches("^[0-9]{10}$")) ? altMobile : cleanMobile;
+
+        // Generate OTP
+        String otp = otpService.generateOtp(targetNumber);
+
+        // Store aliases for all contractor number variants so verification succeeds with any format
+        otpService.storeOtpForAlias(rawMobile, otp);
+        otpService.storeOtpForAlias(cleanMobile, otp);
+        if (primaryMobile != null) otpService.storeOtpForAlias(primaryMobile, otp);
+        if (altMobile != null) otpService.storeOtpForAlias(altMobile, otp);
 
         // Send OTP via WhatsApp (or log in dev)
-        whatsAppService.sendOtp(req.getMobile(), otp);
+        whatsAppService.sendOtp(targetNumber, otp);
 
         Map<String, Object> resp = new HashMap<>();
-        resp.put("message", "OTP sent to " + maskMobile(req.getMobile()));
+        resp.put("message", "OTP sent to " + maskMobile(targetNumber));
         resp.put("expiresIn", 300);
         // Expose OTP only in dev mode
         if (exposeDevOtp) {
@@ -142,14 +162,23 @@ public class ContractorAuthController {
     @PostMapping("/verify-otp")
     public ResponseEntity<?> verifyOtp(@Valid @RequestBody VerifyOtpRequest req) {
         ensureDummyContractorExists(req.getMobile());
-        // Verify OTP for the provided number (WhatsApp alt mobile)
-        if (!otpService.verifyOtp(req.getMobile(), req.getOtp()))
+
+        // Locate contractor by mobile or WhatsApp altMobile first
+        Contractor c = contractorRepo.findByMobileOrAltMobile(req.getMobile(), req.getMobile())
+                .orElseThrow(() -> new ResourceNotFoundException("Contractor", "mobile/altMobile", req.getMobile()));
+
+        // Verify OTP for the provided number or associated mobile/altMobile
+        boolean valid = otpService.verifyOtp(req.getMobile(), req.getOtp());
+        if (!valid && c.getMobile() != null) {
+            valid = otpService.verifyOtp(c.getMobile(), req.getOtp());
+        }
+        if (!valid && c.getAltMobile() != null) {
+            valid = otpService.verifyOtp(c.getAltMobile(), req.getOtp());
+        }
+
+        if (!valid)
             return ResponseEntity.status(401)
                     .body(ApiResponse.error("Invalid or expired OTP"));
-
-        // Login identifier is the WhatsApp (alt) number. Try to locate contractor by altMobile,
-        Contractor c = contractorRepo.findByAltMobile(req.getMobile())
-                .orElseThrow(() -> new ResourceNotFoundException("Contractor", "mobile/altMobile", req.getMobile()));
 
         // In verifyOtp(), after finding contractor, REPLACE the blocked check:
         if (c.getStatus() == ContractorStatus.BLOCKED)
@@ -177,6 +206,8 @@ public class ContractorAuthController {
             c.setMobileVerified(true);
             contractorRepo.save(c);
         }
+        otpService.clearVerified(req.getMobile());
+        otpService.clearVerified("reg_" + req.getMobile());
 
         // Generate JWT with role CONTRACTOR
         String token = jwtProvider.generateToken(
@@ -197,6 +228,11 @@ public class ContractorAuthController {
         resp.setSubscriptionExpiry(c.getSubscriptionExpiry());
         resp.setSubscriptionActive(c.isSubscriptionActive());
         resp.setGrade(c.getGrade());
+        resp.setIsLazy(Boolean.TRUE.equals(c.getIsLazy()));
+        resp.setWarningLevel(c.getWarningLevel());
+        resp.setDisplayName(Boolean.TRUE.equals(c.getIsLazy())
+                ? (c.getContractorName() != null ? c.getContractorName() : "") + " (Lazy Profile)"
+                : c.getContractorName());
 
         return ResponseEntity.ok(ApiResponse.ok("Login successful", resp));
     }

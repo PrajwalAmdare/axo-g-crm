@@ -4,8 +4,10 @@ import com.axog.crm.dto.request.BlockRequest;
 import com.axog.crm.dto.request.ContractorCreateRequest;
 import com.axog.crm.dto.request.GradeUpdateRequest;
 import com.axog.crm.dto.request.SubscriptionRequest;
+import com.axog.crm.dto.request.WarningLevelUpdateRequest;
 import com.axog.crm.dto.response.ContractorResponse;
 import com.axog.crm.dto.response.PagedResponse;
+import com.axog.crm.util.AddressSanitizer;
 import com.axog.crm.entity.Contractor;
 import com.axog.crm.entity.Employee;
 import com.axog.crm.entity.Subscription;
@@ -91,13 +93,14 @@ public class ContractorService {
         c.setMobile(req.getMobile());
         c.setAltMobile(req.getAltMobile());
         c.setEmail(req.getEmail());
-        c.setHomeAddress(req.getHomeAddress());
-        c.setOfficeAddress(req.getOfficeAddress());
-        c.setPincode(req.getPincode());
-        c.setDistrict(req.getDistrict());
-        c.setState(req.getState());
-        c.setArea(req.getArea());
-        c.setLandmark(req.getLandmark());
+        c.setPincode(req.getPincode() != null ? req.getPincode().trim() : null);
+        String cleanDist = AddressSanitizer.cleanDistrictName(req.getDistrict());
+        c.setDistrict(cleanDist);
+        c.setState(req.getState() != null ? req.getState().trim() : null);
+        c.setHomeAddress(AddressSanitizer.sanitizeStreetAddress(req.getHomeAddress(), cleanDist, c.getState(), c.getPincode()));
+        c.setOfficeAddress(AddressSanitizer.sanitizeStreetAddress(req.getOfficeAddress(), cleanDist, c.getState(), c.getPincode()));
+        c.setArea(AddressSanitizer.deduplicateCityDistrict(req.getArea() != null ? req.getArea().trim() : null, cleanDist));
+        c.setLandmark(req.getLandmark() != null ? req.getLandmark().trim() : null);
         c.setLatitude(req.getLatitude());
         c.setLongitude(req.getLongitude());
         c.setServicePincodes(req.getServicePincodes());
@@ -136,6 +139,20 @@ public class ContractorService {
             }
         }
 
+
+        if (req.getIsLazy() != null) {
+            c.setIsLazy(req.getIsLazy());
+            if (Boolean.TRUE.equals(req.getIsLazy()) && c.getStatus() == ContractorStatus.ACTIVE) {
+                c.setStatus(ContractorStatus.LAZY_PROFILE);
+            }
+        }
+
+        if (req.getWarningLevel() != null) {
+            if (req.getWarningLevel() < 0 || req.getWarningLevel() > 3) {
+                throw new BadRequestException("warningLevel must be between 0 and 3");
+            }
+            c.setWarningLevel(req.getWarningLevel());
+        }
 
         Contractor saved = contractorRepo.save(c);
 
@@ -264,10 +281,6 @@ public class ContractorService {
             c.setAltMobile(req.getAltMobile());
         if (req.getEmail() != null)
             c.setEmail(req.getEmail());
-        if (req.getHomeAddress() != null)
-            c.setHomeAddress(req.getHomeAddress());
-        if (req.getOfficeAddress() != null)
-            c.setOfficeAddress(req.getOfficeAddress());
         if (req.getLandmark() != null)
             c.setLandmark(req.getLandmark());
         if (req.getServicePincodes() != null)
@@ -285,22 +298,29 @@ public class ContractorService {
 
         boolean locationChanged = false;
         if (req.getPincode() != null && !req.getPincode().trim().isEmpty() && !req.getPincode().equals(c.getPincode())) {
-            c.setPincode(req.getPincode());
+            c.setPincode(req.getPincode().trim());
             locationChanged = true;
         }
-        if (req.getDistrict() != null && !req.getDistrict().trim().isEmpty() && !req.getDistrict().equals(c.getDistrict())) {
-            validateDistrictAccess(req.getDistrict());
-            c.setDistrict(req.getDistrict());
-            locationChanged = true;
+        if (req.getDistrict() != null && !req.getDistrict().trim().isEmpty()) {
+            String cleanDist = AddressSanitizer.cleanDistrictName(req.getDistrict());
+            if (!cleanDist.equals(c.getDistrict())) {
+                validateDistrictAccess(cleanDist);
+                c.setDistrict(cleanDist);
+                locationChanged = true;
+            }
         }
         if (req.getState() != null && !req.getState().trim().isEmpty() && !req.getState().equals(c.getState())) {
-            c.setState(req.getState());
+            c.setState(req.getState().trim());
             locationChanged = true;
         }
         if (req.getArea() != null) {
-            c.setArea(req.getArea());
+            c.setArea(AddressSanitizer.deduplicateCityDistrict(req.getArea().trim(), c.getDistrict()));
             locationChanged = true;
         }
+        if (req.getHomeAddress() != null)
+            c.setHomeAddress(AddressSanitizer.sanitizeStreetAddress(req.getHomeAddress(), c.getDistrict(), c.getState(), c.getPincode()));
+        if (req.getOfficeAddress() != null)
+            c.setOfficeAddress(AddressSanitizer.sanitizeStreetAddress(req.getOfficeAddress(), c.getDistrict(), c.getState(), c.getPincode()));
 
         if (req.getLatitude() != null) {
             c.setLatitude(req.getLatitude());
@@ -318,6 +338,53 @@ public class ContractorService {
                     c.setLongitude(BigDecimal.valueOf(coords[1]));
                 }
             }
+        }
+
+        if (req.getIsLazy() != null) {
+            c.setIsLazy(req.getIsLazy());
+            if (Boolean.TRUE.equals(req.getIsLazy())) {
+                if (c.getStatus() == ContractorStatus.ACTIVE) {
+                    c.setStatus(ContractorStatus.LAZY_PROFILE);
+                }
+            } else {
+                if (c.getStatus() == ContractorStatus.LAZY_PROFILE) {
+                    c.setStatus(ContractorStatus.ACTIVE);
+                }
+            }
+        }
+
+        if (req.getWarningLevel() != null) {
+            if (req.getWarningLevel() < 0 || req.getWarningLevel() > 3) {
+                throw new BadRequestException("warningLevel must be between 0 and 3");
+            }
+            c.setWarningLevel(req.getWarningLevel());
+        }
+
+        if (req.getSubscriptionStart() != null && !req.getSubscriptionStart().trim().isEmpty()) {
+            try {
+                c.setSubscriptionStart(LocalDate.parse(req.getSubscriptionStart().trim()));
+            } catch (Exception ignored) {
+            }
+        }
+        if (req.getSubscriptionExpiry() != null && !req.getSubscriptionExpiry().trim().isEmpty()) {
+            try {
+                LocalDate exp = LocalDate.parse(req.getSubscriptionExpiry().trim());
+                c.setSubscriptionExpiry(exp);
+                if (exp.isBefore(LocalDate.now())) {
+                    if (c.getStatus() == ContractorStatus.ACTIVE) {
+                        c.setStatus(ContractorStatus.SUBSCRIPTION_EXPIRED);
+                    }
+                } else if (c.getStatus() == ContractorStatus.SUBSCRIPTION_EXPIRED) {
+                    c.setStatus(ContractorStatus.ACTIVE);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        if (req.getPackagePlan() != null) {
+            c.setPackagePlan(req.getPackagePlan());
+        }
+        if (req.getPackageAmount() != null) {
+            c.setPackageAmount(req.getPackageAmount());
         }
 
         return ContractorResponse.from(contractorRepo.save(c));
@@ -439,6 +506,39 @@ public class ContractorService {
         return ContractorResponse.from(saved);
     }
 
+    // ── UPDATE WARNING LEVEL ──────────────────────────────────────────────
+    @Transactional
+    public ContractorResponse updateWarningLevel(Long id, WarningLevelUpdateRequest req) {
+        if (req == null || req.getWarningLevel() == null) {
+            throw new BadRequestException("warningLevel is required");
+        }
+        return updateWarningLevel(id, req.getWarningLevel(), req.getReason());
+    }
+
+    @Transactional
+    public ContractorResponse updateWarningLevel(Long id, Integer level, String reason) {
+        if (level == null) {
+            throw new BadRequestException("warningLevel is required");
+        }
+        if (level < 0 || level > 3) {
+            throw new BadRequestException("warningLevel must be between 0 and 3");
+        }
+        Contractor c = findOrThrow(id);
+        validateDistrictAccess(c.getDistrict());
+        int oldLevel = c.getWarningLevel();
+        c.setWarningLevel(level);
+        Contractor saved = contractorRepo.save(c);
+
+        String note = (level == 0)
+                ? "Warning cleared"
+                : (reason != null && !reason.trim().isEmpty() ? reason : "Warning level updated to " + level);
+
+        audit.log("WARNING_LEVEL_CHANGE", "CONTRACTOR", id,
+                String.valueOf(oldLevel), String.valueOf(level), note);
+
+        return ContractorResponse.from(saved);
+    }
+
     // â”€â”€ BLOCK â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     @Transactional
     public ContractorResponse block(Long id, BlockRequest req) {
@@ -460,22 +560,39 @@ public class ContractorService {
         String oldStatus = c.getStatus() != null ? c.getStatus().name() : "UNKNOWN";
         c.setStatus(ContractorStatus.ACTIVE);
         c.setBlockReason(null);
+        if (Boolean.TRUE.equals(c.getIsLazy())) {
+            c.setIsLazy(false);
+        }
         Contractor saved = contractorRepo.save(c);
         audit.log("UNBLOCK", "CONTRACTOR", id,
                 oldStatus, "ACTIVE", "Unblocked by admin");
         return ContractorResponse.from(saved);
     }
 
-    // â”€â”€ LAZY PROFILE â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     @Transactional
     public ContractorResponse markLazyProfile(Long id) {
+        return setLazyStatus(id, true);
+    }
+
+    @Transactional
+    public ContractorResponse setLazyStatus(Long id, boolean isLazy) {
         Contractor c = findOrThrow(id);
         validateDistrictAccess(c.getDistrict());
-        String oldStatus = c.getStatus() != null ? c.getStatus().name() : "UNKNOWN";
-        c.setStatus(ContractorStatus.LAZY_PROFILE);
+        Boolean oldLazy = c.getIsLazy();
+        c.setIsLazy(isLazy);
+        if (isLazy) {
+            if (c.getStatus() == ContractorStatus.ACTIVE) {
+                c.setStatus(ContractorStatus.LAZY_PROFILE);
+            }
+        } else {
+            if (c.getStatus() == ContractorStatus.LAZY_PROFILE) {
+                c.setStatus(ContractorStatus.ACTIVE);
+            }
+        }
         Contractor saved = contractorRepo.save(c);
-        audit.log("LAZY_PROFILE", "CONTRACTOR", id,
-                oldStatus, "LAZY_PROFILE", "Marked as lazy profile");
+        audit.log("UPDATE_LAZY_STATUS", "CONTRACTOR", id,
+                String.valueOf(oldLazy), String.valueOf(isLazy),
+                "Contractor isLazy set to " + isLazy + " (status: " + saved.getStatus() + ")");
         return ContractorResponse.from(saved);
     }
 
@@ -496,10 +613,18 @@ public class ContractorService {
             throw new BadRequestException("Invalid date format. Required: YYYY-MM-DD");
         }
 
-        c.setPackagePlan(req.getPlan());
-        c.setPackageAmount(req.getAmount());
-        c.setPackageDiscount(req.getDiscount());
-        c.setPackageGst(req.getGst());
+        if (req.getPlan() != null) {
+            c.setPackagePlan(req.getPlan());
+        }
+        if (req.getAmount() != null) {
+            c.setPackageAmount(req.getAmount());
+        }
+        if (req.getDiscount() != null) {
+            c.setPackageDiscount(req.getDiscount());
+        }
+        if (req.getGst() != null) {
+            c.setPackageGst(req.getGst());
+        }
 
         if (req.getPackageId() != null) {
             com.axog.crm.entity.SubscriptionPackage p = packageRepo.findById(req.getPackageId())
@@ -518,32 +643,41 @@ public class ContractorService {
             if (req.getAmount() == null) {
                 c.setPackageAmount(p.getPrice());
             }
+        } else if (req.getPlan() == PackagePlan.FREE_5YEAR) {
+            c.setCurrentPackage(null);
         }
 
         c.setSubscriptionStart(start);
         c.setSubscriptionExpiry(expiry);
-        if (c.getStatus() == ContractorStatus.SUBSCRIPTION_EXPIRED)
-            c.setStatus(ContractorStatus.ACTIVE);
+        if (c.getStatus() == ContractorStatus.SUBSCRIPTION_EXPIRED) {
+            if (!expiry.isBefore(LocalDate.now())) {
+                c.setStatus(ContractorStatus.ACTIVE);
+            }
+        } else if (c.getStatus() == ContractorStatus.ACTIVE) {
+            if (expiry.isBefore(LocalDate.now())) {
+                c.setStatus(ContractorStatus.SUBSCRIPTION_EXPIRED);
+            }
+        }
 
         Contractor saved = contractorRepo.save(c);
 
         Subscription sub = new Subscription();
         sub.setContractor(saved);
-        sub.setPlan(saved.getPackagePlan());
-        sub.setAmount(saved.getPackageAmount());
-        sub.setDiscount(saved.getPackageDiscount());
-        sub.setGst(saved.getPackageGst());
-        if (req.getPackageId() != null) {
+        sub.setPlan(saved.getPackagePlan() != null ? saved.getPackagePlan() : (req.getPlan() != null ? req.getPlan() : PackagePlan.BASIC));
+        sub.setAmount(saved.getPackageAmount() != null ? saved.getPackageAmount() : 0);
+        sub.setDiscount(saved.getPackageDiscount() != null ? saved.getPackageDiscount() : 0.0);
+        sub.setGst(saved.getPackageGst() != null ? saved.getPackageGst() : 0.0);
+        if (saved.getCurrentPackage() != null) {
             sub.setSubscriptionPackage(saved.getCurrentPackage());
         }
         sub.setStartDate(start);
         sub.setExpiryDate(expiry);
-        sub.setPaymentReference(req.getPaymentReference());
+        sub.setPaymentReference(req.getPaymentReference() != null ? req.getPaymentReference() : "Admin update");
         sub.setCreatedBy(currentUser());
         subRepo.save(sub);
 
         audit.log("SUBSCRIPTION_ACTIVATED", "CONTRACTOR", id,
-                null, req.getPlan().name() + " till " + expiry, null);
+                null, (saved.getPackagePlan() != null ? saved.getPackagePlan().name() : "PLAN") + " till " + expiry, null);
 
         return ContractorResponse.from(saved);
     }
@@ -562,6 +696,7 @@ public class ContractorService {
                     m.put("gst", s.getGst() != null ? s.getGst() : 0.0);
                     m.put("startDate", s.getStartDate());
                     m.put("expiry", s.getExpiryDate());
+                    m.put("expiryDate", s.getExpiryDate());
                     m.put("ref", s.getPaymentReference());
                     m.put("createdBy", s.getCreatedBy());
                     m.put("createdAt", s.getCreatedAt());
@@ -679,7 +814,9 @@ public class ContractorService {
 
     private String cleanAndLimitDistricts(String val) {
         if (val == null || val.trim().isEmpty()) return null;
-        String[] parts = val.split(",");
+        String normalized = AddressSanitizer.normalizeDistrictsList(val);
+        if (normalized == null || normalized.isEmpty()) return null;
+        String[] parts = normalized.split(",");
         java.util.List<String> cleaned = java.util.Arrays.stream(parts)
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())

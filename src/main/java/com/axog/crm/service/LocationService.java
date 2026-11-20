@@ -19,6 +19,14 @@ public class LocationService {
     }
 
     public List<StateDistrict> getDistrictsByState(Long stateId) {
-        return repository.findByStateId(stateId);
+        List<StateDistrict> list = repository.findByStateId(stateId);
+        if (list != null) {
+            list.forEach(d -> {
+                if (d.getDistrictName() != null) {
+                    d.setDistrictName(com.axog.crm.util.AddressSanitizer.cleanDistrictName(d.getDistrictName()));
+                }
+            });
+        }
+        return list;
     }
 }

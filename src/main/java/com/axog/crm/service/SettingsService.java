@@ -22,24 +22,39 @@ public class SettingsService implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         initDefault("app_name", "AXO-G CRM", "Name of the application");
-        initDefault("google_maps_key", "", "API Key for Google Maps and Places");
+        initDefault("google_maps_key", "AIzaSyAMM26dmdmwAyjC0cBBISce6X40aOIIj-I", "API Key for Google Maps Platform");
+        initDefault("google_places_enabled", "true", "Enable Google Places API for Area suggestions");
+        initDefault("routes_api_enabled", "true", "Enable Google Routes API for road distance calculation");
+        initDefault("routes_radius_km", "15", "Radius in km to filter contractors for Routes API road distance");
+        initDefault("routes_max_contractors", "10", "Maximum contractors to compute road distance for per match");
         initDefault("whatsapp_enabled", "true", "Enable/Disable WhatsApp notifications");
-        initDefault("whatsapp_api_url", "https://whatsapp.ominiflow.com/api/wpbox/sendtemplatemessage", "WhatsApp API Endpoint URL");
-        initDefault("whatsapp_api_key", "", "API Key/Token for WhatsApp provider");
-        initDefault("whatsapp_company_id", "1035", "Company ID for WhatsApp API");
+        initDefault("whatsapp_api_url", "https://whatsapp.ominiflow.com/api/wpbox/sendtemplatemessage",
+                "WhatsApp API Endpoint URL");
+        initDefault("whatsapp_api_key", "dgoFQcCCgdvyS4CHjnPZ7N2ThwHGfifF1bJNNKc4224e82ee",
+                "API Key/Token for WhatsApp provider");
+        initDefault("whatsapp_company_id", "1856", "Company ID for WhatsApp API");
         initDefault("whatsapp_tpl_language", "en_US", "Default language code for templates");
         initDefault("whatsapp_tpl_welcome", "lead_welcome", "Template name for new leads");
         initDefault("whatsapp_tpl_assigned", "lead_assigned", "Template name for contractor assignment");
-        initDefault("whatsapp_tpl_contractor_assigned", "lead_assigned_to_contractor", "Template name for assignment to contractor");
+        initDefault("whatsapp_tpl_contractor_assigned", "lead_assigned_to_contractor",
+                "Template name for assignment to contractor");
         initDefault("whatsapp_tpl_followup", "follow_up_reminder", "Template name for daily follow-ups");
         initDefault("whatsapp_tpl_longterm", "long_term_reminder", "Template name for 3-12 month leads");
         initDefault("whatsapp_tpl_sub_expiry", "subscription_expiry", "Template name for subscription expiry");
         initDefault("whatsapp_tpl_otp", "otp", "Template name for OTP verification");
 
         initDefault("matching_radius_km", "100", "Maximum distance for contractor matching");
-        initDefault("admin_ip_whitelist", "", "Allowed IP addresses for administrative access (comma-separated, leave blank to disable)");
+        initDefault("admin_ip_whitelist", "",
+                "Allowed IP addresses for administrative access (comma-separated, leave blank to disable)");
 
-        // Force enable WhatsApp OTP in existing DB configurations on startup
+        // Force enable WhatsApp in existing DB configurations on startup
+        configRepo.findById("google_maps_key").ifPresent(cfg -> {
+            if (cfg.getConfigValue() == null || cfg.getConfigValue().trim().isEmpty()) {
+                cfg.setConfigValue("AIzaSyAMM26dmdmwAyjC0cBBISce6X40aOIIj-I");
+                configRepo.save(cfg);
+            }
+        });
+
         configRepo.findById("whatsapp_enabled").ifPresent(cfg -> {
             if ("false".equals(cfg.getConfigValue())) {
                 cfg.setConfigValue("true");
@@ -47,9 +62,27 @@ public class SettingsService implements ApplicationRunner {
             }
         });
 
+        // Set default token if empty or old token
+        configRepo.findById("whatsapp_api_key").ifPresent(cfg -> {
+            if (cfg.getConfigValue() == null || cfg.getConfigValue().trim().isEmpty()
+                    || "9glN3SNPck1IGx14UZxPQud9UlrkEsoVuLBc499Hea165b8a".equals(cfg.getConfigValue())) {
+                cfg.setConfigValue("dgoFQcCCgdvyS4CHjnPZ7N2ThwHGfifF1bJNNKc4224e82ee");
+                configRepo.save(cfg);
+            }
+        });
+
+        // Ensure default company_id 1856 for Ominiflow
+        configRepo.findById("whatsapp_company_id").ifPresent(cfg -> {
+            if (cfg.getConfigValue() == null || cfg.getConfigValue().trim().isEmpty()
+                    || "1035".equals(cfg.getConfigValue())) {
+                cfg.setConfigValue("1856");
+                configRepo.save(cfg);
+            }
+        });
+
         // Force update default OTP template name to "otp" for Ominiflow
         configRepo.findById("whatsapp_tpl_otp").ifPresent(cfg -> {
-            if ("axo_otp_template".equals(cfg.getConfigValue())) {
+            if ("axo_otp_template".equals(cfg.getConfigValue()) || "otp_new".equals(cfg.getConfigValue())) {
                 cfg.setConfigValue("otp");
                 configRepo.save(cfg);
             }

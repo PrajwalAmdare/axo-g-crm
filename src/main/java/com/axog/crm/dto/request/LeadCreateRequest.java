@@ -37,7 +37,7 @@ public class LeadCreateRequest {
     private String constructionWork;
 
     private String budget;
-    private LeadStatus status = LeadStatus.HOT;
+    private LeadStatus status;
     @JsonFormat(pattern = "dd/MM/yyyy")
     private LocalDate followUpDate;
     private String note;

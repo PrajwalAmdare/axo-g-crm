@@ -355,23 +355,48 @@
                 }
 
                 function reverseGeocode(lat, lng) {
+                    var url = (window.CONTEXT_PATH || '') + '/api/location/places/reverse-geocode?lat=' + lat + '&lng=' + lng;
+                    fetch(url)
+                        .then(function(res) { return res.json(); })
+                        .then(function(response) {
+                            var item = (response && response.data) ? response.data : response;
+                            if (item && (item.area || item.state || item.pincode)) {
+                                if (item.pincode) {
+                                    document.getElementById('f-pin').value = item.pincode;
+                                }
+                                if (item.area) {
+                                    document.getElementById('f-area-locality').value = item.area;
+                                }
+                                if (item.state) {
+                                    autoSelectStateAndDistrict(item.state, item.district);
+                                }
+                                return;
+                            }
+                            // Fallback to OSM Nominatim
+                            fallbackOsmReverse(lat, lng);
+                        })
+                        .catch(function(err) {
+                            fallbackOsmReverse(lat, lng);
+                        });
+                }
+
+                function fallbackOsmReverse(lat, lng) {
                     var url = 'https://nominatim.openstreetmap.org/reverse?format=json&lat=' + lat + '&lon=' + lng + '&addressdetails=1';
                     fetch(url)
                         .then(function(res) { return res.json(); })
                         .then(function(item) {
-                            if (item) {
-                                if (item.address) {
-                                    if (item.address.postcode) {
-                                        document.getElementById('f-pin').value = item.address.postcode;
-                                    }
-                                    var areaName = item.address.suburb || item.address.neighbourhood || item.address.city_district || item.address.locality || item.address.village || item.address.town || item.display_name || "";
+                            if (item && item.address) {
+                                if (item.address.postcode) {
+                                    document.getElementById('f-pin').value = item.address.postcode;
+                                }
+                                var areaName = item.address.suburb || item.address.neighbourhood || item.address.city_district || item.address.locality || item.address.village || item.address.town || item.display_name || "";
+                                if (areaName) {
                                     document.getElementById('f-area-locality').value = areaName;
-                                    
-                                    var state = item.address.state || "";
-                                    var dist = item.address.state_district || item.address.district || item.address.city || item.address.county || "";
-                                    if (state) {
-                                        autoSelectStateAndDistrict(state, dist);
-                                    }
+                                }
+                                var state = item.address.state || "";
+                                var dist = item.address.state_district || item.address.district || item.address.city || item.address.county || "";
+                                if (state) {
+                                    autoSelectStateAndDistrict(state, dist);
                                 }
                             }
                         })
@@ -417,45 +442,90 @@
                         clearTimeout(debounceTimer);
                         var query = this.value.trim();
                         
-                        if (query.length < 3) {
+                        if (query.length < 2) {
                             suggestionsBox.style.display = 'none';
                             return;
                         }
 
                         debounceTimer = setTimeout(function() {
-                            var url = 'https://nominatim.openstreetmap.org/search?format=json&q=' + encodeURIComponent(query) + '&addressdetails=1&countrycodes=in&limit=5';
+                            var url = (window.CONTEXT_PATH || '') + '/api/location/places/autocomplete?q=' + encodeURIComponent(query);
                             
                             fetch(url)
                                 .then(function(res) { return res.json(); })
-                                .then(function(data) {
+                                .then(function(response) {
+                                    var data = (response && response.data) ? response.data : (Array.isArray(response) ? response : []);
                                     suggestionsBox.innerHTML = '';
                                     if (data && data.length > 0) {
                                         data.forEach(function(item) {
                                             var div = document.createElement('div');
                                             div.className = 'suggestion-item';
-                                            div.textContent = item.display_name;
+                                            div.style.padding = '8px 12px';
+                                            div.style.cursor = 'pointer';
+                                            div.style.borderBottom = '1px solid #f1f5f9';
+                                            div.style.display = 'flex';
+                                            div.style.alignItems = 'flex-start';
+                                            div.style.gap = '8px';
+
+                                            var icon = document.createElement('span');
+                                            icon.style.fontSize = '14px';
+                                            icon.style.marginTop = '1px';
+                                            icon.textContent = '📍';
+
+                                            var textWrap = document.createElement('div');
+                                            var mainEl = document.createElement('div');
+                                            mainEl.style.fontWeight = '600';
+                                            mainEl.style.fontSize = '13px';
+                                            mainEl.style.color = '#1e293b';
+                                            mainEl.textContent = item.mainText || item.description || '';
+                                            textWrap.appendChild(mainEl);
+
+                                            if (item.secondaryText) {
+                                                var secEl = document.createElement('div');
+                                                secEl.style.fontSize = '11px';
+                                                secEl.style.color = '#64748b';
+                                                secEl.textContent = item.secondaryText;
+                                                textWrap.appendChild(secEl);
+                                            }
+
+                                            div.appendChild(icon);
+                                            div.appendChild(textWrap);
+
                                             div.onclick = function() {
-                                                var areaName = item.address.suburb || item.address.neighbourhood || item.address.city_district || item.address.locality || item.address.village || item.address.town || item.display_name || "";
+                                                // Set Local Area from Google suggestion
+                                                var areaName = item.mainText || item.description || '';
                                                 areaInput.value = areaName;
                                                 suggestionsBox.style.display = 'none';
-                                                
-                                                var lat = parseFloat(item.lat);
-                                                var lng = parseFloat(item.lon);
-                                                
-                                                var newPos = [lat, lng];
-                                                map.setView(newPos, 16);
-                                                marker.setLatLng(newPos);
-                                                updateCoords(lat, lng);
-                                                
-                                                if (item.address) {
-                                                    if (item.address.postcode) {
-                                                        document.getElementById('f-pin').value = item.address.postcode;
-                                                    }
-                                                    var state = item.address.state || "";
-                                                    var dist = item.address.state_district || item.address.district || item.address.city || item.address.county || "";
-                                                    if (state) {
-                                                        autoSelectStateAndDistrict(state, dist);
-                                                    }
+
+                                                if (item.placeId && !item.placeId.startsWith('osm_')) {
+                                                    var detailUrl = (window.CONTEXT_PATH || '') + '/api/location/places/details?placeId=' + encodeURIComponent(item.placeId);
+                                                    fetch(detailUrl)
+                                                        .then(function(r) { return r.json(); })
+                                                        .then(function(detResp) {
+                                                            var det = detResp.data || detResp;
+                                                            if (det) {
+                                                                if (det.area && !areaInput.value) {
+                                                                    areaInput.value = det.area;
+                                                                }
+                                                                if (det.latitude && det.longitude) {
+                                                                    var lat = parseFloat(det.latitude);
+                                                                    var lng = parseFloat(det.longitude);
+                                                                    var newPos = [lat, lng];
+                                                                    if (window.map) map.setView(newPos, 16);
+                                                                    if (window.marker) marker.setLatLng(newPos);
+                                                                    updateCoords(lat, lng);
+                                                                }
+                                                                if (det.pincode) {
+                                                                    var pinEl = document.getElementById('f-pin');
+                                                                    if (pinEl) pinEl.value = det.pincode;
+                                                                }
+                                                                if (det.state) {
+                                                                    autoSelectStateAndDistrict(det.state, det.district);
+                                                                }
+                                                            }
+                                                        })
+                                                        .catch(function(err) {
+                                                            console.error('Error fetching Google place details:', err);
+                                                        });
                                                 }
                                             };
                                             suggestionsBox.appendChild(div);
@@ -466,10 +536,10 @@
                                     }
                                 })
                                 .catch(function(err) {
-                                    console.error('Geocoding error:', err);
+                                    console.error('Geocoding suggestions error:', err);
                                     suggestionsBox.style.display = 'none';
                                 });
-                        }, 500);
+                        }, 350);
                     });
 
                     document.addEventListener('click', function(e) {

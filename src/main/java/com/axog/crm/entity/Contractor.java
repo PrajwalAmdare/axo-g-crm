@@ -202,13 +202,35 @@ public class Contractor {
     @Column(name = "profile_image")
     private String profileImage;
 
+    @Column(name = "is_lazy", nullable = false)
+    private Boolean isLazy = false;
+
+    @Column(name = "warning_level", nullable = false)
+    private Integer warningLevel = 0;
+
     // ── helpers ────────────────────────────────────────────────────────────
+    public Boolean getIsLazy() {
+        return isLazy != null ? isLazy : false;
+    }
+
+    public void setIsLazy(Boolean isLazy) {
+        this.isLazy = isLazy != null ? isLazy : false;
+    }
+
+    public Integer getWarningLevel() {
+        return warningLevel != null ? warningLevel : 0;
+    }
+
+    public void setWarningLevel(Integer warningLevel) {
+        this.warningLevel = warningLevel != null ? warningLevel : 0;
+    }
+
     @Transient
     public boolean isSubscriptionActive() {
         if (packagePlan == PackagePlan.FREE_5YEAR)
             return true;
         // LAZY_PROFILE and PENDING_APPROVAL contractors have basic app access (can see leads & details)
-        if (status == ContractorStatus.LAZY_PROFILE || status == ContractorStatus.PENDING_APPROVAL)
+        if (status == ContractorStatus.LAZY_PROFILE || Boolean.TRUE.equals(isLazy) || status == ContractorStatus.PENDING_APPROVAL)
             return true;
         if (subscriptionExpiry == null)
             return false;
@@ -217,8 +239,8 @@ public class Contractor {
 
     @Transient
     public boolean isAvailable() {
-        // Only fully ACTIVE contractors with valid subscriptions receive new leads
-        return status == ContractorStatus.ACTIVE && isSubscriptionActive();
+        // Active contractors with valid subscriptions receive new leads (including lazy profiles)
+        return (status == ContractorStatus.ACTIVE || status == ContractorStatus.LAZY_PROFILE || Boolean.TRUE.equals(isLazy)) && isSubscriptionActive();
     }
 
     // null-safe getters for metrics

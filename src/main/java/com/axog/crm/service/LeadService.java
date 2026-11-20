@@ -48,6 +48,9 @@ public class LeadService {
     @Autowired
     private LeadMessageRepository messageRepo;
 
+    @Autowired
+    private com.axog.crm.repository.ContractorRepository contractorRepo;
+
     private String currentUser() {
         org.springframework.security.core.Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         return (auth != null) ? auth.getName() : "anonymousUser";
@@ -214,9 +217,21 @@ public class LeadService {
     }
 
     public LeadResponse getLeadById(Long id) {
+        return getLeadById(id, null);
+    }
+
+    public LeadResponse getLeadById(Long id, Long contractorId) {
         Lead lead = leadRepo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Lead", "id", id));
-        return convertToResponse(lead);
+        LeadResponse r = convertToResponse(lead);
+        if (contractorId != null) {
+            com.axog.crm.entity.Contractor c = contractorRepo.findById(contractorId).orElse(null);
+            if (c != null) {
+                r.setDistanceKm(com.axog.crm.util.DistanceCalculator.calculateDistanceKm(lead, c));
+                r.setDistanceText(com.axog.crm.util.DistanceCalculator.formatDistanceText(r.getDistanceKm()));
+            }
+        }
+        return r;
     }
 
     @Transactional
@@ -229,17 +244,18 @@ public class LeadService {
         lead.setCustomerName(req.getCustomerName());
         lead.setMobile(req.getMobile());
         lead.setAlternativeMobile(req.getAlternativeMobile());
-        lead.setAddress(req.getAddress());
+        String cleanDist = com.axog.crm.util.AddressSanitizer.cleanDistrictName(req.getDistrict());
+        lead.setDistrict(cleanDist);
+        lead.setAddress(com.axog.crm.util.AddressSanitizer.deduplicateCityDistrict(req.getAddress(), cleanDist));
         lead.setPincode(req.getPincode());
-        lead.setDistrict(req.getDistrict());
         lead.setState(req.getState());
         lead.setConstructionWork(req.getConstructionWork());
         lead.setBudget(req.getBudget());
-        lead.setStatus(req.getStatus());
+        lead.setStatus(req.getStatus() != null ? req.getStatus() : LeadStatus.HOT);
         lead.setFollowUpDate(req.getFollowUpDate());
         lead.setNote(req.getNote());
-        lead.setSource(req.getSource());
-        lead.setArea(req.getArea());
+        lead.setSource(req.getSource() != null && !req.getSource().trim().isEmpty() ? req.getSource() : "MANUAL");
+        lead.setArea(com.axog.crm.util.AddressSanitizer.deduplicateCityDistrict(req.getArea(), cleanDist));
         lead.setAssignmentStatus(req.getAssignmentStatus());
         lead.setWorkArea(req.getWorkArea());
         lead.setWorkDate(normalizeWorkDate(req.getWorkDate()));
@@ -266,12 +282,17 @@ public class LeadService {
             lead.setMobile(req.getMobile());
         if (req.getAlternativeMobile() != null)
             lead.setAlternativeMobile(req.getAlternativeMobile());
+
+        String distToUse = req.getDistrict() != null
+                ? com.axog.crm.util.AddressSanitizer.cleanDistrictName(req.getDistrict())
+                : lead.getDistrict();
+
+        if (req.getDistrict() != null)
+            lead.setDistrict(distToUse);
         if (req.getAddress() != null)
-            lead.setAddress(req.getAddress());
+            lead.setAddress(com.axog.crm.util.AddressSanitizer.deduplicateCityDistrict(req.getAddress(), distToUse));
         if (req.getPincode() != null)
             lead.setPincode(req.getPincode());
-        if (req.getDistrict() != null)
-            lead.setDistrict(req.getDistrict());
         if (req.getState() != null)
             lead.setState(req.getState());
         if (req.getConstructionWork() != null)
@@ -287,7 +308,7 @@ public class LeadService {
         if (req.getSource() != null)
             lead.setSource(req.getSource());
         if (req.getArea() != null)
-            lead.setArea(req.getArea());
+            lead.setArea(com.axog.crm.util.AddressSanitizer.deduplicateCityDistrict(req.getArea(), distToUse));
         if (req.getAssignmentStatus() != null)
             lead.setAssignmentStatus(req.getAssignmentStatus());
         if (req.getWorkArea() != null)
@@ -438,15 +459,20 @@ public class LeadService {
         r.setFinalizedContractorName(finalizedContractorName);
 
         if (!assignments.isEmpty()) {
+            LeadAssignment primary = assignments.get(0);
             r.setTotalContractorsSent((long) assignments.size());
-            r.setLastContractorName(assignments.get(0).getContractor().getContractorName());
-            r.setLastSentAt(assignments.get(0).getCreatedAt());
-            r.setAssignmentId(assignments.get(0).getId());
+            r.setLastContractorName(primary.getContractor() != null ? primary.getContractor().getContractorName() : "—");
+            r.setLastSentAt(primary.getCreatedAt());
+            r.setAssignmentId(primary.getId());
+            r.setDistanceKm(com.axog.crm.util.DistanceCalculator.calculateDistanceKm(l, primary.getContractor()));
+            r.setDistanceText(com.axog.crm.util.DistanceCalculator.formatDistanceText(r.getDistanceKm()));
         } else {
             r.setTotalContractorsSent(0L);
             r.setLastContractorName("—");
             r.setLastSentAt(null);
             r.setAssignmentId(null);
+            r.setDistanceKm(null);
+            r.setDistanceText(null);
         }
         return r;
     }
@@ -479,17 +505,22 @@ public class LeadService {
             r.setFinalizedContractorName(finalizedContractorName);
 
             if (!assignments.isEmpty()) {
+                LeadAssignment primary = assignments.get(0);
                 r.setTotalContractorsSent((long) assignments.size());
-                r.setLastContractorName(assignments.get(0).getContractor() != null
-                        ? assignments.get(0).getContractor().getContractorName()
+                r.setLastContractorName(primary.getContractor() != null
+                        ? primary.getContractor().getContractorName()
                         : "—");
-                r.setLastSentAt(assignments.get(0).getCreatedAt());
-                r.setAssignmentId(assignments.get(0).getId());
+                r.setLastSentAt(primary.getCreatedAt());
+                r.setAssignmentId(primary.getId());
+                r.setDistanceKm(com.axog.crm.util.DistanceCalculator.calculateDistanceKm(l, primary.getContractor()));
+                r.setDistanceText(com.axog.crm.util.DistanceCalculator.formatDistanceText(r.getDistanceKm()));
             } else {
                 r.setTotalContractorsSent(0L);
                 r.setLastContractorName("—");
                 r.setLastSentAt(null);
                 r.setAssignmentId(null);
+                r.setDistanceKm(null);
+                r.setDistanceText(null);
             }
             return r;
         }).collect(Collectors.toList());

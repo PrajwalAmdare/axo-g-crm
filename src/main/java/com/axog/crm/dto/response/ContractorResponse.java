@@ -14,6 +14,10 @@ public class ContractorResponse {
 
     private Long id;
     private String contractorName;
+    private String name;
+    private String displayName;
+    private Boolean isLazy;
+    private Integer warningLevel;
     private String firmName;
     private String mobile;
     private String altMobile;
@@ -76,21 +80,28 @@ public class ContractorResponse {
         ContractorResponse r = new ContractorResponse();
         r.id = c.getId();
         r.contractorName = c.getContractorName();
+        r.name = c.getContractorName();
+        r.isLazy = Boolean.TRUE.equals(c.getIsLazy());
+        r.warningLevel = c.getWarningLevel();
+        r.displayName = Boolean.TRUE.equals(c.getIsLazy())
+                ? (c.getContractorName() != null ? c.getContractorName() : "") + " (Lazy Profile)"
+                : c.getContractorName();
         r.firmName = c.getFirmName();
         r.mobile = c.getMobile();
         r.altMobile = c.getAltMobile();
         r.email = c.getEmail();
-        r.homeAddress = c.getHomeAddress();
-        r.officeAddress = c.getOfficeAddress();
+        String cleanDist = com.axog.crm.util.AddressSanitizer.cleanDistrictName(c.getDistrict());
+        r.district = cleanDist;
+        r.homeAddress = com.axog.crm.util.AddressSanitizer.deduplicateCityDistrict(c.getHomeAddress(), cleanDist);
+        r.officeAddress = com.axog.crm.util.AddressSanitizer.deduplicateCityDistrict(c.getOfficeAddress(), cleanDist);
         r.landmark = c.getLandmark();
         r.pincode = c.getPincode();
-        r.district = c.getDistrict();
         r.state = c.getState();
-        r.area = c.getArea();
+        r.area = com.axog.crm.util.AddressSanitizer.deduplicateCityDistrict(c.getArea(), cleanDist);
         r.latitude = c.getLatitude();
         r.longitude = c.getLongitude();
         r.servicePincodes = c.getServicePincodes();
-        r.serviceDistricts = c.getServiceDistricts();
+        r.serviceDistricts = com.axog.crm.util.AddressSanitizer.normalizeDistrictsList(c.getServiceDistricts());
         r.experienceYears = c.getExperienceYears();
         r.gstNumber = c.getGstNumber();
         r.workCategories = c.getWorkCategories();
