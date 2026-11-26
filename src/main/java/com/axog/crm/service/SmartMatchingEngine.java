@@ -49,7 +49,7 @@ public class SmartMatchingEngine {
      * Priority:
      * 1. Distance First Preference (Closest contractors ranked at the top, lower km first)
      * 2. Package Tier (Diamond > Platinum > Golden > Silver > Copper > Free) as tie-breaker for same distance
-     * 3. Total Match Score (Work Category match, Rating/Grade, Package Amount)
+     * 3. Total Match Score (Active Status, Rating/Grade, Package Amount; Work Category Match = 0 pts)
      * 4. Lazy Profiles pushed to the bottom
      */
     @Transactional(readOnly = true)
@@ -256,7 +256,7 @@ public class SmartMatchingEngine {
                 return tierCmp;
             }
 
-            // 4. Tertiary preference: Total Match Score (Work category match, grade, etc.)
+            // 4. Tertiary preference: Total Match Score (Active Status, Grade, Package Amount)
             return Double.compare(s2.getTotalScore(), s1.getTotalScore());
         };
     }
@@ -264,33 +264,28 @@ public class SmartMatchingEngine {
     private double computeScorePoints(Contractor c, Double distKm, String leadPincode, String leadWork) {
         double totalScore = 0;
 
-        // 1. Proximity / Distance Score (35% Weight = max 35,000 pts) - FIRST PREFERENCE
+        // 1. Proximity / Distance Score (50% Weight = max 50,000 pts) - FIRST PREFERENCE
         double scoreKm = 0.0;
         if (distKm != null) {
             // Deduct points based on road/straight-line distance up to 60km
-            scoreKm = 35000.0 * (1.0 - (distKm / 60.0));
+            scoreKm = 50000.0 * (1.0 - (distKm / 60.0));
             if (scoreKm < 0.0) scoreKm = 0.0;
         } else if (leadPincode != null && !leadPincode.trim().isEmpty() && leadPincode.trim().equals(c.getPincode())) {
             // If coordinates are missing but pincode matches exact locality
-            scoreKm = 28000.0;
+            scoreKm = 40000.0;
         } else {
             // General district match without exact coordinates
-            scoreKm = 14000.0;
+            scoreKm = 20000.0;
         }
 
-        // 2. Work Category Match Boost (25% Weight = 25,000 pts)
-        if (leadWork != null && !leadWork.isEmpty() && c.getWorkCategories() != null) {
-            if (c.getWorkCategories().toLowerCase().contains(leadWork.toLowerCase())) {
-                totalScore += 25000.0;
-            }
-        }
+        // Work Category Match: 0 pts (disabled per matching rules)
 
-        // 3. Active Contractor Boost (20% Weight = 20,000 pts)
+        // 2. Active Contractor Boost (20% Weight = 20,000 pts)
         if (c.getStatus() == com.axog.crm.enums.ContractorStatus.ACTIVE) {
             totalScore += 20000.0;
         }
 
-        // 4. Package Plan / Amount Score (12% Weight = max 12,000 pts)
+        // 3. Package Plan / Amount Score (18% Weight = max 18,000 pts)
         double scorePackage = 0.0;
         // Prefer currentPackage.planType (authoritative) over the packagePlan column (can be stale)
         PackagePlan plan = (c.getCurrentPackage() != null && c.getCurrentPackage().getPlanType() != null)
@@ -299,25 +294,25 @@ public class SmartMatchingEngine {
         int amt = c.getPackageAmount() != null ? c.getPackageAmount() : 0;
 
         if (plan == PackagePlan.DIAMOND || plan == PackagePlan.DIMAND) {
-            scorePackage = 12000.0;
+            scorePackage = 18000.0;
         } else if (plan == PackagePlan.PLATINUM) {
-            scorePackage = 10000.0;
+            scorePackage = 15000.0;
         } else if (plan == PackagePlan.GOLDEN) {
-            scorePackage = 8000.0;
+            scorePackage = 12000.0;
         } else if (plan == PackagePlan.SILVER) {
-            scorePackage = 6000.0;
+            scorePackage = 9000.0;
         } else if (plan == PackagePlan.COPPER) {
-            scorePackage = 4000.0;
+            scorePackage = 6000.0;
         } else if (plan == PackagePlan.FREE_5YEAR) {
-            scorePackage = 2000.0;
+            scorePackage = 3000.0;
         }
         
         scorePackage += (amt / 20.0); // Adds a minor bump based on the exact amount paid
 
-        // 5. Grade Score (8% Weight = max 8,000 pts)
-        double scoreGrade = 8000.0 * ((c.getGrade() != null ? c.getGrade() : 1) / 5.0);
+        // 4. Grade Score (12% Weight = max 12,000 pts)
+        double scoreGrade = 12000.0 * ((c.getGrade() != null ? c.getGrade() : 1) / 5.0);
 
-        // 6. Lazy Profile Penalty (-10% Weight = -10,000 pts)
+        // 5. Lazy Profile Penalty (-10% Weight = -10,000 pts)
         double penaltyLazy = 0.0;
         if (c.getStatus() == com.axog.crm.enums.ContractorStatus.LAZY_PROFILE || Boolean.TRUE.equals(c.getIsLazy())) {
             penaltyLazy = -10000.0;

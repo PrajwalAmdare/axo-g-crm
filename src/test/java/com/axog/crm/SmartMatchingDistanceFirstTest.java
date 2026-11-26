@@ -219,4 +219,72 @@ public class SmartMatchingDistanceFirstTest {
         assertTrue(posActive < posLazy,
                 "Active non-lazy contractor must rank BEFORE lazy contractor regardless of distance");
     }
+
+    @Test
+    @DisplayName("Work Category Match: Gives 0 points (matching vs non-matching work category produce identical score)")
+    public void testWorkCategoryMatchGivesZeroPoints() {
+        // Contractor A: matches lead's work category ("Civil")
+        Contractor cMatchingWork = new Contractor();
+        cMatchingWork.setContractorName("Matching Work Contractor");
+        cMatchingWork.setMobile("9888000401");
+        cMatchingWork.setAltMobile("9888000402");
+        cMatchingWork.setPincode("411030");
+        cMatchingWork.setDistrict("TestDistFirst");
+        cMatchingWork.setState("Maharashtra");
+        cMatchingWork.setStatus(ContractorStatus.ACTIVE);
+        cMatchingWork.setPackagePlan(PackagePlan.GOLDEN);
+        cMatchingWork.setSubscriptionExpiry(LocalDate.now().plusMonths(6));
+        cMatchingWork.setWorkCategories("Civil");
+        cMatchingWork.setGrade(4);
+        cMatchingWork.setLatitude(new BigDecimal("18.5200"));
+        cMatchingWork.setLongitude(new BigDecimal("73.8500"));
+        cMatchingWork.setIsLazy(false);
+        cMatchingWork = contractorRepo.save(cMatchingWork);
+
+        // Contractor B: different work category ("Painting"), identical in every other attribute
+        Contractor cOtherWork = new Contractor();
+        cOtherWork.setContractorName("Other Work Contractor");
+        cOtherWork.setMobile("9888000403");
+        cOtherWork.setAltMobile("9888000404");
+        cOtherWork.setPincode("411030");
+        cOtherWork.setDistrict("TestDistFirst");
+        cOtherWork.setState("Maharashtra");
+        cOtherWork.setStatus(ContractorStatus.ACTIVE);
+        cOtherWork.setPackagePlan(PackagePlan.GOLDEN);
+        cOtherWork.setSubscriptionExpiry(LocalDate.now().plusMonths(6));
+        cOtherWork.setWorkCategories("Painting");
+        cOtherWork.setGrade(4);
+        cOtherWork.setLatitude(new BigDecimal("18.5200"));
+        cOtherWork.setLongitude(new BigDecimal("73.8500"));
+        cOtherWork.setIsLazy(false);
+        cOtherWork = contractorRepo.save(cOtherWork);
+
+        List<SmartMatchingEngine.ScoredContractor> scored = matchingEngine.matchAndScore(
+                leadPune.getPincode(), leadPune.getDistrict(), leadPune.getConstructionWork(),
+                leadPune.getLatitude().doubleValue(), leadPune.getLongitude().doubleValue(), "ACTIVE", 10);
+
+        final Long matchId = cMatchingWork.getId();
+        final Long otherId = cOtherWork.getId();
+
+        SmartMatchingEngine.ScoredContractor sMatch = scored.stream()
+                .filter(s -> s.contractor.getId().equals(matchId))
+                .findFirst().orElseThrow(AssertionError::new);
+        SmartMatchingEngine.ScoredContractor sOther = scored.stream()
+                .filter(s -> s.contractor.getId().equals(otherId))
+                .findFirst().orElseThrow(AssertionError::new);
+
+        assertEquals(sMatch.getTotalScore(), sOther.getTotalScore(), 0.001,
+                "Work category match must contribute 0 points to matching score");
+
+        List<MatchedContractorResponse> responses = matchingEngine.getMatchedContractors(leadPune.getId(), "ACTIVE");
+        MatchedContractorResponse rMatch = responses.stream()
+                .filter(r -> r.getId().equals(matchId))
+                .findFirst().orElseThrow(AssertionError::new);
+        MatchedContractorResponse rOther = responses.stream()
+                .filter(r -> r.getId().equals(otherId))
+                .findFirst().orElseThrow(AssertionError::new);
+
+        assertEquals(rMatch.getMatchScore(), rOther.getMatchScore(),
+                "Work category match must not change displayed matchScore percentage");
+    }
 }
