@@ -46,12 +46,11 @@ public class SmartMatchingEngine {
 
     /**
      * RANKING ENGINE
-     * Priority (Points Based):
-     * 1. Match Work Category (+20000 pts)
-     * 2. Match Exact Pincode (+10000 pts)
-     * 3. Grade (Grade * 1000 pts)
-     * 4. Package Amount (PackageAmount / 10 pts)
-     * 5. Distance Penalty (-10 pts per km)
+     * Priority:
+     * 1. Distance First Preference (Closest contractors ranked at the top, lower km first)
+     * 2. Package Tier (Diamond > Platinum > Golden > Silver > Copper > Free) as tie-breaker for same distance
+     * 3. Total Match Score (Work Category match, Rating/Grade, Package Amount)
+     * 4. Lazy Profiles pushed to the bottom
      */
     @Transactional(readOnly = true)
     public List<MatchedContractorResponse> matchByPincodeAndDistrict(
@@ -109,16 +108,10 @@ public class SmartMatchingEngine {
             ));
         }
 
-        // Step 2 — Initial Haversine scoring and radius filtering (0 API Calls, ₹0 Cost)
+        // Step 2 — Initial Haversine scoring and radius filtering with DISTANCE as FIRST PREFERENCE
         List<ScoredContractor> scored = candidates.stream()
                 .map(c -> calculateScore(c, leadLat, leadLng, pincode, workCategory))
-                // Primary sort: contractors with isLazy = true sorted to the bottom (false before true)
-                // Secondary sort: package tier descending (Diamond always before Platinum, etc.)
-                // Tertiary sort: within same tier, sort by detail score descending (proximity, work, grade)
-                .sorted(Comparator
-                        .<ScoredContractor, Boolean>comparing(s -> Boolean.TRUE.equals(s.contractor.getIsLazy()))
-                        .thenComparing((s1, s2) -> Integer.compare(s2.getTierRank(), s1.getTierRank()))
-                        .thenComparing((s1, s2) -> Double.compare(s2.getTotalScore(), s1.getTotalScore())))
+                .sorted(getMatchingComparator(pincode))
                 .collect(Collectors.toList());
 
         // Step 3 — Budget-Optimized Stage 2: Road Distance via Google Routes API
@@ -178,11 +171,8 @@ public class SmartMatchingEngine {
                             }
                         }
 
-                        // Re-sort after accurate road distance calculation
-                        scored.sort(Comparator
-                                .<ScoredContractor, Boolean>comparing(s -> Boolean.TRUE.equals(s.contractor.getIsLazy()))
-                                .thenComparing((s1, s2) -> Integer.compare(s2.getTierRank(), s1.getTierRank()))
-                                .thenComparing((s1, s2) -> Double.compare(s2.getTotalScore(), s1.getTotalScore())));
+                        // Re-sort after accurate road distance calculation with DISTANCE as FIRST PREFERENCE
+                        scored.sort(getMatchingComparator(pincode));
                     }
                 }
             }
@@ -221,30 +211,86 @@ public class SmartMatchingEngine {
         return new ScoredContractor(c, distKm, totalScore, tierRank);
     }
 
+    /**
+     * Reusable Comparator for Smart Matching:
+     * 1. Lazy Profiles always pushed to the bottom (false before true)
+     * 2. Distance First Preference (closest contractors ranked first, lower km first)
+     * 3. Package Tier Rank (Diamond > Platinum > Golden > Silver > Copper > Free) as tie-breaker for same distance
+     * 4. Total Match Score as tertiary tie-breaker
+     */
+    private Comparator<ScoredContractor> getMatchingComparator(String leadPincode) {
+        return (s1, s2) -> {
+            // 1. Lazy Profiles always pushed to the bottom (false before true)
+            boolean lazy1 = Boolean.TRUE.equals(s1.contractor.getIsLazy())
+                    || s1.contractor.getStatus() == com.axog.crm.enums.ContractorStatus.LAZY_PROFILE;
+            boolean lazy2 = Boolean.TRUE.equals(s2.contractor.getIsLazy())
+                    || s2.contractor.getStatus() == com.axog.crm.enums.ContractorStatus.LAZY_PROFILE;
+            if (lazy1 != lazy2) {
+                return lazy1 ? 1 : -1;
+            }
+
+            // 2. Distance First Preference (closest contractors ranked first, lower km first)
+            if (s1.distanceKm != null && s2.distanceKm != null) {
+                double d1 = Math.round(s1.distanceKm * 10.0) / 10.0;
+                double d2 = Math.round(s2.distanceKm * 10.0) / 10.0;
+                int distCmp = Double.compare(d1, d2);
+                if (distCmp != 0) {
+                    return distCmp; // Closer contractor comes first!
+                }
+            } else if (s1.distanceKm != null) {
+                return -1; // Contractors with known distance come before unknown
+            } else if (s2.distanceKm != null) {
+                return 1;
+            } else if (leadPincode != null && !leadPincode.trim().isEmpty()) {
+                // When coordinates are missing, exact pincode match is used as proximity proxy
+                boolean p1 = leadPincode.trim().equals(s1.contractor.getPincode());
+                boolean p2 = leadPincode.trim().equals(s2.contractor.getPincode());
+                if (p1 != p2) {
+                    return p1 ? -1 : 1;
+                }
+            }
+
+            // 3. Secondary preference (tie-breaker for same distance): Package Tier (Diamond > Platinum > ...)
+            int tierCmp = Integer.compare(s2.getTierRank(), s1.getTierRank());
+            if (tierCmp != 0) {
+                return tierCmp;
+            }
+
+            // 4. Tertiary preference: Total Match Score (Work category match, grade, etc.)
+            return Double.compare(s2.getTotalScore(), s1.getTotalScore());
+        };
+    }
+
     private double computeScorePoints(Contractor c, Double distKm, String leadPincode, String leadWork) {
         double totalScore = 0;
 
-        // 1. Work Category Match Boost (30% Weight = 30,000 pts)
+        // 1. Proximity / Distance Score (35% Weight = max 35,000 pts) - FIRST PREFERENCE
+        double scoreKm = 0.0;
+        if (distKm != null) {
+            // Deduct points based on road/straight-line distance up to 60km
+            scoreKm = 35000.0 * (1.0 - (distKm / 60.0));
+            if (scoreKm < 0.0) scoreKm = 0.0;
+        } else if (leadPincode != null && !leadPincode.trim().isEmpty() && leadPincode.trim().equals(c.getPincode())) {
+            // If coordinates are missing but pincode matches exact locality
+            scoreKm = 28000.0;
+        } else {
+            // General district match without exact coordinates
+            scoreKm = 14000.0;
+        }
+
+        // 2. Work Category Match Boost (25% Weight = 25,000 pts)
         if (leadWork != null && !leadWork.isEmpty() && c.getWorkCategories() != null) {
             if (c.getWorkCategories().toLowerCase().contains(leadWork.toLowerCase())) {
-                totalScore += 30000.0;
+                totalScore += 25000.0;
             }
         }
 
-        // 2. Active Contractor Boost (25% Weight = 25,000 pts)
+        // 3. Active Contractor Boost (20% Weight = 20,000 pts)
         if (c.getStatus() == com.axog.crm.enums.ContractorStatus.ACTIVE) {
-            totalScore += 25000.0;
+            totalScore += 20000.0;
         }
 
-        // 3. Proximity / Km Score (20% Weight = max 20,000 pts)
-        double scoreKm = 0.0;
-        if (distKm != null) {
-            // Deduct points based on distance up to 150km
-            scoreKm = 20000.0 * (1.0 - (distKm / 150.0));
-            if (scoreKm < 0.0) scoreKm = 0.0;
-        }
-
-        // 4. Package Plan / Amount Score (15% Weight = max 15,000 pts)
+        // 4. Package Plan / Amount Score (12% Weight = max 12,000 pts)
         double scorePackage = 0.0;
         // Prefer currentPackage.planType (authoritative) over the packagePlan column (can be stale)
         PackagePlan plan = (c.getCurrentPackage() != null && c.getCurrentPackage().getPlanType() != null)
@@ -252,24 +298,24 @@ public class SmartMatchingEngine {
                 : (c.getPackagePlan() != null ? c.getPackagePlan() : PackagePlan.COPPER);
         int amt = c.getPackageAmount() != null ? c.getPackageAmount() : 0;
 
-        if (plan == PackagePlan.DIAMOND) {
-            scorePackage = 15000.0;
+        if (plan == PackagePlan.DIAMOND || plan == PackagePlan.DIMAND) {
+            scorePackage = 12000.0;
         } else if (plan == PackagePlan.PLATINUM) {
-            scorePackage = 12500.0;
-        } else if (plan == PackagePlan.GOLDEN) {
             scorePackage = 10000.0;
+        } else if (plan == PackagePlan.GOLDEN) {
+            scorePackage = 8000.0;
         } else if (plan == PackagePlan.SILVER) {
-            scorePackage = 7500.0;
+            scorePackage = 6000.0;
         } else if (plan == PackagePlan.COPPER) {
-            scorePackage = 5000.0;
+            scorePackage = 4000.0;
         } else if (plan == PackagePlan.FREE_5YEAR) {
-            scorePackage = 2500.0;
+            scorePackage = 2000.0;
         }
         
-        scorePackage += (amt / 10.0); // Adds a minor bump based on the exact amount paid
+        scorePackage += (amt / 20.0); // Adds a minor bump based on the exact amount paid
 
-        // 5. Grade Score (10% Weight = max 10,000 pts)
-        double scoreGrade = 10000.0 * ((c.getGrade() != null ? c.getGrade() : 1) / 5.0);
+        // 5. Grade Score (8% Weight = max 8,000 pts)
+        double scoreGrade = 8000.0 * ((c.getGrade() != null ? c.getGrade() : 1) / 5.0);
 
         // 6. Lazy Profile Penalty (-10% Weight = -10,000 pts)
         double penaltyLazy = 0.0;
@@ -300,9 +346,8 @@ public class SmartMatchingEngine {
     }
 
     /**
-     * Primary sort tier — guarantees Diamond always ranks above Platinum,
-     * Platinum above Golden, etc., regardless of distance or work category.
-     * Within the same tier, totalScore (proximity + work + grade) acts as tiebreaker.
+     * Package tier rank used as secondary sort / tie-breaker when contractors
+     * are at the same distance: Diamond=7, Platinum=6, Golden=5, Silver=4, Copper=3, Free=2, Basic=1
      */
     private static int planTierRank(PackagePlan plan) {
         if (plan == null) return 0;
