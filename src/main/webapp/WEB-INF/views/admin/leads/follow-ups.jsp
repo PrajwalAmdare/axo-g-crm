@@ -153,22 +153,52 @@
             <script>
                 let currentAdminId = null;
 
+                function refreshFollowUps() {
+                    var dateStr = document.getElementById('followup-date').value;
+                    var p = dateStr.split('-');
+                    var formatted = p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : dateStr;
+                    loadFollowUps(formatted, currentAdminId);
+                    loadOverdueFollowUps(currentAdminId);
+                }
+
+                function formatToDDMMYYYY(d) {
+                    if (!d) return '';
+                    var p = d.split('-');
+                    if (p.length === 3) return p[2] + '/' + p[1] + '/' + p[0];
+                    return d;
+                }
+
+                function openLeadFromFollowUp(id) {
+                    if (window.LeadNav) LeadNav.saveReturnContext(window.location.href, 'Reminders');
+                    location.href = (window.CONTEXT_PATH || '') + '/admin/leads/' + id;
+                }
+
                 document.addEventListener('DOMContentLoaded', function () {
                     // Mark sidebar active
                     document.getElementById('nav-followups').classList.add('active');
                     document.getElementById('topbar-title').textContent = 'Reminders';
 
-                    // Default to current date
+                    // Default to current date (or restored date from URL)
+                    var urlParams = new URLSearchParams(window.location.search);
                     var now = new Date();
                     var todayStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+                    var initialDate = urlParams.get('date') || todayStr;
+                    if (urlParams.get('adminId')) currentAdminId = urlParams.get('adminId');
                     var datePicker = document.getElementById('followup-date');
-                    datePicker.value = todayStr;
+                    datePicker.value = initialDate;
+                    if (initialDate !== todayStr) {
+                        document.getElementById('table-title').textContent = 'Scheduled for ' + formatToDDMMYYYY(initialDate);
+                    }
 
-                    function formatToDDMMYYYY(d) {
-                        if (!d) return '';
-                        var p = d.split('-');
-                        if (p.length === 3) return p[2] + '/' + p[1] + '/' + p[0];
-                        return d;
+                    function syncFollowUpUrl() {
+                        try {
+                            var sp = new URLSearchParams();
+                            var dv = document.getElementById('followup-date').value;
+                            if (dv && dv !== todayStr) sp.set('date', dv);
+                            if (currentAdminId) sp.set('adminId', currentAdminId);
+                            var qs = sp.toString();
+                            window.history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : ''));
+                        } catch (e) {}
                     }
 
                     // Load admins
@@ -180,23 +210,21 @@
                             select.innerHTML = admins.map(function(a) {
                                 return '<option value="' + (a.id || '') + '">' + esc(a.name) + '</option>';
                             }).join('');
+                            if (currentAdminId) select.value = currentAdminId;
                             select.style.display = 'block';
                             document.getElementById('admin-select-label').style.display = 'block';
                             
                             select.addEventListener('change', function() {
                                 currentAdminId = this.value || null;
-                                var dateStr = document.getElementById('followup-date').value;
-                                var p = dateStr.split('-');
-                                var formatted = p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : dateStr;
-                                loadFollowUps(formatted, currentAdminId);
-                                loadOverdueFollowUps(currentAdminId);
+                                syncFollowUpUrl();
+                                refreshFollowUps();
                             });
                         }
                         
-                        loadFollowUps(formatToDDMMYYYY(todayStr), currentAdminId);
+                        loadFollowUps(formatToDDMMYYYY(initialDate), currentAdminId);
                         loadOverdueFollowUps(currentAdminId);
                     }).catch(function() {
-                        loadFollowUps(formatToDDMMYYYY(todayStr), currentAdminId);
+                        loadFollowUps(formatToDDMMYYYY(initialDate), currentAdminId);
                         loadOverdueFollowUps(currentAdminId);
                     });
 
@@ -204,7 +232,7 @@
                         var val = this.value; // YYYY-MM-DD
                         var title = (val === todayStr) ? 'Scheduled for Today' : 'Scheduled for ' + formatToDDMMYYYY(val);
                         document.getElementById('table-title').textContent = title;
-                        
+                        syncFollowUpUrl();
                         loadFollowUps(formatToDDMMYYYY(val), currentAdminId);
                     });
 

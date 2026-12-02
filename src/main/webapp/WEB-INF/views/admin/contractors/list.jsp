@@ -554,6 +554,11 @@
                             shouldRestoreScroll = true;
                         } catch (e) {}
                         sessionStorage.removeItem('contractors_state'); // Clear after use
+                    } else {
+                        try {
+                            var urlPage = parseInt(new URLSearchParams(window.location.search).get('page'), 10);
+                            if (!isNaN(urlPage) && urlPage >= 1) S.page = urlPage - 1;
+                        } catch (e) {}
                     }
 
                     // Restore UI elements from S
@@ -566,6 +571,10 @@
 
                     loadList();
                     bindSearch(); bindFilters(); bindTabs(); bindCards(); bindPagination();
+                });
+
+                window.addEventListener('pageshow', function (event) {
+                    if (event.persisted) loadList();
                 });
 
                 function loadStats() {
@@ -665,6 +674,12 @@
                     if (S.hasInterested) q += '&hasInterested=true';
                     
                     API.get('/api/admin/contractors' + q).then(function (r) {
+                        if (r.data && r.data.totalPages > 0 && S.page >= r.data.totalPages) {
+                            S.page = r.data.totalPages - 1;
+                            loadList();
+                            return;
+                        }
+                        syncContractorUrl();
                         currentList = r.data.content;
                         renderTable(r.data.content);
                         renderPagination(r.data);
@@ -763,7 +778,7 @@
                             + '  <div style="font-size: 10px; margin-top: 4px;">' + (c.createdAt ? fmtShortDate(c.createdAt) : '—') + '</div>'
                             + '</td>'
                             + '<td>'
-                            + '  <div class="fw">' + esc(c.contractorName) + '</div>'
+                            + '  <div class="fw" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><span>' + esc(c.contractorName) + '</span>' + renderNewContractorTagHtml(c) + '</div>'
                             + '  <div class="muted small">' + esc(c.firmName || '') + '</div>'
                             + '  <div class="muted small" style="margin-top:2px; display:flex; align-items:center; gap:4px">'
                             + '    <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color:#64748b"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>'
@@ -802,29 +817,24 @@
                     }).join('');
                 }
 
+                function syncContractorUrl() {
+                    try {
+                        var url = new URL(window.location.href);
+                        if (S.page > 0) url.searchParams.set('page', String(S.page + 1));
+                        else url.searchParams.delete('page');
+                        window.history.replaceState(null, '', url.pathname + (url.search ? url.search : ''));
+                    } catch (e) {}
+                }
                 function renderPagination(p) {
-                    var bar = document.getElementById('pg-bar');
-                    if (p.totalElements === 0) { bar.style.display = 'none'; return; }
-                    bar.style.display = 'flex';
-                    var from = p.number * p.size + 1, to = Math.min(from + p.size - 1, p.totalElements);
-                    document.getElementById('pg-info').textContent = 'Showing ' + from + '–' + to + ' of ' + p.totalElements;
-                    document.getElementById('pg-prev').disabled = p.first;
-                    document.getElementById('pg-next').disabled = p.last;
-                    var nums = document.getElementById('pg-nums'); nums.innerHTML = '';
-                    var s = Math.max(0, p.number - 2), e = Math.min(p.totalPages - 1, s + 4);
-                    for (var i = s; i <= e; i++) {
-                        (function (pg) {
-                            var b = document.createElement('button');
-                            b.className = 'pg-btn' + (pg === p.number ? ' on' : '');
-                            b.textContent = pg + 1;
-                            b.addEventListener('click', function () { S.page = pg; loadList(); });
-                            nums.appendChild(b);
-                        })(i);
-                    }
+                    renderSmartPagination(p, function (pg) {
+                        S.page = pg;
+                        var tbl = document.querySelector('.tbl-wrap');
+                        if (tbl) tbl.scrollTop = 0;
+                        loadList();
+                    });
                 }
                 function bindPagination() {
-                    document.getElementById('pg-prev').addEventListener('click', function () { if (S.page > 0) { S.page--; loadList(); } });
-                    document.getElementById('pg-next').addEventListener('click', function () { S.page++; loadList(); });
+                    // Pagination click and direct page search handlers are managed by renderSmartPagination
                 }
                 function bindSearch() {
                     document.getElementById('search').addEventListener('input', debounce(function (e) {

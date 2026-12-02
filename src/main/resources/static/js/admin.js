@@ -77,16 +77,40 @@ function debounce(fn, ms) {
 }
 
 /* ── Helpers ── */
+function parseDateValue(s) {
+    if (!s) return null;
+    if (s instanceof Date) return isNaN(s.getTime()) ? null : s;
+    if (Array.isArray(s) && s.length >= 3) {
+        var arrDate = new Date(s[0], (s[1] || 1) - 1, s[2] || 1, s[3] || 0, s[4] || 0, s[5] || 0);
+        return isNaN(arrDate.getTime()) ? null : arrDate;
+    }
+    if (typeof s === 'number') {
+        var numDate = new Date(s);
+        return isNaN(numDate.getTime()) ? null : numDate;
+    }
+    var raw = String(s).trim();
+    if (!raw) return null;
+    // Normalize space-separated SQL datetime 'YYYY-MM-DD HH:mm:ss' to ISO-like form
+    var normalized = raw.replace(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})/, '$1T$2');
+    var d = new Date(normalized);
+    return isNaN(d.getTime()) ? null : d;
+}
 function fmtDate(s) {
-    if (!s) return '—';
-    var d = new Date(s);
+    var d = parseDateValue(s);
+    if (!d) return s ? String(s) : '—';
     return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 function fmtDT(s) {
-    if (!s) return '—';
-    var d = new Date(s);
+    var d = parseDateValue(s);
+    if (!d) return s ? String(s) : '—';
     return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
         + ' ' + d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+}
+function fmtChatDT(s) {
+    var d = parseDateValue(s);
+    if (!d) return s ? String(s) : '';
+    return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+        + ', ' + d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
 }
 function maskMob(m) {
     if (!m) return '—';
@@ -103,11 +127,32 @@ function esc(s) {
 function statusLabel(s) {
     return {
         URGENT: 'Urgent', MEDIUM: '1–2 Months', LONG_TERM: '3–12 Months',
-        UNASSIGNED: 'Unassigned', ASSIGNED: 'Assigned',
+        UNASSIGNED: 'Unassigned', ASSIGNED: 'Assigned', PENDING: 'Pending',
         NOT_INTERESTED: 'Not Interested', CANCELLED: 'Cancelled',
         POSTPONED: 'Postponed', WORK_STARTED: 'Work Started', SITE_FINAL: 'Site Final',
         INTERESTED: 'Interested'
     }[s] || s;
+}
+function setSelectOptionSafe(selectEl, val) {
+    if (!selectEl) return;
+    if (val == null || val === '' || val === 'null' || val === 'undefined') {
+        var hasEmpty = Array.prototype.some.call(selectEl.options, function (o) { return o.value === ''; });
+        if (hasEmpty) {
+            selectEl.value = '';
+        } else {
+            selectEl.selectedIndex = -1;
+        }
+        return;
+    }
+    var target = String(val);
+    var exists = Array.prototype.some.call(selectEl.options, function (o) { return o.value === target; });
+    if (!exists) {
+        var opt = document.createElement('option');
+        opt.value = target;
+        opt.textContent = statusLabel(target) || target;
+        selectEl.appendChild(opt);
+    }
+    selectEl.value = target;
 }
 function rowCls(s) {
     return s === 'URGENT' ? 'tr-urgent' : s === 'MEDIUM' ? 'tr-medium' : '';
@@ -472,10 +517,13 @@ var DetailPopup = (function () {
         if (typeof window.searchContractors === 'function') window.searchContractors();
         if (typeof window.searchLeads === 'function') window.searchLeads();
         if (typeof window.loadTracking === 'function') window.loadTracking();
+        if (typeof window.loadWorkTracking === 'function') window.loadWorkTracking();
         if (typeof window.loadFollowups === 'function') window.loadFollowups();
+        if (typeof window.refreshFollowUps === 'function') window.refreshFollowUps();
         if (typeof window.loadEmployees === 'function') window.loadEmployees();
         if (typeof window.loadContractors === 'function') window.loadContractors();
         if (typeof window.loadLeads === 'function') window.loadLeads();
+        if (typeof window.loadLeadQueue === 'function') window.loadLeadQueue();
 
         // Highlight and scroll to the row after lists have re-rendered
         if (lastOpenedId && lastOpenedType) {
@@ -578,7 +626,7 @@ if (window.self !== window.top) {
 document.addEventListener('keydown', function(e) {
     if (e.key === 'Enter') {
         var target = e.target;
-        if (target.id === 'notifSearchInput' || target.id === 'universalSearchInput') return;
+        if (target.id === 'notifSearchInput' || target.id === 'universalSearchInput' || target.classList.contains('pg-jump-input')) return;
         // Only apply to input fields (except buttons) and selects
         if (target.tagName === 'INPUT' || target.tagName === 'SELECT') {
             e.preventDefault();
@@ -653,8 +701,9 @@ document.addEventListener('keydown', function(e) {
     });
 
     function formatTimeAgo(dateString) {
-        var date = new Date(dateString);
-        var seconds = Math.floor((new Date() - date) / 1000);
+        var date = parseDateValue(dateString);
+        if (!date) return '';
+        var seconds = Math.max(0, Math.floor((new Date() - date) / 1000));
         var interval = seconds / 31536000;
         if (interval > 1) return Math.floor(interval) + " years ago";
         interval = seconds / 2592000;
@@ -698,7 +747,11 @@ document.addEventListener('keydown', function(e) {
                     }
 
                     var initials = (m.contractorName || 'C').charAt(0).toUpperCase();
+                    var exactDT = fmtChatDT(m.createdAt);
                     var timeStr = formatTimeAgo(m.createdAt);
+                    var stampHtml = exactDT
+                        ? (esc(exactDT) + (timeStr ? ' &middot; ' + esc(timeStr) : ''))
+                        : esc(timeStr);
                     
                     var districtStr = m.district ? m.district : 'Unknown';
                     var stateStr = m.state ? m.state : 'Unknown';
@@ -714,7 +767,7 @@ document.addEventListener('keydown', function(e) {
                             '    <div style="font-size: 13px; font-weight: 600; color: #1e293b; margin-bottom: 2px;">' + esc(cName) + ' <span style="font-weight: 400; color: #64748b;">(' + esc(locationStr) + ')</span></div>' +
                             '    <div style="font-size: 12px; color: #64748b; margin-bottom: 2px;">Lead #' + m.leadId + ' <span style="font-weight: 400;">(' + esc(custName) + ')</span></div>' +
                             '    <div style="font-size: 13px; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 4px;">' + esc(m.message) + '</div>' +
-                            '    <div style="font-size: 11px; color: #94a3b8;">' + timeStr + '</div>' +
+                            '    <div style="font-size: 11px; color: #94a3b8;">' + stampHtml + '</div>' +
                             '  </div>' +
                             '</div>';
                 });
@@ -785,3 +838,416 @@ document.addEventListener('keydown', function(e) {
         });
     }
 })();
+
+/* ── Smart Pagination with Direct Page Number Search ── */
+function renderSmartPagination(p, onPageChange, opts) {
+    opts = opts || {};
+    var bar = document.getElementById(opts.barId || 'pg-bar');
+    if (!bar) return;
+    if (!p || !p.totalElements) {
+        bar.style.display = 'none';
+        return;
+    }
+    bar.style.display = 'flex';
+
+    var totalPages = Math.max(1, p.totalPages || 1);
+    var cur = p.number || 0;
+    var size = p.size || 20;
+    var from = cur * size + 1;
+    var to = Math.min(from + size - 1, p.totalElements);
+
+    var infoEl = document.getElementById(opts.infoId || 'pg-info');
+    if (infoEl) {
+        infoEl.innerHTML = 'Showing ' + from + '–' + to + ' of ' + p.totalElements +
+            ' <span class="muted" style="margin-left:6px;">(Page <strong>' + (cur + 1) + '</strong> of ' + totalPages + ')</span>';
+    }
+
+    var prevBtn = document.getElementById(opts.prevId || 'pg-prev');
+    var nextBtn = document.getElementById(opts.nextId || 'pg-next');
+    if (prevBtn) {
+        prevBtn.disabled = !!p.first || cur <= 0;
+        prevBtn.onclick = function () { if (cur > 0) onPageChange(cur - 1); };
+    }
+    if (nextBtn) {
+        nextBtn.disabled = !!p.last || cur >= totalPages - 1;
+        nextBtn.onclick = function () { if (cur < totalPages - 1) onPageChange(cur + 1); };
+    }
+
+    var nums = document.getElementById(opts.numsId || 'pg-nums');
+    if (nums) {
+        nums.innerHTML = '';
+        var s = Math.max(0, cur - 2);
+        var e = Math.min(totalPages - 1, s + 4);
+        if (e - s < 4) {
+            s = Math.max(0, e - 4);
+        }
+
+        function appendPageBtn(pg) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'pg-btn' + (pg === cur ? ' on' : '');
+            b.textContent = pg + 1;
+            b.addEventListener('click', function () {
+                if (pg !== cur) onPageChange(pg);
+            });
+            nums.appendChild(b);
+        }
+
+        function appendEllipsis() {
+            var span = document.createElement('span');
+            span.className = 'pg-ellipsis';
+            span.textContent = '...';
+            nums.appendChild(span);
+        }
+
+        if (s > 0) {
+            appendPageBtn(0);
+            if (s > 1) appendEllipsis();
+        }
+        for (var i = s; i <= e; i++) {
+            appendPageBtn(i);
+        }
+        if (e < totalPages - 1) {
+            if (e < totalPages - 2) appendEllipsis();
+            appendPageBtn(totalPages - 1);
+        }
+    }
+
+    var jumpWrap = bar.querySelector('.pg-jump');
+    if (!jumpWrap) {
+        jumpWrap = document.createElement('div');
+        jumpWrap.className = 'pg-jump';
+        jumpWrap.innerHTML =
+            '<span class="pg-jump-lbl">Go to page:</span>' +
+            '<input type="number" class="pg-jump-input" min="1" placeholder="Page #" aria-label="Go to page number">' +
+            '<button type="button" class="pg-jump-btn">Go</button>';
+        bar.appendChild(jumpWrap);
+    }
+    jumpWrap.style.display = 'inline-flex';
+
+    var inputEl = jumpWrap.querySelector('.pg-jump-input');
+    var goBtn = jumpWrap.querySelector('.pg-jump-btn');
+    inputEl.max = totalPages;
+    inputEl.placeholder = totalPages > 1 ? ('1–' + totalPages) : '1';
+    inputEl.title = 'Enter page number (1 to ' + totalPages + ')';
+
+    function doJump() {
+        var raw = (inputEl.value || '').trim();
+        var targetPage = parseInt(raw, 10);
+        if (!raw || isNaN(targetPage) || targetPage < 1 || targetPage > totalPages) {
+            Toast.warn('Enter a page number between 1 and ' + totalPages);
+            inputEl.focus();
+            inputEl.select();
+            return;
+        }
+        inputEl.value = '';
+        if (targetPage - 1 !== cur) {
+            onPageChange(targetPage - 1);
+        }
+    }
+
+    inputEl.onkeydown = function (e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            e.stopPropagation();
+            doJump();
+        }
+    };
+    goBtn.onclick = doJump;
+}
+
+/* ── Smart Back Navigation State Helper for Lead Pages ── */
+var LeadNav = (function () {
+    function saveReturnContext(url, label) {
+        try {
+            if (url) sessionStorage.setItem('leads_return_url', url);
+            if (label) sessionStorage.setItem('leads_return_label', label);
+        } catch (e) {}
+    }
+
+    function clearLeadListState() {
+        try {
+            sessionStorage.removeItem('leads_state');
+            sessionStorage.removeItem('leads_scroll');
+            sessionStorage.removeItem('leads_last_lead_id');
+            sessionStorage.removeItem('leads_last_url');
+            sessionStorage.removeItem('leads_return_url');
+            sessionStorage.removeItem('leads_return_label');
+        } catch (e) {}
+    }
+
+    function clearMatchingState() {
+        try {
+            sessionStorage.removeItem('matching_state');
+            sessionStorage.removeItem('matching_scroll');
+            sessionStorage.removeItem('matching_last_lead_id');
+            sessionStorage.removeItem('leads_return_url');
+            sessionStorage.removeItem('leads_return_label');
+        } catch (e) {}
+    }
+
+    return {
+        saveReturnContext: saveReturnContext,
+        clearLeadListState: clearLeadListState,
+        clearMatchingState: clearMatchingState
+    };
+})();
+
+/* ── Assigned / Matched Contractor Inactive Status Display Helpers ── */
+function resolveContractorInactiveReason(item, fallbackAssignment) {
+    if (item && item.contractorStatusReason) return item.contractorStatusReason;
+    if (fallbackAssignment && fallbackAssignment.contractorStatusReason) return fallbackAssignment.contractorStatusReason;
+    var st = (item && item.contractorStatus) || (fallbackAssignment && fallbackAssignment.contractorStatus) || '';
+    if (st === 'SUBSCRIPTION_EXPIRED') return 'Pack Expired';
+    if (st === 'BLOCKED') return 'Banned';
+    if (st === 'DEACTIVATED') return 'Deactive';
+    if (st === 'NOT_REGISTERED') return 'Not Registered';
+    if (st === 'PENDING_APPROVAL') return 'Pending Approval';
+    return '';
+}
+
+function formatContractorDisplayText(name, inactiveReason) {
+    var base = name || 'Unknown';
+    return inactiveReason ? (base + ' [' + inactiveReason + ']') : base;
+}
+
+function renderNewContractorTagHtml(item, fallbackAssignment) {
+    var inactiveReason = resolveContractorInactiveReason(item, fallbackAssignment);
+    if (inactiveReason) return '';
+    var isNew = !!(
+        (item && item.isNewContractor === true) ||
+        (fallbackAssignment && fallbackAssignment.isNewContractor === true)
+    );
+    if (!isNew) return '';
+    return '<span class="badge-new-contractor" style="display:inline-flex;align-items:center;background:#16a34a;color:#ffffff;border:1px solid #15803d;font-size:9.5px;font-weight:700;padding:1px 6px;border-radius:999px;line-height:1.2;flex-shrink:0;" title="Registered within last 1 month">New</span>';
+}
+
+/* ── Work Month/Year Standardization & Dropdown Picker Helpers ── */
+function parseWorkMonthYearStr(raw) {
+    if (!raw) return null;
+    var clean = String(raw).trim();
+    if (!clean) return null;
+
+    function expandYr(tok) {
+        var n = parseInt(tok, 10);
+        if (String(tok).length === 2) return n >= 80 ? (1900 + n) : (2000 + n);
+        return n;
+    }
+    function validYM(m, y) {
+        if (isNaN(m) || isNaN(y) || m < 1 || m > 12 || y < 1980 || y > 2099) return null;
+        return { month: m, year: y };
+    }
+
+    // MM/YYYY, M/YYYY, MM/YY, M/YY, -, ., space
+    var match = clean.match(/^(\d{1,2})\s*[/\-.\s]\s*(\d{2}|\d{4})$/);
+    if (match) return validYM(parseInt(match[1], 10), expandYr(match[2]));
+
+    // YYYY-MM, YYYY/M, YYYY.MM
+    match = clean.match(/^(\d{4})\s*[/\-.\s]\s*(\d{1,2})$/);
+    if (match) return validYM(parseInt(match[2], 10), parseInt(match[1], 10));
+
+    // YYYY-MM-DD
+    match = clean.match(/^(\d{4})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{1,2})$/);
+    if (match) return validYM(parseInt(match[2], 10), parseInt(match[1], 10));
+
+    // DD/MM/YYYY or DD/MM/YY
+    match = clean.match(/^(\d{1,2})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{2}|\d{4})$/);
+    if (match) return validYM(parseInt(match[2], 10), expandYr(match[3]));
+
+    // Month Name + Year ("May 24", "June 2026", "Sept-2025")
+    var fullM = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+    var shortM = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+    var lower = clean.toLowerCase();
+    for (var i = 0; i < 12; i++) {
+        var prefixes = i === 8 ? [fullM[i], 'sept', shortM[i]] : [fullM[i], shortM[i]];
+        for (var pIdx = 0; pIdx < prefixes.length; pIdx++) {
+            var tok = prefixes[pIdx];
+            if (lower.indexOf(tok) === 0) {
+                var after = lower.substring(tok.length);
+                if (after.length > 0 && /[a-z]/i.test(after.charAt(0))) continue;
+                var yrPart = after.replace(/^[\s,/.\-]+/, '').trim();
+                if (/^(\d{2}|\d{4})$/.test(yrPart)) {
+                    return validYM(i + 1, expandYr(yrPart));
+                }
+            }
+        }
+    }
+    return null;
+}
+
+function normalizeWorkDateStr(raw) {
+    if (!raw) return '';
+    var p = parseWorkMonthYearStr(raw);
+    if (p) {
+        return String(p.month).padStart(2, '0') + '/' + String(p.year);
+    }
+    return String(raw).trim();
+}
+
+function initWorkMonthPicker(inputId) {
+    var input = document.getElementById(inputId);
+    if (!input || !input.parentNode || input.dataset.wmInitialized === '1') return;
+    input.dataset.wmInitialized = '1';
+
+    var initialVal = input.value || '';
+    input.type = 'hidden';
+
+    var wrap = document.createElement('div');
+    wrap.id = inputId + '-picker';
+    wrap.style.display = 'flex';
+    wrap.style.gap = '8px';
+    wrap.style.alignItems = 'center';
+
+    var mSel = document.createElement('select');
+    mSel.id = inputId + '-month';
+    mSel.className = 'form-input';
+    mSel.style.flex = '1';
+    mSel.style.minWidth = '0';
+    mSel.setAttribute('aria-label', 'Work Month');
+
+    var months = [
+        ['', 'Month'],
+        ['01', '01 - Jan'], ['02', '02 - Feb'], ['03', '03 - Mar'], ['04', '04 - Apr'],
+        ['05', '05 - May'], ['06', '06 - Jun'], ['07', '07 - Jul'], ['08', '08 - Aug'],
+        ['09', '09 - Sep'], ['10', '10 - Oct'], ['11', '11 - Nov'], ['12', '12 - Dec']
+    ];
+    months.forEach(function (pair) {
+        var opt = document.createElement('option');
+        opt.value = pair[0];
+        opt.textContent = pair[1];
+        mSel.appendChild(opt);
+    });
+
+    var ySel = document.createElement('select');
+    ySel.id = inputId + '-year';
+    ySel.className = 'form-input';
+    ySel.style.width = '105px';
+    ySel.style.flexShrink = '0';
+    ySel.setAttribute('aria-label', 'Work Year');
+
+    var yEmpty = document.createElement('option');
+    yEmpty.value = '';
+    yEmpty.textContent = 'Year';
+    ySel.appendChild(yEmpty);
+
+    var curYear = new Date().getFullYear();
+    for (var y = 2020; y <= curYear + 5; y++) {
+        var yOpt = document.createElement('option');
+        yOpt.value = String(y);
+        yOpt.textContent = String(y);
+        ySel.appendChild(yOpt);
+    }
+
+    function sync() {
+        var mm = mSel.value;
+        var yy = ySel.value;
+        input.value = (mm && yy) ? (mm + '/' + yy) : '';
+        var errEl = document.getElementById(inputId.replace(/^f-/, 'e-'));
+        if (errEl) errEl.textContent = '';
+    }
+
+    mSel.addEventListener('change', sync);
+    ySel.addEventListener('change', sync);
+
+    wrap.appendChild(mSel);
+    wrap.appendChild(ySel);
+    input.parentNode.insertBefore(wrap, input.nextSibling);
+
+    if (initialVal) {
+        setWorkMonthPickerValue(inputId, initialVal);
+    }
+}
+
+function setWorkMonthPickerValue(inputId, rawVal) {
+    var input = document.getElementById(inputId);
+    if (!input) return;
+    var mSel = document.getElementById(inputId + '-month');
+    var ySel = document.getElementById(inputId + '-year');
+    var parsed = parseWorkMonthYearStr(rawVal);
+
+    if (!mSel || !ySel) {
+        input.value = parsed ? (String(parsed.month).padStart(2, '0') + '/' + parsed.year) : (rawVal || '');
+        return;
+    }
+
+    if (parsed) {
+        var mm = String(parsed.month).padStart(2, '0');
+        var yy = String(parsed.year);
+        var hasYear = false;
+        for (var i = 0; i < ySel.options.length; i++) {
+            if (ySel.options[i].value === yy) {
+                hasYear = true;
+                break;
+            }
+        }
+        if (!hasYear) {
+            var opt = document.createElement('option');
+            opt.value = yy;
+            opt.textContent = yy;
+            ySel.appendChild(opt);
+        }
+        mSel.value = mm;
+        ySel.value = yy;
+        input.value = mm + '/' + yy;
+    } else {
+        mSel.value = '';
+        ySel.value = '';
+        input.value = '';
+    }
+}
+
+function isWorkMonthPickerHalfSelected(inputId) {
+    var mSel = document.getElementById(inputId + '-month');
+    var ySel = document.getElementById(inputId + '-year');
+    if (!mSel || !ySel) return false;
+    return Boolean((mSel.value && !ySel.value) || (!mSel.value && ySel.value));
+}
+
+function getMatchAssignmentStatusBadge(assignment, multiline) {
+    if (!assignment) {
+        return multiline
+            ? '<span class="badge" style="background:#f1f5f9; color:#64748b; font-size:9px; padding:1px 4px; border-radius:4px; line-height: 1;">Pending</span>'
+            : '';
+    }
+    var marginAttr = multiline ? '' : 'margin-left:auto;flex-shrink:0;';
+    var fontSz = multiline ? '9px' : '9.5px';
+    var extraBr = multiline ? ' border-radius:4px;' : '';
+    if (assignment.assignmentStatus === 'ACCEPTED') {
+        var sep = multiline ? '<br>' : ' ';
+        var actionTxt = assignment.contractorAction
+            ? (multiline ? sep + esc(assignment.contractorAction) : ' (' + esc(assignment.contractorAction) + ')')
+            : '';
+        return '<span class="badge" style="background:#dcfce7;color:#15803d;font-size:' + fontSz + ';padding:1px 4px;' + marginAttr + extraBr + ' line-height: 1;">Accepted' + actionTxt + '</span>';
+    }
+    if (assignment.assignmentStatus === 'EXPIRED') {
+        return '<span class="badge" style="background:#fef2f2;color:#991b1b;font-size:' + fontSz + ';padding:1px 4px;' + marginAttr + extraBr + ' line-height: 1;">Expired</span>';
+    }
+    return '<span class="badge" style="background:#fee2e2;color:#991b1b;font-size:' + fontSz + ';padding:1px 4px;' + marginAttr + extraBr + ' line-height: 1;">Sent</span>';
+}
+
+function renderMatchActionButtons(opts) {
+    var compact = !!opts.compact;
+    var height = compact ? '22px' : '26px';
+    var pad = compact ? '2px 6px' : '3px 8px';
+    var fontSz = compact ? '10px' : '10.5px';
+    var mb = compact ? ' margin-bottom:0;' : '';
+    var hasUnassign = !!(opts.isSent && opts.assignmentId && opts.onUnassignExpr);
+
+    var sendHtml;
+    if (opts.isUnavailable) {
+        var titleTxt = opts.inactiveReason ? ('Contractor unavailable (' + esc(opts.inactiveReason) + ')') : 'Contractor unavailable';
+        sendHtml = '<button type="button" disabled class="btn btn-outline btn-xs" style="color:#dc2626; border-color:#fca5a5; opacity:0.7; cursor:not-allowed; padding:' + pad + '; font-size:' + fontSz + '; width:' + (hasUnassign ? 'auto' : '100%') + '; flex:1; justify-content:center; height:' + height + '; line-height:1;' + mb + '" title="' + titleTxt + '">Unavailable</button>';
+    } else {
+        var btnText = opts.isSent ? 'Send Again' : 'Send';
+        var btnClass = opts.isSent ? 'btn btn-outline btn-xs' : 'btn btn-primary btn-xs';
+        sendHtml = '<button onclick="' + opts.onSendExpr + '" class="' + btnClass + '" style="padding:' + pad + '; font-size:' + fontSz + '; width:' + (hasUnassign ? 'auto' : '100%') + '; flex:1; justify-content:center; height:' + height + '; line-height:1;' + mb + '">' + btnText + '</button>';
+    }
+
+    if (hasUnassign) {
+        return '<div style="display:flex; gap:4px; width:100%;">'
+            + sendHtml
+            + '<button onclick="' + opts.onUnassignExpr + '" class="btn btn-outline btn-xs" style="color:#ef4444; border-color:#fca5a5; padding:' + pad + '; font-size:' + fontSz + '; justify-content:center; height:' + height + '; line-height:1;' + mb + '" title="Recall/Unassign">Unassign</button>'
+            + '</div>';
+    }
+    return sendHtml;
+}

@@ -232,14 +232,13 @@ public class LeadAssignmentService {
         a.setContractorNote(reason);
         assignRepo.save(a);
 
-        // Reset Lead status
+        // Preserve existing lead status when contractor rejects (do not auto-convert to HOT)
         Lead lead = a.getLead();
-        LeadStatus oldStatus = lead.getStatus();
-        lead.setStatus(LeadStatus.HOT);
+        LeadStatus existingStatus = lead.getStatus();
         lead.setAssignmentStatus(AssignmentStatus.UNASSIGNED);
         leadRepo.save(lead);
 
-        recordHistory(lead, oldStatus, LeadStatus.HOT, "Lead rejected by contractor. Reason: " + reason,
+        recordHistory(lead, existingStatus, existingStatus, "Lead rejected by contractor. Reason: " + reason,
                 "CONTRACTOR");
 
         return AssignmentResponse.from(a, false);
@@ -389,13 +388,13 @@ public class LeadAssignmentService {
 
         if (active == 0) {
             Lead lead = a.getLead();
-            lead.setStatus(LeadStatus.HOT);
+            LeadStatus existingStatus = lead.getStatus();
             lead.setAssignmentStatus(AssignmentStatus.UNASSIGNED);
             leadRepo.save(lead);
 
             recordHistory(lead,
-                    null, // Use null or keep current status if not changing
-                    LeadStatus.HOT,
+                    existingStatus,
+                    existingStatus,
                     "Assignment recalled",
                     currentUser());
         } else {
@@ -427,13 +426,13 @@ public class LeadAssignmentService {
                     Arrays.asList(AssignmentStatus.SEND, AssignmentStatus.ACCEPTED));
 
             if (active == 0) {
-                lead.setStatus(LeadStatus.HOT);
+                LeadStatus existingStatus = lead.getStatus();
                 lead.setAssignmentStatus(AssignmentStatus.UNASSIGNED);
                 leadRepo.save(lead);
 
                 recordHistory(lead,
-                        null,
-                        LeadStatus.HOT,
+                        existingStatus,
+                        existingStatus,
                         "Auto expired",
                         "SYSTEM");
             } else {

@@ -154,6 +154,15 @@ public interface LeadRepository extends JpaRepository<Lead, Long> {
                         @Param("districts") List<String> districts);
 
         @Query("SELECT l FROM Lead l WHERE " +
+                        "LOWER(TRIM(l.workDate)) IN :variants AND " +
+                        "(:allDistricts = true OR l.district IN :districts) " +
+                        "ORDER BY l.id DESC")
+        List<Lead> findByWorkDateIn(
+                        @Param("variants") List<String> variants,
+                        @Param("allDistricts") boolean allDistricts,
+                        @Param("districts") List<String> districts);
+
+        @Query("SELECT l FROM Lead l WHERE " +
                         "l.workDate IS NOT NULL AND l.workDate != '' AND " +
                         "(:allDistricts = true OR l.district IN :districts) " +
                         "ORDER BY l.workDate DESC, l.id DESC")

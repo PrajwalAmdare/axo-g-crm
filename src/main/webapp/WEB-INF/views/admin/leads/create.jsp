@@ -194,8 +194,9 @@
                                          </div>
 
                                          <div class="form-row">
-                                             <label class="form-label">Work Month (MM/YYYY)</label>
+                                             <label class="form-label">Work Month / Year (MM/YYYY)</label>
                                              <input type="text" id="f-workdate" class="form-input" placeholder="e.g. 05/2024">
+                                             <div class="form-err" id="e-workdate"></div>
                                          </div>
 
                                          <!-- SECTION 3: Location -->
@@ -669,7 +670,7 @@
                 }
 
                 function clearErrs() {
-                     ['name', 'mobile', 'work', 'pin', 'district', 'state', 'address', 'area-locality'].forEach(function (k) { setErr(k, ''); });
+                     ['name', 'mobile', 'work', 'pin', 'district', 'state', 'address', 'area-locality', 'workdate'].forEach(function (k) { setErr(k, ''); });
                      var b = document.getElementById('form-err');
                      b.style.display = 'none'; b.textContent = '';
                  }
@@ -695,6 +696,11 @@
                          ok = false; 
                      } else if (!v('lat') || !v('lng')) {
                          setErr('area-locality', 'Please select an area/locality from suggestions or search to get coordinates.');
+                         ok = false;
+                     }
+
+                     if (typeof isWorkMonthPickerHalfSelected === 'function' && isWorkMonthPickerHalfSelected('f-workdate')) {
+                         setErr('workdate', 'Select both Month and Year');
                          ok = false;
                      }
                      
@@ -742,6 +748,9 @@
 
                  // Close on backdrop click
                  document.addEventListener('DOMContentLoaded', function() {
+                     if (typeof initWorkMonthPicker === 'function') {
+                         initWorkMonthPicker('f-workdate');
+                     }
                      document.getElementById('dup-modal-overlay').addEventListener('click', function(e) {
                          if (e.target === this) dismissDupModal();
                      });

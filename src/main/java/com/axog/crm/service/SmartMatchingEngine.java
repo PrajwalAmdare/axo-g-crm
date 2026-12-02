@@ -3,9 +3,13 @@ package com.axog.crm.service;
 import com.axog.crm.dto.response.MatchedContractorResponse;
 import com.axog.crm.entity.Contractor;
 import com.axog.crm.entity.Lead;
+import com.axog.crm.entity.LeadAssignment;
+import com.axog.crm.enums.AssignmentStatus;
+import com.axog.crm.enums.ContractorStatus;
 import com.axog.crm.enums.PackagePlan;
 import com.axog.crm.exception.ResourceNotFoundException;
 import com.axog.crm.repository.ContractorRepository;
+import com.axog.crm.repository.LeadAssignmentRepository;
 import com.axog.crm.repository.LeadRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
@@ -29,19 +33,78 @@ public class SmartMatchingEngine {
     private GoogleMapsService googleMapsService;
     @Autowired
     private SettingsService settingsService;
+    @Autowired
+    private LeadAssignmentRepository assignRepo;
 
     @Transactional(readOnly = true)
     public List<MatchedContractorResponse> getMatchedContractors(Long leadId, String status) {
         Lead lead = leadRepo.findById(leadId)
                 .orElseThrow(() -> new ResourceNotFoundException("Lead", "id", leadId));
 
-        return matchByPincodeAndDistrict(
+        Double leadLat = lead.getLatitude() != null ? lead.getLatitude().doubleValue() : null;
+        Double leadLng = lead.getLongitude() != null ? lead.getLongitude().doubleValue() : null;
+
+        List<MatchedContractorResponse> matched = matchByPincodeAndDistrict(
                 lead.getPincode(),
                 lead.getDistrict(),
                 lead.getConstructionWork(),
-                lead.getLatitude() != null ? lead.getLatitude().doubleValue() : null,
-                lead.getLongitude() != null ? lead.getLongitude().doubleValue() : null,
+                leadLat,
+                leadLng,
                 status);
+
+        if (assignRepo == null) {
+            return matched;
+        }
+
+        List<LeadAssignment> assignments = assignRepo.findByLeadIdOrderByCreatedAtDesc(leadId);
+        if (assignments == null || assignments.isEmpty()) {
+            return matched;
+        }
+
+        Set<Long> matchedIds = new HashSet<>();
+        for (MatchedContractorResponse m : matched) {
+            if (m.getId() != null) {
+                matchedIds.add(m.getId());
+            }
+        }
+
+        Set<Long> activeAssignedIds = new HashSet<>();
+        List<MatchedContractorResponse> missingAssigned = new ArrayList<>();
+        Set<Long> seenMissing = new HashSet<>();
+        boolean unrestrictedStatus = (status == null || status.trim().isEmpty());
+
+        for (LeadAssignment a : assignments) {
+            if (a.getStatus() == AssignmentStatus.RECALLED || a.getContractor() == null) {
+                continue;
+            }
+            Contractor c = a.getContractor();
+            Long cid = c.getId();
+            activeAssignedIds.add(cid);
+
+            if (!matchedIds.contains(cid) && seenMissing.add(cid)) {
+                ContractorStatus effStatus = c.getEffectiveStatus();
+                if (unrestrictedStatus || (effStatus != null && effStatus.name().equalsIgnoreCase(status.trim()))) {
+                    ScoredContractor sc = calculateScore(c, leadLat, leadLng, lead.getPincode(), lead.getConstructionWork());
+                    MatchedContractorResponse r = buildMatchedResponseForLead(sc, lead.getDistrict());
+                    r.setAlreadyAssigned(true);
+                    missingAssigned.add(r);
+                }
+            }
+        }
+
+        for (MatchedContractorResponse m : matched) {
+            m.setAlreadyAssigned(activeAssignedIds.contains(m.getId()));
+        }
+
+        if (missingAssigned.isEmpty()) {
+            return matched;
+        }
+
+        // Surface already-assigned inactive contractors (expired pack / banned / deactivated) first so admins see them clearly
+        List<MatchedContractorResponse> combined = new ArrayList<>(missingAssigned.size() + matched.size());
+        combined.addAll(missingAssigned);
+        combined.addAll(matched);
+        return combined;
     }
 
     /**
@@ -61,22 +124,24 @@ public class SmartMatchingEngine {
 
         final String leadDistrict = district;
         return scored.stream()
-                .map(s -> {
-                    MatchedContractorResponse r = toResponse(s.contractor, s.distanceKm, s.totalScore, s.roadDuration, s.isRoadDistance);
-                    // If contractor matched via serviceDistricts (their primary district is different
-                    // from the lead's district), hide the distance — showing distance from their home
-                    // district to the lead would be misleading since they've explicitly opted into
-                    // serving this district.
-                    if (leadDistrict != null && !leadDistrict.isEmpty()
-                            && s.contractor.getDistrict() != null
-                            && !s.contractor.getDistrict().equalsIgnoreCase(leadDistrict)
-                            && isServiceDistrictMatch(s.contractor.getServiceDistricts(), leadDistrict)) {
-                        r.setDistanceKm(null);
-                        r.setRoadDuration(null);
-                    }
-                    return r;
-                })
+                .map(s -> buildMatchedResponseForLead(s, leadDistrict))
                 .collect(Collectors.toList());
+    }
+
+    private MatchedContractorResponse buildMatchedResponseForLead(ScoredContractor s, String leadDistrict) {
+        MatchedContractorResponse r = toResponse(s.contractor, s.distanceKm, s.totalScore, s.roadDuration, s.isRoadDistance);
+        // If contractor matched via serviceDistricts (their primary district is different
+        // from the lead's district), hide the distance — showing distance from their home
+        // district to the lead would be misleading since they've explicitly opted into
+        // serving this district.
+        if (leadDistrict != null && !leadDistrict.isEmpty()
+                && s.contractor.getDistrict() != null
+                && !s.contractor.getDistrict().equalsIgnoreCase(leadDistrict)
+                && isServiceDistrictMatch(s.contractor.getServiceDistricts(), leadDistrict)) {
+            r.setDistanceKm(null);
+            r.setRoadDuration(null);
+        }
+        return r;
     }
 
     @Transactional(readOnly = true)
@@ -369,6 +434,10 @@ public class SmartMatchingEngine {
                 ? (c.getContractorName() != null ? c.getContractorName() : "") + " (Lazy Profile)"
                 : c.getContractorName());
         r.setWarningLevel(c.getWarningLevel());
+        r.setContractorStatus(c.getEffectiveStatus());
+        r.setContractorStatusReason(c.getInactiveStatusReason());
+        r.setContractorAvailable(c.isAvailable());
+        r.setIsNewContractor(c.isNewContractor());
         r.setFirmName(c.getFirmName());
         
         // Match Score calculation (normalized to 0-100% based on max 100,000 pts)

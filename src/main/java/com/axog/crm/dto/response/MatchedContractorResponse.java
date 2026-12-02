@@ -1,5 +1,6 @@
 package com.axog.crm.dto.response;
 
+import com.axog.crm.enums.ContractorStatus;
 import lombok.Data;
 
 @Data
@@ -10,6 +11,11 @@ public class MatchedContractorResponse {
     private String displayName;
     private Boolean isLazy;
     private Integer warningLevel;
+    private ContractorStatus contractorStatus;
+    private String contractorStatusReason;
+    private Boolean contractorAvailable;
+    private Boolean alreadyAssigned;
+    private Boolean isNewContractor;
     private String firmName;
     private Integer matchScore;
     private String pincode;

@@ -238,7 +238,58 @@ public class Contractor {
     }
 
     @Transient
+    public ContractorStatus getEffectiveStatus() {
+        if (status == ContractorStatus.ACTIVE && !isSubscriptionActive()) {
+            return ContractorStatus.SUBSCRIPTION_EXPIRED;
+        }
+        return status;
+    }
+
+    @Transient
+    public String getInactiveStatusReason() {
+        ContractorStatus eff = getEffectiveStatus();
+        if (eff == null) {
+            return null;
+        }
+        switch (eff) {
+            case SUBSCRIPTION_EXPIRED:
+                return "Pack Expired";
+            case BLOCKED:
+                return "Banned";
+            case DEACTIVATED:
+                return "Deactive";
+            case NOT_REGISTERED:
+                return "Not Registered";
+            case PENDING_APPROVAL:
+                return "Pending Approval";
+            case ACTIVE:
+            case LAZY_PROFILE:
+            default:
+                return null;
+        }
+    }
+
+    @Transient
+    public boolean isNewContractor() {
+        if (createdAt == null) {
+            return false;
+        }
+        if (getInactiveStatusReason() != null) {
+            return false;
+        }
+        LocalDate registeredDate = createdAt.toLocalDate();
+        return !LocalDate.now().isAfter(registeredDate.plusMonths(1));
+    }
+
+    @Transient
     public boolean isAvailable() {
+        if (status == ContractorStatus.BLOCKED
+                || status == ContractorStatus.DEACTIVATED
+                || status == ContractorStatus.SUBSCRIPTION_EXPIRED
+                || status == ContractorStatus.PENDING_APPROVAL
+                || status == ContractorStatus.NOT_REGISTERED) {
+            return false;
+        }
         // Active contractors with valid subscriptions receive new leads (including lazy profiles)
         return (status == ContractorStatus.ACTIVE || status == ContractorStatus.LAZY_PROFILE || Boolean.TRUE.equals(isLazy)) && isSubscriptionActive();
     }

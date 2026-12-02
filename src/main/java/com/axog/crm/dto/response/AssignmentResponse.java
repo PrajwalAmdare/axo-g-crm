@@ -3,6 +3,7 @@ package com.axog.crm.dto.response;
 import com.axog.crm.entity.LeadAssignment;
 import com.axog.crm.enums.AssignmentStatus;
 import com.axog.crm.enums.ContractorAction;
+import com.axog.crm.enums.ContractorStatus;
 import com.axog.crm.enums.LeadStatus;
 
 import lombok.Data;
@@ -30,6 +31,10 @@ public class AssignmentResponse {
     private String           displayName;
     private Boolean          isLazy;
     private Integer          warningLevel;
+    private ContractorStatus contractorStatus;
+    private String           contractorStatusReason;
+    private Boolean          contractorAvailable;
+    private Boolean          isNewContractor;
     private AssignmentStatus assignmentStatus;
     private LeadStatus       status;
     private ContractorAction contractorAction;
@@ -101,11 +106,15 @@ public class AssignmentResponse {
             }
         }
         if (a.getContractor() != null) {
-            r.contractorId   = a.getContractor().getId();
-            r.contractorName = a.getContractor().getContractorName();
-            r.isLazy         = Boolean.TRUE.equals(a.getContractor().getIsLazy());
-            r.warningLevel   = a.getContractor().getWarningLevel();
-            r.displayName    = Boolean.TRUE.equals(a.getContractor().getIsLazy())
+            r.contractorId           = a.getContractor().getId();
+            r.contractorName         = a.getContractor().getContractorName();
+            r.isLazy                 = Boolean.TRUE.equals(a.getContractor().getIsLazy());
+            r.warningLevel           = a.getContractor().getWarningLevel();
+            r.contractorStatus       = a.getContractor().getEffectiveStatus();
+            r.contractorStatusReason = a.getContractor().getInactiveStatusReason();
+            r.contractorAvailable    = a.getContractor().isAvailable();
+            r.isNewContractor        = a.getContractor().isNewContractor();
+            r.displayName            = Boolean.TRUE.equals(a.getContractor().getIsLazy())
                     ? (a.getContractor().getContractorName() != null ? a.getContractor().getContractorName() : "") + " (Lazy Profile)"
                     : a.getContractor().getContractorName();
         }

@@ -83,7 +83,7 @@
                         <div id="lead-queue">
                             <div class="spin-wrap"><div class="spin"></div></div>
                         </div>
-                        <div class="pagination" id="pg-bar" style="display:none; justify-content: center; align-items: center; gap: 15px; margin-top: 15px; padding-bottom: 15px;">
+                        <div class="pagination" id="pg-bar" style="display:none; margin-top: 10px;">
                             <div class="pg-info" id="pg-info" style="font-size: 13px; color: #64748b;"></div>
                             <button class="pg-btn" id="pg-prev" style="padding: 4px 10px;">&#8592;</button>
                             <div id="pg-nums" style="display:flex;gap:4px"></div>
@@ -128,8 +128,9 @@
                     </tbody>
                 </table>
             </div>
-            <div class="modal-ft">
-                <button class="btn btn-outline" onclick="Modal.close('mod-lead-detail')">Close</button>
+            <div class="modal-ft" style="display:flex; justify-content: space-between; align-items:center; gap:10px;">
+                <button type="button" id="btn-mod-lead-full" class="btn btn-primary" style="display:none;" onclick="goToMatchingFullDetail()">Edit / Open Full Lead Page</button>
+                <button class="btn btn-outline" onclick="Modal.close('mod-lead-detail')" style="margin-left:auto;">Close</button>
             </div>
         </div>
     </div>
@@ -252,12 +253,108 @@
         let currentStatusTab = 'ALL';
         let currentViewMode = 'grid'; // 'grid' or 'list'
         let S = { page: 0, size: 20 };
+        let restoredFilters = { state: '', district: '' };
+        let shouldRestoreScroll = false;
+        let selectedDetailLeadId = null;
+
+        function buildMatchingUrl() {
+            const p = new URLSearchParams();
+            if (S.page > 0) p.set('page', String(S.page + 1));
+            if (currentStatusTab && currentStatusTab !== 'ALL') p.set('tab', currentStatusTab);
+            const q = (document.getElementById('filter-search')?.value || '').trim();
+            if (q) p.set('search', q);
+            const st = document.getElementById('filter-state')?.value || restoredFilters.state || '';
+            if (st) p.set('state', st);
+            const dist = document.getElementById('filter-district')?.value || restoredFilters.district || '';
+            if (dist) p.set('district', dist);
+            const from = document.getElementById('filter-date-from')?.value || '';
+            if (from) p.set('from', from);
+            const to = document.getElementById('filter-date-to')?.value || '';
+            if (to) p.set('to', to);
+            const qs = p.toString();
+            return window.location.pathname + (qs ? '?' + qs : '');
+        }
+
+        function syncMatchingUrl() {
+            const url = buildMatchingUrl();
+            try {
+                window.history.replaceState(null, '', url);
+                sessionStorage.setItem('matching_last_url', window.location.href);
+            } catch (e) {}
+        }
+
+        function highlightReturnedMatchingLead() {
+            const lastId = sessionStorage.getItem('matching_last_lead_id');
+            if (!lastId) return;
+            sessionStorage.removeItem('matching_last_lead_id');
+            const row = document.getElementById('matching-lead-row-' + lastId);
+            if (row) {
+                row.classList.remove('row-flash');
+                void row.offsetWidth;
+                row.classList.add('row-flash');
+                setTimeout(function () { row.classList.remove('row-flash'); }, 5100);
+            }
+        }
+
+        window.addEventListener('pageshow', function (e) {
+            if (e.persisted && window._matchingPageReady) {
+                const tbl = document.querySelector('#lead-queue .tbl-wrap');
+                const savedScroll = tbl ? tbl.scrollTop : 0;
+                loadLeadQueue(function () {
+                    if (tbl) tbl.scrollTop = savedScroll;
+                });
+            }
+        });
 
         document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('nav-leads-matching').classList.add('active');
             if(document.getElementById('topbar-title')) document.getElementById('topbar-title').textContent = 'Matching Engine';
+
+            // Restore page, status tab, and filters from URL params (or sessionStorage fallback)
+            const params = new URLSearchParams(window.location.search);
+            const hasUrlState = params.has('page') || params.has('tab') || params.has('status') ||
+                params.has('search') || params.has('state') || params.has('district') ||
+                params.has('from') || params.has('to');
+
+            if (hasUrlState) {
+                const pgParam = parseInt(params.get('page'), 10);
+                S.page = (!isNaN(pgParam) && pgParam > 0) ? (pgParam - 1) : 0;
+                const tabParam = (params.get('tab') || params.get('status') || 'ALL').toUpperCase();
+                if (['ALL', 'HOT', 'WARM', 'INTERESTED'].includes(tabParam)) {
+                    currentStatusTab = tabParam;
+                }
+                if (params.get('search')) document.getElementById('filter-search').value = params.get('search');
+                if (params.get('from')) document.getElementById('filter-date-from').value = params.get('from');
+                if (params.get('to')) document.getElementById('filter-date-to').value = params.get('to');
+                restoredFilters.state = params.get('state') || '';
+                restoredFilters.district = params.get('district') || '';
+            } else {
+                const savedRaw = sessionStorage.getItem('matching_state');
+                if (savedRaw) {
+                    try {
+                        const saved = JSON.parse(savedRaw);
+                        if (typeof saved.page === 'number') S.page = saved.page;
+                        if (saved.tab) currentStatusTab = saved.tab;
+                        if (saved.search) document.getElementById('filter-search').value = saved.search;
+                        if (saved.from) document.getElementById('filter-date-from').value = saved.from;
+                        if (saved.to) document.getElementById('filter-date-to').value = saved.to;
+                        restoredFilters.state = saved.state || '';
+                        restoredFilters.district = saved.district || '';
+                        shouldRestoreScroll = true;
+                    } catch (e) {}
+                }
+            }
+            sessionStorage.removeItem('matching_state');
+            if (sessionStorage.getItem('matching_scroll') || sessionStorage.getItem('matching_last_lead_id')) {
+                shouldRestoreScroll = true;
+            }
+
+            // Activate restored status tab button
+            document.querySelectorAll('.filter-tabs .tab-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-status') === currentStatusTab);
+            });
             
-            // Fetch states for filter dropdown
+            // Fetch states for filter dropdown (will restore state & district once loaded)
             loadStatesForFilter();
             
             // Wire up debounced search input
@@ -269,12 +366,11 @@
             }
             
             loadLeadQueue();
-            
-            document.getElementById('pg-prev').addEventListener('click', function () { if (S.page > 0) { S.page--; loadLeadQueue(); } });
-            document.getElementById('pg-next').addEventListener('click', function () { S.page++; loadLeadQueue(); });
+            window._matchingPageReady = true;
         });
 
-        function loadLeadQueue() {
+        function loadLeadQueue(onDone) {
+            syncMatchingUrl();
             const el = document.getElementById('lead-queue');
             el.innerHTML = '<div class="spin-wrap"><div class="spin"></div></div>';
             
@@ -290,10 +386,10 @@
             const query = (document.getElementById('filter-search').value || '').trim();
             if (query) q.append('search', query);
             
-            const stateVal = document.getElementById('filter-state').value;
+            const stateVal = document.getElementById('filter-state').value || restoredFilters.state;
             if (stateVal) q.append('stateName', stateVal);
             
-            const districtVal = document.getElementById('filter-district').value;
+            const districtVal = document.getElementById('filter-district').value || restoredFilters.district;
             if (districtVal) q.append('district', districtVal);
             
             const dateFromVal = document.getElementById('filter-date-from').value;
@@ -303,10 +399,30 @@
             if (dateToVal) q.append('toDate', dateToVal);
             
             API.get((window.CONTEXT_PATH || '') + '/api/admin/leads?' + q.toString()).then(r => {
+                if (r.data && r.data.totalPages > 0 && S.page >= r.data.totalPages) {
+                    S.page = r.data.totalPages - 1;
+                    syncMatchingUrl();
+                    loadLeadQueue(onDone);
+                    return;
+                }
                 activeLeads = r.data.content || [];
                 renderLeadsList(activeLeads);
                 renderPagination(r.data);
                 updateTabCounts();
+
+                if (shouldRestoreScroll) {
+                    const scroll = sessionStorage.getItem('matching_scroll');
+                    if (scroll) {
+                        setTimeout(function () {
+                            const tblWrap = document.querySelector('#lead-queue .tbl-wrap');
+                            if (tblWrap) tblWrap.scrollTop = parseInt(scroll, 10) || 0;
+                        }, 40);
+                    }
+                    sessionStorage.removeItem('matching_scroll');
+                    shouldRestoreScroll = false;
+                }
+                highlightReturnedMatchingLead();
+                if (typeof onDone === 'function') onDone();
             }).catch(err => {
                 el.innerHTML = '<div class="muted text-center" style="padding:20px">Failed to load leads queue: ' + err.message + '</div>';
             });
@@ -353,12 +469,37 @@
                         sel.appendChild(opt);
                     });
                 }
+                if (restoredFilters.state) {
+                    sel.value = restoredFilters.state;
+                    const opt = sel.options[sel.selectedIndex];
+                    const stateId = opt ? opt.getAttribute('data-id') : null;
+                    const targetDist = restoredFilters.district;
+                    restoredFilters.state = '';
+                    restoredFilters.district = '';
+                    if (stateId) {
+                        const dSel = document.getElementById('filter-district');
+                        API.get((window.CONTEXT_PATH || '') + '/api/location/districts/' + stateId).then(dr => {
+                            dSel.innerHTML = '<option value="">All Districts</option>';
+                            if (dr.data) {
+                                dr.data.forEach(d => {
+                                    const dOpt = document.createElement('option');
+                                    dOpt.value = d.districtName;
+                                    dOpt.textContent = d.districtName;
+                                    dSel.appendChild(dOpt);
+                                });
+                            }
+                            if (targetDist) dSel.value = targetDist;
+                        }).catch(() => {});
+                    }
+                }
             }).catch(err => {
                 console.error("Failed to load states:", err);
             });
         }
 
         function onFilterStateChange() {
+            restoredFilters.state = '';
+            restoredFilters.district = '';
             const sel = document.getElementById('filter-state');
             const opt = sel.options[sel.selectedIndex];
             const stateId = opt ? opt.getAttribute('data-id') : null;
@@ -409,10 +550,10 @@
             
             for (let i = 0; i < list.length; i++) {
                 let l = list[i];
-                let stCls = l.status === 'HOT' ? 'b-HOT' : 'b-WARM';
-                let stLbl = l.status || 'WARM';
+                let stCls = 'b-' + (l.status || 'PENDING');
+                let stLbl = (typeof statusLabel === 'function') ? statusLabel(l.status || '') : (l.status || '—');
                 
-                html += '<tr>' +
+                html += '<tr id="matching-lead-row-' + l.id + '">' +
                     '<td><a href="javascript:void(0);" onclick="openLeadDetail(' + l.id + ')" title="View Details" style="font-weight: 500;">#' + l.id + '</a></td>' +
                     '<td>' +
                         '<div class="fw">' + esc(l.customerName) + '</div>' +
@@ -437,7 +578,9 @@
                                 : '<span class="muted" style="display: inline-flex; align-items: center; gap: 3px;">📅 No Reminder <button class="btn-icon" onclick="openFollowUpModal(' + l.id + ')" style="padding: 1px; color: #6366f1; margin-bottom: 0;" title="Add Reminder"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v8"/><path d="M8 12h8"/></svg></button></span>') +
                         '</div>' +
                         (l.lastContractorName && l.lastContractorName !== '—'
-                            ? '<div class="muted xsmall" style="margin-top: 3px; color: #15803d; font-weight: 500;">👷 Assigned: ' + esc(l.lastContractorName) + (l.lastContractorAction ? ' (' + esc(l.lastContractorAction) + ')' : '') + '</div>'
+                            ? (l.lastContractorStatusReason
+                                ? '<div class="xsmall" style="margin-top: 3px; color: #dc2626; font-weight: 700;">👷 Assigned: ' + esc(l.lastContractorName) + ' [' + esc(l.lastContractorStatusReason) + ']' + (l.lastContractorAction ? ' (' + esc(l.lastContractorAction) + ')' : '') + '</div>'
+                                : '<div class="muted xsmall" style="margin-top: 3px; color: #15803d; font-weight: 500; display:flex; align-items:center; gap:5px; flex-wrap:wrap;"><span>👷 Assigned: ' + esc(l.lastContractorName) + (l.lastContractorAction ? ' (' + esc(l.lastContractorAction) + ')' : '') + '</span>' + (l.lastContractorIsNew ? renderNewContractorTagHtml({ isNewContractor: true }) : '') + '</div>')
                             : '') +
                         (l.note ? '<div class="muted xsmall lead-note" style="margin-top: 3px; padding: 2px 4px;" title="' + esc(l.note) + '">📝 ' + esc(l.note) + '</div>' : '') +
                     '</td>' +
@@ -463,7 +606,7 @@
                 '<tr><td style="padding: 10px 8px; font-weight: 600; width: 35%; border-bottom: 1px solid #e2e8f0; color: #475569;">ID</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0; font-weight: 500;">#' + l.id + '</td></tr>' +
                 '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Customer Name</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0;">' + esc(l.customerName) + '</td></tr>' +
                 '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Mobile</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0;">' + esc(l.mobile) + (l.alternativeMobile ? ' / ' + esc(l.alternativeMobile) : '') + '</td></tr>' +
-                '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Status</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0;"><span class="badge ' + (l.status === 'HOT' ? 'b-HOT' : 'b-WARM') + '">' + (l.status || 'WARM') + '</span></td></tr>' +
+                '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Status</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0;">' + badgeHtml(l.status || '') + '</td></tr>' +
                 '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Location</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0;">' + esc(l.district) + (l.pincode ? ' - ' + esc(l.pincode) : '') + (l.state ? ', ' + esc(l.state) : '') + '</td></tr>' +
                 '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Address</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0;">' + esc(l.address || '—') + '</td></tr>' +
                 '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Construction Work</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0;">' + esc(l.constructionWork || '—') + '</td></tr>' +
@@ -475,13 +618,44 @@
                 '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Created At</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0;">' + fmtDate(l.createdAt) + '</td></tr>' +
                 '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Note</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0; white-space: pre-wrap;">' + esc(l.note || '—') + '</td></tr>';
             
+            selectedDetailLeadId = id;
+            const fullBtn = document.getElementById('btn-mod-lead-full');
+            if (fullBtn) fullBtn.style.display = 'inline-flex';
             Modal.open('mod-lead-detail');
         }
 
+        function goToMatchingFullDetail() {
+            if (!selectedDetailLeadId) return;
+            syncMatchingUrl();
+            sessionStorage.setItem('matching_state', JSON.stringify({
+                page: S.page,
+                tab: currentStatusTab,
+                search: document.getElementById('filter-search').value || '',
+                state: document.getElementById('filter-state').value || '',
+                district: document.getElementById('filter-district').value || '',
+                from: document.getElementById('filter-date-from').value || '',
+                to: document.getElementById('filter-date-to').value || ''
+            }));
+            sessionStorage.setItem('matching_last_lead_id', String(selectedDetailLeadId));
+            const tbl = document.querySelector('#lead-queue .tbl-wrap');
+            if (tbl) sessionStorage.setItem('matching_scroll', tbl.scrollTop);
+            const tabTxt = currentStatusTab === 'ALL' ? 'Smart Matching' : ('Smart Matching - ' + currentStatusTab);
+            const label = tabTxt + ' (Page ' + (S.page + 1) + ')';
+            if (window.LeadNav) {
+                LeadNav.saveReturnContext(window.location.href, label);
+            } else {
+                sessionStorage.setItem('leads_return_url', window.location.href);
+                sessionStorage.setItem('leads_return_label', label);
+            }
+            location.href = (window.CONTEXT_PATH || '') + '/admin/leads/' + selectedDetailLeadId;
+        }
+
         function resetFilters() {
+            restoredFilters.state = '';
+            restoredFilters.district = '';
             document.getElementById('filter-search').value = '';
             document.getElementById('filter-state').value = '';
-            document.getElementById('filter-district').value = '';
+            document.getElementById('filter-district').innerHTML = '<option value="">All Districts</option>';
             document.getElementById('filter-date-from').value = '';
             document.getElementById('filter-date-to').value = '';
             S.page = 0;
@@ -489,24 +663,18 @@
         }
         
         function renderPagination(p) {
-            var bar = document.getElementById('pg-bar');
-            if (p.totalElements === 0) { bar.style.display = 'none'; return; }
-            bar.style.display = 'flex';
-            var from = p.number * p.size + 1, to = Math.min(from + p.size - 1, p.totalElements);
-            document.getElementById('pg-info').textContent = 'Showing ' + from + '–' + to + ' of ' + p.totalElements;
-            document.getElementById('pg-prev').disabled = p.first;
-            document.getElementById('pg-next').disabled = p.last;
-            var nums = document.getElementById('pg-nums'); nums.innerHTML = '';
-            var s = Math.max(0, p.number - 2), e = Math.min(p.totalPages - 1, s + 4);
-            for (var i = s; i <= e; i++) {
-                (function (pg) {
-                    var b = document.createElement('button');
-                    b.className = 'pg-btn' + (pg === p.number ? ' on' : '');
-                    b.textContent = pg + 1;
-                    b.addEventListener('click', function () { S.page = pg; loadLeadQueue(); });
-                    nums.appendChild(b);
-                })(i);
-            }
+            renderSmartPagination(p, function (pg) {
+                S.page = pg;
+                const tbl = document.querySelector('#lead-queue .tbl-wrap');
+                if (tbl) tbl.scrollTop = 0;
+                loadLeadQueue();
+            }, {
+                barId: 'pg-bar',
+                infoId: 'pg-info',
+                prevId: 'pg-prev',
+                nextId: 'pg-next',
+                numsId: 'pg-nums'
+            });
         }
 
         let currentLead = null;
@@ -527,7 +695,7 @@
                 currentContractors = responses[1].data || [];
                 const assignments = responses[2].data || [];
                 currentAssignments = assignments;
-                currentAssignedIds = assignments.map(a => a.contractorId);
+                currentAssignedIds = assignments.filter(a => a.assignmentStatus !== 'RECALLED').map(a => a.contractorId);
 
                 if (currentContractors.length === 0) {
                     body.innerHTML = '<div style="padding:60px;text-align:center" class="muted">No matching contractors in ' + esc(currentLead.district || 'this area') + '</div>';
@@ -648,29 +816,26 @@
                 
                 var assignment = currentAssignments.find(function(a) { return a.contractorId === c.id && a.assignmentStatus !== 'RECALLED'; });
                 var isSent = !!assignment;
-                var btnText = isSent ? 'Send Again' : 'Send';
-                var btnClass = isSent ? 'btn btn-outline btn-xs' : 'btn btn-primary btn-xs';
-                
-                var statusBadge = '';
-                if (assignment) {
-                    if (assignment.assignmentStatus === 'ACCEPTED') {
-                        statusBadge = '<span class="badge" style="background:#dcfce7;color:#15803d;font-size:9.5px;padding:1px 4px;margin-left:auto;flex-shrink:0; line-height: 1;">Accepted' + (assignment.contractorAction ? ' (' + esc(assignment.contractorAction) + ')' : '') + '</span>';
-                    } else if (assignment.assignmentStatus === 'EXPIRED') {
-                        statusBadge = '<span class="badge" style="background:#fef2f2;color:#991b1b;font-size:9.5px;padding:1px 4px;margin-left:auto;flex-shrink:0; line-height: 1;">Expired</span>';
-                    } else {
-                        statusBadge = '<span class="badge" style="background:#fee2e2;color:#991b1b;font-size:9.5px;padding:1px 4px;margin-left:auto;flex-shrink:0; line-height: 1;">Sent</span>';
-                    }
-                }
+                var inactiveReason = resolveContractorInactiveReason(c, assignment);
+                var isUnavailable = (c.contractorAvailable === false) || !!inactiveReason;
+                var newTagHtml = renderNewContractorTagHtml(c, assignment);
+                var statusBadge = getMatchAssignmentStatusBadge(assignment, false);
+                var assignmentId = assignment ? assignment.id : null;
                 
                 const origIndex = currentContractors.findIndex(item => item.id === c.id);
                 const displayNum = origIndex !== -1 ? (origIndex + 1) : (i + 1);
+                var cardStyle = inactiveReason ? ' style="background:#fef2f2; border-color:#fca5a5;"' : '';
+                var nameColor = inactiveReason ? '#dc2626' : '';
+                var nameWeight = inactiveReason ? ' font-weight:700;' : '';
+                var titleTxt = formatContractorDisplayText(c.contractorName, inactiveReason);
 
-                return '<div class="contractor-grid-card">' +
+                return '<div class="contractor-grid-card"' + cardStyle + '>' +
                     '<div class="flex-between" style="align-items: flex-start; width: 100%;">' +
                       '<div style="width: 100%;">' +
                         '<div class="fw" style="font-size: 12.5px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">' +
-                          '<span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:' + (c.packageColor || '#cbd5e1') + '; flex-shrink:0;"></span>' +
-                          '<span class="contractor-title-text" style="word-break: break-word;" title="' + esc(c.contractorName) + '">' + displayNum + '. ' + esc(c.contractorName || 'Unknown') + '</span>' +
+                          '<span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:' + (inactiveReason ? '#dc2626' : (c.packageColor || '#cbd5e1')) + '; flex-shrink:0;"></span>' +
+                          '<span class="contractor-title-text" style="word-break: break-word;' + (nameColor ? (' color:' + nameColor + ';') : '') + nameWeight + '" title="' + esc(titleTxt) + '">' + displayNum + '. ' + esc(c.contractorName || 'Unknown') + (inactiveReason ? ' [' + esc(inactiveReason) + ']' : '') + '</span>' +
+                          newTagHtml +
                           statusBadge +
                         '</div>' +
                         '<div class="muted small" style="font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px;" title="' + esc(c.firmName) + '">' + esc(c.firmName || '—') + '</div>' +
@@ -686,20 +851,15 @@
                       '</div>' +
                     '</div>' +
                     '<div style="margin-top: 6px;">' +
-                      (function() {
-                          var assignBtn = '<button onclick="assign(' + currentLead.id + ', ' + c.id + ')" class="' + btnClass + '" style="padding: 3px 8px; font-size: 10.5px; width: ' + (isSent ? 'auto' : '100%') + '; flex: 1; justify-content: center; height: 26px; line-height: 1;">' + btnText + '</button>';
-                          if (isSent) {
-                              var assignment = currentAssignments.find(function(a) { return a.contractorId === c.id && a.assignmentStatus !== 'RECALLED'; });
-                              var assignmentId = assignment ? assignment.id : null;
-                              if (assignmentId) {
-                                  return '<div style="display: flex; gap: 4px; width: 100%;">' +
-                                          assignBtn +
-                                          '<button onclick="unassign(' + currentLead.id + ', ' + assignmentId + ')" class="btn btn-outline btn-xs" style="color: #ef4444; border-color: #fca5a5; padding: 3px 8px; font-size: 10.5px; justify-content: center; height: 26px; line-height: 1;" title="Recall/Unassign">Unassign</button>' +
-                                         '</div>';
-                              }
-                          }
-                          return assignBtn;
-                      })() +
+                      renderMatchActionButtons({
+                          isSent: isSent,
+                          assignmentId: assignmentId,
+                          isUnavailable: isUnavailable,
+                          inactiveReason: inactiveReason,
+                          onSendExpr: 'assign(' + currentLead.id + ', ' + c.id + ')',
+                          onUnassignExpr: assignmentId ? ('unassign(' + currentLead.id + ', ' + assignmentId + ')') : null,
+                          compact: false
+                      }) +
                     '</div>' +
                 '</div>';
             }).join('');
@@ -740,31 +900,26 @@
                 
                 var assignment = currentAssignments.find(function(a) { return a.contractorId === c.id && a.assignmentStatus !== 'RECALLED'; });
                 var isSent = !!assignment;
-                var btnText = isSent ? 'Send Again' : 'Send';
-                var btnClass = isSent ? 'btn btn-outline btn-xs' : 'btn btn-primary btn-xs';
-                
-                var statusCol = '<span class="badge" style="background:#f1f5f9; color:#64748b; font-size:9px; padding:1px 4px; border-radius:4px; line-height: 1;">Pending</span>';
-                if (assignment) {
-                    if (assignment.assignmentStatus === 'ACCEPTED') {
-                        statusCol = '<span class="badge" style="background:#dcfce7; color:#15803d; font-size:9px; padding:1px 4px; border-radius:4px; line-height: 1;">Accepted' + (assignment.contractorAction ? '<br>' + esc(assignment.contractorAction) : '') + '</span>';
-                    } else if (assignment.assignmentStatus === 'EXPIRED') {
-                        statusCol = '<span class="badge" style="background:#fee2e2; color:#991b1b; font-size:9px; padding:1px 4px; border-radius:4px; line-height: 1;">Expired</span>';
-                    } else {
-                        statusCol = '<span class="badge" style="background:#fee2e2; color:#991b1b; font-size:9px; padding:1px 4px; border-radius:4px; line-height: 1;">Sent</span>';
-                    }
-                }
+                var inactiveReason = resolveContractorInactiveReason(c, assignment);
+                var isUnavailable = (c.contractorAvailable === false) || !!inactiveReason;
+                var newTagHtml = renderNewContractorTagHtml(c, assignment);
+                var statusCol = getMatchAssignmentStatusBadge(assignment, true);
+                var assignmentId = assignment ? assignment.id : null;
                 
                 const origIndex = currentContractors.findIndex(item => item.id === c.id);
                 const displayNum = origIndex !== -1 ? (origIndex + 1) : (i + 1);
                 
-                let rowBg = isSent ? 'rgba(239, 246, 255, 0.25)' : '#ffffff';
+                let rowBg = inactiveReason ? '#fef2f2' : (isSent ? 'rgba(239, 246, 255, 0.25)' : '#ffffff');
+                let nameColor = inactiveReason ? '#dc2626' : '#1e293b';
+                let nameWeight = inactiveReason ? '700' : '600';
                 
                 html += '<tr style="background:' + rowBg + ';">' +
                     '<td style="padding:6px 8px; font-weight:600; color:#64748b;">' + displayNum + '</td>' +
                     '<td style="padding:6px 8px;">' +
-                        '<div style="display:flex; align-items:center; gap:6px; font-weight:600; color:#1e293b;">' +
-                            '<span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:' + (c.packageColor || '#cbd5e1') + '; flex-shrink:0;"></span>' +
-                            '<span>' + esc(c.contractorName || 'Unknown') + '</span>' +
+                        '<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-weight:' + nameWeight + '; color:' + nameColor + ';">' +
+                            '<span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:' + (inactiveReason ? '#dc2626' : (c.packageColor || '#cbd5e1')) + '; flex-shrink:0;"></span>' +
+                            '<span>' + esc(c.contractorName || 'Unknown') + (inactiveReason ? ' [' + esc(inactiveReason) + ']' : '') + '</span>' +
+                            newTagHtml +
                         '</div>' +
                         (c.firmName ? '<div class="muted" style="font-size:10.5px; padding-left:13px; color:#64748b;">' + esc(c.firmName) + '</div>' : '') +
                     '</td>' +
@@ -788,20 +943,15 @@
                         statusCol +
                     '</td>' +
                     '<td style="padding:6px 8px; text-align:center;">' +
-                        (function() {
-                            var assignBtn = '<button onclick="assign(' + currentLead.id + ', ' + c.id + ')" class="' + btnClass + '" style="padding: 2px 6px; font-size: 10px; width: ' + (isSent ? 'auto' : '100%') + '; flex: 1; height: 22px; justify-content: center; line-height: 1; margin-bottom:0;">' + btnText + '</button>';
-                            if (isSent) {
-                                var assignment = currentAssignments.find(function(a) { return a.contractorId === c.id && a.assignmentStatus !== 'RECALLED'; });
-                                var assignmentId = assignment ? assignment.id : null;
-                                if (assignmentId) {
-                                    return '<div style="display: flex; gap: 4px; width: 100%;">' +
-                                            assignBtn +
-                                            '<button onclick="unassign(' + currentLead.id + ', ' + assignmentId + ')" class="btn btn-outline btn-xs" style="color: #ef4444; border-color: #fca5a5; padding: 2px 6px; font-size: 10px; justify-content: center; height: 22px; line-height: 1; margin-bottom:0;" title="Recall/Unassign">Unassign</button>' +
-                                           '</div>';
-                                }
-                            }
-                            return assignBtn;
-                        })() +
+                        renderMatchActionButtons({
+                            isSent: isSent,
+                            assignmentId: assignmentId,
+                            isUnavailable: isUnavailable,
+                            inactiveReason: inactiveReason,
+                            onSendExpr: 'assign(' + currentLead.id + ', ' + c.id + ')',
+                            onUnassignExpr: assignmentId ? ('unassign(' + currentLead.id + ', ' + assignmentId + ')') : null,
+                            compact: true
+                        }) +
                     '</td>' +
                 '</tr>';
             }

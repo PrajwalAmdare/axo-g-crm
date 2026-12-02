@@ -572,12 +572,18 @@
                     <%@ include file="/WEB-INF/views/layout/topbar.jsp" %>
                         <div class="page-body">
 
-                            <div class="breadcrumb">
-                                <a href="/admin/dashboard">Home</a>
-                                <span class="sep">/</span>
-                                <a href="${pageContext.request.contextPath}/admin/leads">Leads</a>
-                                <span class="sep">/</span>
-                                <span id="bc-id">—</span>
+                            <div class="smart-back-bar">
+                                <button type="button" id="btn-smart-back" onclick="smartBack(event)" class="btn-smart-back">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><polyline points="12 19 5 12 12 5"/></svg>
+                                    <span id="smart-back-label">Back to Leads</span>
+                                </button>
+                                <div class="breadcrumb" style="margin-bottom: 0 !important;">
+                                    <a href="${pageContext.request.contextPath}/admin/dashboard">Home</a>
+                                    <span class="sep">/</span>
+                                    <a id="bc-leads-link" href="${pageContext.request.contextPath}/admin/leads" onclick="smartBack(event)">Leads</a>
+                                    <span class="sep">/</span>
+                                    <span id="bc-id">—</span>
+                                </div>
                             </div>
 
                             <!-- Loading -->
@@ -835,6 +841,8 @@
                                                     <option value="WARM">&#127777; Warm</option>
                                                     <option value="INTERESTED">&#128077; Interested</option>
                                                     <option value="COLD">&#10052; Cold</option>
+                                                    <option value="PENDING">&#9203; Pending</option>
+                                                    <option value="POSTPONED">&#9208; Postponed</option>
                                                     <option value="NOT_INTERESTED">&#128683; Not Interested</option>
                                                     <option value="CANCELLED">&#128683; Cancelled</option>
                                                     <option value="WORK_STARTED">&#128119; Work Started</option>
@@ -910,6 +918,10 @@
                 var currentLead = null;
 
                 document.addEventListener('DOMContentLoaded', function () {
+                    initSmartBackButton();
+                    if (typeof initWorkMonthPicker === 'function') {
+                        initWorkMonthPicker('sp-work-date');
+                    }
                     var navLeadsToggle = document.getElementById('nav-leads-toggle');
                     if (navLeadsToggle) navLeadsToggle.classList.add('open');
                     var subLeads = document.getElementById('sub-leads');
@@ -927,6 +939,112 @@
 
                     loadLead();
                 });
+
+                function getSmartReturnInfo() {
+                    var ctx = window.CONTEXT_PATH || '';
+                    var defaultUrl = ctx + '/admin/leads';
+                    var url = '';
+                    var usedSavedUrl = false;
+                    var savedReturn = sessionStorage.getItem('leads_return_url') || '';
+
+                    try {
+                        var params = new URLSearchParams(window.location.search);
+                        var rParam = params.get('returnUrl');
+                        if (rParam && (rParam.indexOf('/') === 0 || rParam.indexOf(window.location.origin) === 0)) {
+                            url = rParam;
+                        }
+                    } catch (e) {}
+
+                    if (!url && document.referrer) {
+                        try {
+                            var ref = new URL(document.referrer);
+                            var isSameOrigin = ref.origin === window.location.origin;
+                            var isDetailPage = /\/admin\/(leads|contractors|employees)\/\d+\/?$/.test(ref.pathname);
+                            var isCreatePage = /\/admin\/leads\/create\/?$/.test(ref.pathname);
+                            if (isSameOrigin && ref.pathname.indexOf('/admin/') !== -1 && !isDetailPage && !isCreatePage) {
+                                if (savedReturn) {
+                                    try {
+                                        var savedObj = new URL(savedReturn, window.location.origin);
+                                        if (savedObj.pathname === ref.pathname && !ref.search && savedObj.search) {
+                                            url = savedObj.href;
+                                            usedSavedUrl = true;
+                                        }
+                                    } catch (e2) {}
+                                }
+                                if (!url) {
+                                    url = ref.href;
+                                    sessionStorage.setItem('leads_return_url', url);
+                                    if (savedReturn === url) usedSavedUrl = true;
+                                }
+                            }
+                        } catch (e) {}
+                    }
+
+                    if (!url && savedReturn) {
+                        url = savedReturn;
+                        usedSavedUrl = true;
+                    }
+                    if (!url) {
+                        url = sessionStorage.getItem('leads_last_url') || defaultUrl;
+                    }
+
+                    var label = usedSavedUrl ? (sessionStorage.getItem('leads_return_label') || '') : '';
+                    if (!label) {
+                        try {
+                            var uObj = new URL(url, window.location.origin);
+                            var p = uObj.pathname;
+                            var sp = uObj.searchParams;
+                            var pg = parseInt(sp.get('page'), 10);
+                            var pgSuffix = (!isNaN(pg) && pg > 0) ? (' (Page ' + pg + ')') : '';
+                            if (p.indexOf('/admin/leads/matching') !== -1) {
+                                var tab = sp.get('tab');
+                                label = (tab && tab !== 'ALL' ? ('Smart Matching - ' + tab) : 'Smart Matching') + pgSuffix;
+                            } else if (p.indexOf('/admin/leads/follow-ups') !== -1) {
+                                label = 'Reminders';
+                            } else if (p.indexOf('/admin/leads/work-tracking') !== -1) {
+                                label = 'Work Tracking';
+                            } else if (p.indexOf('/admin/dashboard') !== -1) {
+                                label = 'Dashboard';
+                            } else {
+                                var st = sp.get('status');
+                                var ast = sp.get('assignStatus');
+                                if (ast === 'SENT') label = 'Assigned Leads' + pgSuffix;
+                                else if (st) label = st.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, function(ch) { return ch.toUpperCase(); }) + ' Leads' + pgSuffix;
+                                else label = 'All Leads' + pgSuffix;
+                            }
+                        } catch (e) {
+                            label = 'Leads';
+                        }
+                    }
+
+                    return { url: url, label: 'Back to ' + label };
+                }
+
+                function initSmartBackButton() {
+                    var btn = document.getElementById('btn-smart-back');
+                    var lbl = document.getElementById('smart-back-label');
+                    var bcLink = document.getElementById('bc-leads-link');
+
+                    if (window.self !== window.top && window.parent && window.parent.DetailPopup) {
+                        if (lbl) lbl.textContent = 'Back to List';
+                        return;
+                    }
+
+                    var info = getSmartReturnInfo();
+                    if (lbl) lbl.textContent = info.label;
+                    if (bcLink && info.url) bcLink.href = info.url;
+                    if (btn && info.url) btn.title = info.label;
+                }
+
+                function smartBack(e) {
+                    if (e) e.preventDefault();
+                    if (window.self !== window.top && window.parent && window.parent.DetailPopup) {
+                        window.parent.DetailPopup.close();
+                        return;
+                    }
+                    var info = getSmartReturnInfo();
+                    window.location.href = info.url;
+                }
 
                 function loadLead() {
                     API.get('/api/admin/leads/' + LEAD_ID).then(function (r) {
@@ -1020,10 +1138,17 @@
                                             }
                                         }
 
-                                        return '<tr>'
+                                        var inactiveReason = resolveContractorInactiveReason(a);
+                                        var newTagHtml = renderNewContractorTagHtml(a);
+                                        var rowStyle = inactiveReason ? ' style="background:#fef2f2;"' : '';
+                                        var contractorCellHtml = inactiveReason
+                                            ? '<a href="' + (window.CONTEXT_PATH || '') + '/admin/contractors/' + a.contractorId + '" style="text-decoration:none; color:#dc2626; font-weight:700;">' + esc(a.contractorName || '???') + ' <span style="font-weight:700;">[' + esc(inactiveReason) + ']</span></a>'
+                                            : '<a href="' + (window.CONTEXT_PATH || '') + '/admin/contractors/' + a.contractorId + '" style="text-decoration:none; color:inherit;" class="fw-semibold text-primary">' + esc(a.contractorName || '???') + '</a>' + (newTagHtml ? ' ' + newTagHtml : '');
+
+                                        return '<tr' + rowStyle + '>'
                                             + '<td style="text-align: center;">' + arrowBtn + '</td>'
                                             + '<td><span class="muted small">#' + a.id + '</span></td>'
-                                            + '<td class="fw"><a href="' + (window.CONTEXT_PATH || '') + '/admin/contractors/' + a.contractorId + '" style="text-decoration:none; color:inherit;" class="fw-semibold text-primary">' + esc(a.contractorName || '???') + '</a></td>'
+                                            + '<td class="fw">' + contractorCellHtml + '</td>'
                                             + '<td><span class="text-muted">' + dateStr + '</span></td>'
                                             + '<td>' + updateHtml + '</td>'
                                             + '<td style="text-align: center;">' + actionHtml + '</td>'
@@ -1073,11 +1198,18 @@
                     document.getElementById('d-avatar').textContent = l.customerName ? l.customerName.charAt(0).toUpperCase() : 'L';
                     document.getElementById('d-id-badge').textContent = 'Lead #' + l.id;
                     document.getElementById('d-badge').innerHTML = badgeHtml(l.status);
-                    document.getElementById('sp-status').value = l.status;
+                    setSelectOptionSafe(document.getElementById('sp-status'), l.status);
+
+                    function formatPhoneHtml(num) {
+                        if (!num) return esc('—');
+                        var clean = String(num).trim();
+                        if (!clean || clean === '—' || clean.indexOf('*') !== -1) return esc(clean || '—');
+                        return '<a href="tel:' + esc(clean) + '" style="color:#4f46e5; text-decoration:none; font-weight:600; display:inline-flex; align-items:center; gap:6px;" title="Call ' + esc(clean) + '">' + esc(clean) + ' <span style="font-size:11px; background:#eef2ff; padding:1px 6px; border-radius:4px;">Call</span></a>';
+                    }
 
                     var items = [
-                        { label: 'Mobile', val: l.mobile, icon: '📱' },
-                        { label: 'Alternative Mobile', val: l.alternativeMobile, icon: '📞' },
+                        { label: 'Mobile', val: formatPhoneHtml(l.mobile), isHtml: true, icon: '📱' },
+                        { label: 'Alternative Mobile', val: formatPhoneHtml(l.alternativeMobile), isHtml: true, icon: '📞' },
                         { label: 'Construction Work', val: l.constructionWork, icon: '🏗️' },
                         { label: 'Budget', val: l.budget, icon: '💰' },
                         { label: 'District & Pin', val: (l.district || '') + (l.pincode ? ' – ' + l.pincode : ''), icon: '📍' },
@@ -1100,7 +1232,16 @@
                         { label: 'Created By', val: l.createdBy, icon: '✍️' },
                         { label: 'Created At', val: fmtDT(l.createdAt), icon: '🕒' },
                         { label: 'Updated At', val: fmtDT(l.updatedAt), icon: '🔄' },
-                        { label: 'Finalized Contractor', val: (l.finalizedContractorName && l.finalizedContractorName !== '—') ? l.finalizedContractorName : 'Not Finalized yet', icon: '🏆' },
+                        {
+                            label: 'Finalized Contractor',
+                            val: (l.finalizedContractorName && l.finalizedContractorName !== '—')
+                                ? (l.finalizedContractorStatusReason
+                                    ? '<span style="color:#dc2626;font-weight:700;">' + esc(l.finalizedContractorName) + ' [' + esc(l.finalizedContractorStatusReason) + ']</span>'
+                                    : (esc(l.finalizedContractorName) + (l.finalizedContractorIsNew ? ' ' + renderNewContractorTagHtml({ isNewContractor: true }) : '')))
+                                : 'Not Finalized yet',
+                            isHtml: true,
+                            icon: '🏆'
+                        },
                         { label: 'Distance', val: l.distanceKm != null ? (l.distanceKm + ' km') : '—', icon: '📏' }
                     ];
 
@@ -1143,6 +1284,7 @@
                 var matchCurrentLead = null;
                 var matchCurrentContractors = [];
                 var matchAssignedContractorIds = [];
+                var matchAssignments = [];
                 var matchViewMode = 'grid';
 
                 function fmtDateShort(dateStr) {
@@ -1172,7 +1314,10 @@
                         matchCurrentLead = responses[0].data;
                         matchCurrentContractors = responses[1].data || [];
                         var assignments = responses[2].data || [];
-                        matchAssignedContractorIds = assignments.map(function(a) { return a.contractorId; });
+                        matchAssignments = assignments;
+                        matchAssignedContractorIds = assignments
+                            .filter(function(a) { return a.assignmentStatus !== 'RECALLED'; })
+                            .map(function(a) { return a.contractorId; });
 
                         if (matchCurrentContractors.length === 0) {
                             body.innerHTML = '<div style="padding:60px;text-align:center" class="muted">No matching contractors in ' + esc(matchCurrentLead.district || 'this area') + '</div>';
@@ -1278,19 +1423,27 @@
                         for (var j = 1; j <= 5; j++) {
                             stars += '<span style="color:' + (j <= c.grade ? '#f59e0b' : '#d1d5db') + '; font-size: 11px;">★</span>';
                         }
-                        var isSent = matchAssignedContractorIds.includes(c.id);
-                        var btnText = isSent ? 'Send Again' : 'Send';
-                        var btnClass = isSent ? 'btn btn-outline btn-xs' : 'btn btn-primary btn-xs';
+                        var assignment = matchAssignments.find(function(a) { return a.contractorId === c.id && a.assignmentStatus !== 'RECALLED'; });
+                        var isSent = !!assignment || matchAssignedContractorIds.includes(c.id);
+                        var inactiveReason = resolveContractorInactiveReason(c, assignment);
+                        var isUnavailable = (c.contractorAvailable === false) || !!inactiveReason;
+                        var newTagHtml = renderNewContractorTagHtml(c, assignment);
+                        var statusBadge = getMatchAssignmentStatusBadge(assignment, false);
                         var origIndex = matchCurrentContractors.findIndex(function(item) { return item.id === c.id; });
                         var displayNum = origIndex !== -1 ? (origIndex + 1) : (i + 1);
+                        var cardStyle = inactiveReason ? ' style="background:#fef2f2; border-color:#fca5a5;"' : '';
+                        var nameColor = inactiveReason ? '#dc2626' : '#1e293b';
+                        var nameWeight = inactiveReason ? '700' : '600';
+                        var titleTxt = formatContractorDisplayText(c.contractorName, inactiveReason);
 
-                        return '<div class="match-grid-card">'
+                        return '<div class="match-grid-card"' + cardStyle + '>'
                             + '<div class="flex-between" style="align-items: flex-start; width: 100%;">'
                               + '<div style="width: 100%;">'
                                 + '<div class="fw" style="font-size: 12.5px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">'
-                                  + '<span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:' + (c.packageColor || '#cbd5e1') + '; flex-shrink:0;"></span>'
-                                  + '<span style="word-break: break-word; color:#1e293b; font-weight:600;" title="' + esc(c.contractorName) + '">' + displayNum + '. ' + esc(c.contractorName || 'Unknown') + '</span>'
-                                  + (isSent ? '<span class="badge" style="background:#fee2e2;color:#991b1b;font-size:9.5px;padding:1px 4px;margin-left:auto;flex-shrink:0; line-height: 1;">Sent</span>' : '')
+                                  + '<span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:' + (inactiveReason ? '#dc2626' : (c.packageColor || '#cbd5e1')) + '; flex-shrink:0;"></span>'
+                                  + '<span style="word-break: break-word; color:' + nameColor + '; font-weight:' + nameWeight + ';" title="' + esc(titleTxt) + '">' + displayNum + '. ' + esc(c.contractorName || 'Unknown') + (inactiveReason ? ' [' + esc(inactiveReason) + ']' : '') + '</span>'
+                                  + newTagHtml
+                                  + statusBadge
                                 + '</div>'
                                 + '<div class="muted small" style="font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px;" title="' + esc(c.firmName) + '">' + esc(c.firmName || '—') + '</div>'
                                 + '<div class="muted small" style="font-size: 10px; color: #64748b; margin-top: 1px;">' + esc(c.packageName || 'Basic') + (c.subscriptionExpiry ? ' &middot; Exp ' + fmtDateShort(c.subscriptionExpiry) : '') + '</div>'
@@ -1305,7 +1458,15 @@
                               + '</div>'
                             + '</div>'
                             + '<div style="margin-top: 6px;">'
-                              + '<button onclick="assignContractor(' + c.id + ')" class="' + btnClass + '" style="padding: 3px 8px; font-size: 10.5px; width: 100%; justify-content: center; height: 26px; line-height: 1;">' + btnText + '</button>'
+                              + renderMatchActionButtons({
+                                  isSent: isSent,
+                                  assignmentId: assignment ? assignment.id : null,
+                                  isUnavailable: isUnavailable,
+                                  inactiveReason: inactiveReason,
+                                  onSendExpr: 'assignContractor(' + c.id + ')',
+                                  onUnassignExpr: assignment && assignment.id ? ('unassignFromMatchModal(' + assignment.id + ')') : null,
+                                  compact: false
+                              })
                             + '</div>'
                         + '</div>';
                     }).join('');
@@ -1343,19 +1504,25 @@
                         for (var j = 1; j <= 5; j++) {
                             stars += '<span style="color:' + (j <= c.grade ? '#f59e0b' : '#d1d5db') + '; font-size:10.5px;">★</span>';
                         }
-                        var isSent = matchAssignedContractorIds.includes(c.id);
-                        var btnText = isSent ? 'Send Again' : 'Send';
-                        var btnClass = isSent ? 'btn btn-outline btn-xs' : 'btn btn-primary btn-xs';
+                        var assignment = matchAssignments.find(function(a) { return a.contractorId === c.id && a.assignmentStatus !== 'RECALLED'; });
+                        var isSent = !!assignment || matchAssignedContractorIds.includes(c.id);
+                        var inactiveReason = resolveContractorInactiveReason(c, assignment);
+                        var isUnavailable = (c.contractorAvailable === false) || !!inactiveReason;
+                        var newTagHtml = renderNewContractorTagHtml(c, assignment);
+                        var statusCol = getMatchAssignmentStatusBadge(assignment, true);
                         var origIndex = matchCurrentContractors.findIndex(function(item) { return item.id === c.id; });
                         var displayNum = origIndex !== -1 ? (origIndex + 1) : (i + 1);
-                        var rowBg = isSent ? 'rgba(239, 246, 255, 0.25)' : '#ffffff';
+                        var rowBg = inactiveReason ? '#fef2f2' : (isSent ? 'rgba(239, 246, 255, 0.25)' : '#ffffff');
+                        var nameColor = inactiveReason ? '#dc2626' : '#1e293b';
+                        var nameWeight = inactiveReason ? '700' : '600';
 
                         html += '<tr style="background:' + rowBg + ';">'
                             + '<td style="padding:6px 8px; font-weight:600; color:#64748b;">' + displayNum + '</td>'
                             + '<td style="padding:6px 8px;">'
-                                + '<div style="display:flex; align-items:center; gap:6px; font-weight:600; color:#1e293b;">'
-                                    + '<span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:' + (c.packageColor || '#cbd5e1') + '; flex-shrink:0;"></span>'
-                                    + '<span>' + esc(c.contractorName || 'Unknown') + '</span>'
+                                + '<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-weight:' + nameWeight + '; color:' + nameColor + ';">'
+                                    + '<span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:' + (inactiveReason ? '#dc2626' : (c.packageColor || '#cbd5e1')) + '; flex-shrink:0;"></span>'
+                                    + '<span>' + esc(c.contractorName || 'Unknown') + (inactiveReason ? ' [' + esc(inactiveReason) + ']' : '') + '</span>'
+                                    + newTagHtml
                                 + '</div>'
                                 + (c.firmName ? '<div class="muted" style="font-size:10.5px; padding-left:13px; color:#64748b;">' + esc(c.firmName) + '</div>' : '')
                             + '</td>'
@@ -1368,16 +1535,36 @@
                             + '<td style="padding:6px 8px; text-align:center; font-weight:500; color:#334155;">' + (c.distanceKm != null ? c.distanceKm + ' km' : '—') + '</td>'
                             + '<td style="padding:6px 8px; text-align:center; font-weight:500; color:#64748b; font-size:11px; white-space:nowrap;">' + (c.totalLeadsSent || 0) + ' (H' + (c.hotLeadsSent || 0) + ' W' + (c.warmLeadsSent || 0) + ' C' + (c.coldLeadsSent || 0) + ' I' + (c.totalInterestedLeads || 0) + ')<br>Acc: ' + (c.totalLeadsAccepted || 0) + '</td>'
                             + '<td style="padding:6px 8px; text-align:center;">'
-                                + (isSent ? '<span class="badge" style="background:#fee2e2; color:#991b1b; font-size:9px; padding:1px 4px; border-radius:4px; line-height: 1;">Sent</span>' : '<span class="badge" style="background:#f1f5f9; color:#64748b; font-size:9px; padding:1px 4px; border-radius:4px; line-height: 1;">Pending</span>')
+                                + statusCol
                             + '</td>'
                             + '<td style="padding:6px 8px; text-align:center;">'
-                                + '<button onclick="assignContractor(' + c.id + ')" class="' + btnClass + '" style="padding: 2px 6px; font-size: 10px; width: 100%; height: 22px; justify-content: center; line-height: 1; margin-bottom:0;">' + btnText + '</button>'
+                                + renderMatchActionButtons({
+                                    isSent: isSent,
+                                    assignmentId: assignment ? assignment.id : null,
+                                    isUnavailable: isUnavailable,
+                                    inactiveReason: inactiveReason,
+                                    onSendExpr: 'assignContractor(' + c.id + ')',
+                                    onUnassignExpr: assignment && assignment.id ? ('unassignFromMatchModal(' + assignment.id + ')') : null,
+                                    compact: true
+                                })
                             + '</td>'
                         + '</tr>';
                     }
 
                     html += '</tbody></table></div>';
                     container.innerHTML = html;
+                }
+
+                function unassignFromMatchModal(assignmentId) {
+                    if (!assignmentId) return;
+                    if (!confirm('Recall this assignment? Lead will return to Unassigned.')) return;
+                    API.put('/api/admin/leads/assignments/' + assignmentId + '/recall', {})
+                        .then(function () {
+                            Toast.ok('Assignment recalled');
+                            loadAssignments();
+                            runMatching(matchActiveLeadId || LEAD_ID);
+                        })
+                        .catch(function (e) { Toast.err(e.message || 'Failed to recall assignment'); });
                 }
 
                 function assignContractor(cid) {
@@ -1390,7 +1577,10 @@
                         API.get((window.CONTEXT_PATH || '') + '/api/admin/leads/' + LEAD_ID + '/assignments')
                             .then(function (r) {
                                 var assignments = r.data || [];
-                                matchAssignedContractorIds = assignments.map(function(a) { return a.contractorId; });
+                                matchAssignments = assignments;
+                                matchAssignedContractorIds = assignments
+                                    .filter(function(a) { return a.assignmentStatus !== 'RECALLED'; })
+                                    .map(function(a) { return a.contractorId; });
                                 matchFilterContractors();
                                 loadAssignments();
                             });
@@ -1438,11 +1628,15 @@
                             document.getElementById('el-loc-display').style.display = 'none';
                         }
 
-                        document.getElementById('sp-status').value = l.status || 'HOT';
+                        setSelectOptionSafe(document.getElementById('sp-status'), l.status);
                         document.getElementById('sp-followup').value = formatToYYYYMMDD(l.followUpDate);
                         document.getElementById('sp-assign-status').value = l.assignmentStatus || '';
                         document.getElementById('sp-work-area').value = l.workArea || '';
-                        document.getElementById('sp-work-date').value = l.workDate || '';
+                        if (typeof setWorkMonthPickerValue === 'function') {
+                            setWorkMonthPickerValue('sp-work-date', l.workDate || '');
+                        } else {
+                            document.getElementById('sp-work-date').value = l.workDate || '';
+                        }
                         document.getElementById('sp-note').value = '';
 
                         var numEl = document.getElementById('unified-lead-num');
@@ -1505,6 +1699,10 @@
                         var status = document.getElementById('sp-status').value;
                         if (!status) {
                             Toast.err('Please select a status');
+                            return;
+                        }
+                        if (typeof isWorkMonthPickerHalfSelected === 'function' && isWorkMonthPickerHalfSelected('sp-work-date')) {
+                            Toast.warn('Please select both Work Month and Work Year');
                             return;
                         }
 
@@ -1620,7 +1818,6 @@
                             address: address,
                             area: (document.getElementById('el-area').value || '').trim(),
                             source: (document.getElementById('el-source').value || '').trim(),
-                            status: (currentLead && currentLead.status) ? currentLead.status : undefined,
                             latitude: document.getElementById('el-lat').value || null,
                             longitude: document.getElementById('el-lng').value || null
                         };
@@ -1913,7 +2110,7 @@
                             .then(function (r) {
                                 Toast.ok('Lead deleted successfully!');
                                 setTimeout(function () {
-                                    window.location.href = (window.CONTEXT_PATH || '') + '/admin/leads';
+                                    window.location.href = getSmartReturnInfo().url;
                                 }, 1000);
                             })
                             .catch(function (e) {

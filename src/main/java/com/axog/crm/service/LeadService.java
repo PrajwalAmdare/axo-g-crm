@@ -429,51 +429,54 @@ public class LeadService {
         boolean allDistricts = isAllDistricts(emp);
         List<String> districts = districtList(emp);
 
-        List<Lead> leads;
-        if ("old".equalsIgnoreCase(date)) {
-            java.time.LocalDate dt = java.time.LocalDate.now();
-            String year = String.valueOf(dt.getYear());
-            String month = String.format("%02d", dt.getMonthValue());
-            leads = leadRepo.findOldWorkTracking(year, month, allDistricts, districts);
-        } else if (date != null && !date.isEmpty() && !"all".equalsIgnoreCase(date)) {
-            String normalizedDate = normalizeWorkDate(date);
-            leads = leadRepo.findByWorkDate(normalizedDate, allDistricts, districts);
-        } else {
-            leads = leadRepo.findByWorkDateNotNull(allDistricts, districts);
+        java.time.YearMonth currentYm = java.time.YearMonth.now();
+        boolean filterOld = "old".equalsIgnoreCase(date);
+        java.time.YearMonth targetYm = (date != null && !date.trim().isEmpty()
+                && !"all".equalsIgnoreCase(date) && !filterOld)
+                ? com.axog.crm.util.WorkDateNormalizer.parseYearMonth(date)
+                : null;
+        boolean hasUnparseableFilter = (date != null && !date.trim().isEmpty()
+                && !"all".equalsIgnoreCase(date) && !filterOld && targetYm == null);
+
+        if (hasUnparseableFilter) {
+            return Collections.emptyList();
         }
-        return convertToResponseList(leads);
+
+        if (targetYm != null) {
+            List<String> variants = com.axog.crm.util.WorkDateNormalizer.buildDbLookupVariants(targetYm);
+            List<Lead> monthLeads = leadRepo.findByWorkDateIn(variants, allDistricts, districts);
+            return convertToResponseList(monthLeads);
+        }
+
+        List<Lead> allScheduled = leadRepo.findByWorkDateNotNull(allDistricts, districts);
+        List<Lead> matching = allScheduled.stream()
+                .filter(l -> {
+                    if (!filterOld) return true;
+                    java.time.YearMonth ym = com.axog.crm.util.WorkDateNormalizer.parseYearMonth(l.getWorkDate());
+                    return ym != null && ym.isBefore(currentYm);
+                })
+                .sorted((a, b) -> {
+                    java.time.YearMonth ymA = com.axog.crm.util.WorkDateNormalizer.parseYearMonth(a.getWorkDate());
+                    java.time.YearMonth ymB = com.axog.crm.util.WorkDateNormalizer.parseYearMonth(b.getWorkDate());
+                    if (ymA != null && ymB != null) {
+                        int cmp = ymB.compareTo(ymA);
+                        if (cmp != 0) return cmp;
+                    } else if (ymA != null) {
+                        return -1;
+                    } else if (ymB != null) {
+                        return 1;
+                    }
+                    return Long.compare(b.getId() != null ? b.getId() : 0L, a.getId() != null ? a.getId() : 0L);
+                })
+                .collect(Collectors.toList());
+
+        return convertToResponseList(matching);
     }
 
     private LeadResponse convertToResponse(Lead l) {
         LeadResponse r = LeadResponse.from(l);
         List<LeadAssignment> assignments = assignmentRepo.findByLeadIdOrderByCreatedAtDesc(l.getId());
-        String finalizedContractorName = "—";
-        for (LeadAssignment a : assignments) {
-            if (a.getContractorAction() == com.axog.crm.enums.ContractorAction.SITE_FINAL) {
-                if (a.getContractor() != null) {
-                    finalizedContractorName = a.getContractor().getContractorName();
-                }
-                break;
-            }
-        }
-        r.setFinalizedContractorName(finalizedContractorName);
-
-        if (!assignments.isEmpty()) {
-            LeadAssignment primary = assignments.get(0);
-            r.setTotalContractorsSent((long) assignments.size());
-            r.setLastContractorName(primary.getContractor() != null ? primary.getContractor().getContractorName() : "—");
-            r.setLastSentAt(primary.getCreatedAt());
-            r.setAssignmentId(primary.getId());
-            r.setDistanceKm(com.axog.crm.util.DistanceCalculator.calculateDistanceKm(l, primary.getContractor()));
-            r.setDistanceText(com.axog.crm.util.DistanceCalculator.formatDistanceText(r.getDistanceKm()));
-        } else {
-            r.setTotalContractorsSent(0L);
-            r.setLastContractorName("—");
-            r.setLastSentAt(null);
-            r.setAssignmentId(null);
-            r.setDistanceKm(null);
-            r.setDistanceText(null);
-        }
+        populateAssignmentSummary(l, r, assignments);
         return r;
     }
 
@@ -492,38 +495,62 @@ public class LeadService {
             LeadResponse r = LeadResponse.from(l);
             List<LeadAssignment> assignments = assignmentsByLead.getOrDefault(l.getId(), new ArrayList<>());
             assignments.sort((a, b) -> b.getCreatedAt().compareTo(a.getCreatedAt()));
-
-            String finalizedContractorName = "—";
-            for (LeadAssignment a : assignments) {
-                if (a.getContractorAction() == com.axog.crm.enums.ContractorAction.SITE_FINAL) {
-                    if (a.getContractor() != null) {
-                        finalizedContractorName = a.getContractor().getContractorName();
-                    }
-                    break;
-                }
-            }
-            r.setFinalizedContractorName(finalizedContractorName);
-
-            if (!assignments.isEmpty()) {
-                LeadAssignment primary = assignments.get(0);
-                r.setTotalContractorsSent((long) assignments.size());
-                r.setLastContractorName(primary.getContractor() != null
-                        ? primary.getContractor().getContractorName()
-                        : "—");
-                r.setLastSentAt(primary.getCreatedAt());
-                r.setAssignmentId(primary.getId());
-                r.setDistanceKm(com.axog.crm.util.DistanceCalculator.calculateDistanceKm(l, primary.getContractor()));
-                r.setDistanceText(com.axog.crm.util.DistanceCalculator.formatDistanceText(r.getDistanceKm()));
-            } else {
-                r.setTotalContractorsSent(0L);
-                r.setLastContractorName("—");
-                r.setLastSentAt(null);
-                r.setAssignmentId(null);
-                r.setDistanceKm(null);
-                r.setDistanceText(null);
-            }
+            populateAssignmentSummary(l, r, assignments);
             return r;
         }).collect(Collectors.toList());
+    }
+
+    private void populateAssignmentSummary(Lead l, LeadResponse r, List<LeadAssignment> assignments) {
+        String finalizedContractorName = "—";
+        com.axog.crm.enums.ContractorStatus finalizedStatus = null;
+        String finalizedStatusReason = null;
+        Boolean finalizedIsNew = false;
+
+        for (LeadAssignment a : assignments) {
+            if (a.getContractorAction() == com.axog.crm.enums.ContractorAction.SITE_FINAL) {
+                if (a.getContractor() != null) {
+                    com.axog.crm.entity.Contractor fc = a.getContractor();
+                    finalizedContractorName = fc.getContractorName();
+                    finalizedStatus = fc.getEffectiveStatus();
+                    finalizedStatusReason = fc.getInactiveStatusReason();
+                    finalizedIsNew = fc.isNewContractor();
+                }
+                break;
+            }
+        }
+        r.setFinalizedContractorName(finalizedContractorName);
+        r.setFinalizedContractorStatus(finalizedStatus);
+        r.setFinalizedContractorStatusReason(finalizedStatusReason);
+        r.setFinalizedContractorIsNew(finalizedIsNew);
+
+        if (!assignments.isEmpty()) {
+            LeadAssignment primary = assignments.stream()
+                    .filter(a -> a.getStatus() != AssignmentStatus.RECALLED)
+                    .findFirst()
+                    .orElse(assignments.get(0));
+            r.setTotalContractorsSent((long) assignments.size());
+            if (primary.getContractor() != null) {
+                com.axog.crm.entity.Contractor pc = primary.getContractor();
+                r.setLastContractorName(pc.getContractorName());
+                r.setLastContractorStatus(pc.getEffectiveStatus());
+                r.setLastContractorStatusReason(pc.getInactiveStatusReason());
+                r.setLastContractorIsNew(pc.isNewContractor());
+            } else {
+                r.setLastContractorName("—");
+                r.setLastContractorIsNew(false);
+            }
+            r.setLastSentAt(primary.getCreatedAt());
+            r.setAssignmentId(primary.getId());
+            r.setDistanceKm(com.axog.crm.util.DistanceCalculator.calculateDistanceKm(l, primary.getContractor()));
+            r.setDistanceText(com.axog.crm.util.DistanceCalculator.formatDistanceText(r.getDistanceKm()));
+        } else {
+            r.setTotalContractorsSent(0L);
+            r.setLastContractorName("—");
+            r.setLastSentAt(null);
+            r.setAssignmentId(null);
+            r.setDistanceKm(null);
+            r.setDistanceText(null);
+        }
     }
 
     public Map<String, Object> getDashboardStats(boolean allDistricts, List<String> districts) {
@@ -566,57 +593,7 @@ public class LeadService {
     }
 
     private String normalizeWorkDate(String rawDate) {
-        if (rawDate == null || rawDate.trim().isEmpty()) {
-            return null;
-        }
-        String clean = rawDate.trim();
-
-        // 1. Matches MM/YYYY (e.g., 05/2026 or 5/2026)
-        if (clean.matches("^\\d{1,2}/\\d{4}$")) {
-            String[] parts = clean.split("/");
-            int month = Integer.parseInt(parts[0]);
-            int year = Integer.parseInt(parts[1]);
-            return String.format("%02d/%d", month, year);
-        }
-
-        // 2. Matches YYYY-MM (e.g., 2026-05)
-        if (clean.matches("^\\d{4}-\\d{1,2}$")) {
-            String[] parts = clean.split("-");
-            int year = Integer.parseInt(parts[0]);
-            int month = Integer.parseInt(parts[1]);
-            return String.format("%02d/%d", month, year);
-        }
-
-        // 3. Matches MM-YYYY (e.g., 05-2026)
-        if (clean.matches("^\\d{1,2}-\\d{4}$")) {
-            String[] parts = clean.split("-");
-            int month = Integer.parseInt(parts[0]);
-            int year = Integer.parseInt(parts[1]);
-            return String.format("%02d/%d", month, year);
-        }
-
-        // 4. Matches Month Name Year (e.g., "June 2026", "Jun 2026", "May 2026")
-        String lower = clean.toLowerCase();
-        String[] months = { "january", "february", "march", "april", "may", "june", "july", "august", "september",
-                "october", "november", "december" };
-        String[] shortMonths = { "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec" };
-
-        for (int i = 0; i < 12; i++) {
-            if (lower.startsWith(months[i])) {
-                String yearPart = lower.substring(months[i].length()).trim();
-                if (yearPart.matches("^\\d{4}$")) {
-                    return String.format("%02d/%s", i + 1, yearPart);
-                }
-            }
-            if (lower.startsWith(shortMonths[i])) {
-                String yearPart = lower.substring(shortMonths[i].length()).trim();
-                if (yearPart.matches("^\\d{4}$")) {
-                    return String.format("%02d/%s", i + 1, yearPart);
-                }
-            }
-        }
-
-        return clean; // fallback to original input
+        return com.axog.crm.util.WorkDateNormalizer.normalizeForWrite(rawDate);
     }
 
     private void validateEnglishOnly(String... inputs) {

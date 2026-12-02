@@ -174,6 +174,11 @@
                     document.getElementById('tracking-month').value = currentMonthStr;
 
                     // Load user first to set dropdown restrictions
+                    var urlParams = new URLSearchParams(window.location.search);
+                    if (urlParams.get('month')) {
+                        S.month = urlParams.get('month');
+                        document.getElementById('tracking-month').value = S.month === 'all' || S.month === 'old' ? '' : S.month;
+                    }
                     API.get((window.CONTEXT_PATH || '') + '/api/auth/me').then(function (r) {
                         currentUser = r.data;
                         document.getElementById('sb-username').textContent = currentUser.name;
@@ -186,6 +191,11 @@
                         S.month = this.value || 'all';
                         document.getElementById('btn-old-inquiries').style.background = '';
                         document.getElementById('btn-old-inquiries').style.color = 'var(--danger)';
+                        try {
+                            var u = new URLSearchParams(window.location.search);
+                            u.set('month', S.month);
+                            window.history.replaceState(null, '', window.location.pathname + '?' + u.toString());
+                        } catch (e) {}
                         loadWorkTracking();
                     });
 
@@ -374,7 +384,7 @@
                             + '  <div class="muted small">' + maskMob(l.mobile) + '</div></td>'
                             + '<td>' + esc(l.constructionWork || '—') + '</td>'
                             + '<td>' + esc(l.district || '—') + ', ' + esc(l.state || '') + '</td>'
-                            + '<td class="muted small"><div class="badge" style="background:#f1f5f9;color:#475569">' + esc(l.workDate || 'Not Set') + '</div></td>'
+                            + '<td class="muted small"><div class="badge" style="background:#f1f5f9;color:#475569">' + esc((typeof normalizeWorkDateStr === 'function' ? normalizeWorkDateStr(l.workDate) : l.workDate) || 'Not Set') + '</div></td>'
                             + '<td>' + badgeHtml(l.status) + '</td>'
                             + '<td onclick="event.stopPropagation()">'
                             + '  <div class="act">'
@@ -386,12 +396,17 @@
                 }
 
                 function parseWorkMonthYear(str) {
+                    if (typeof parseWorkMonthYearStr === 'function') {
+                        return parseWorkMonthYearStr(str);
+                    }
                     if (!str) return null;
                     var parts = str.split('/');
                     if (parts.length === 2) {
+                        var yr = parseInt(parts[1], 10);
+                        if (String(parts[1]).trim().length === 2) yr = yr >= 80 ? (1900 + yr) : (2000 + yr);
                         return {
                             month: parseInt(parts[0], 10),
-                            year: parseInt(parts[1], 10)
+                            year: yr
                         };
                     }
                     var partsDash = str.split('-');
@@ -402,9 +417,11 @@
                                 year: parseInt(partsDash[0], 10)
                             };
                         } else {
+                            var yrD = parseInt(partsDash[1], 10);
+                            if (String(partsDash[1]).trim().length === 2) yrD = yrD >= 80 ? (1900 + yrD) : (2000 + yrD);
                             return {
                                 month: parseInt(partsDash[0], 10),
-                                year: parseInt(partsDash[1], 10)
+                                year: yrD
                             };
                         }
                     }

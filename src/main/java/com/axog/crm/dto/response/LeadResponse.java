@@ -3,6 +3,7 @@ package com.axog.crm.dto.response;
 import com.axog.crm.entity.Lead;
 import com.axog.crm.enums.AssignmentStatus;
 import com.axog.crm.enums.ContractorAction;
+import com.axog.crm.enums.ContractorStatus;
 import com.axog.crm.enums.LeadStatus;
 import lombok.Data;
 
@@ -43,8 +44,14 @@ public class LeadResponse {
     private java.math.BigDecimal longitude;
     private Long totalContractorsSent;
     private String lastContractorName;
+    private ContractorStatus lastContractorStatus;
+    private String lastContractorStatusReason;
+    private Boolean lastContractorIsNew;
     private LocalDateTime lastSentAt;
     private String finalizedContractorName;
+    private ContractorStatus finalizedContractorStatus;
+    private String finalizedContractorStatusReason;
+    private Boolean finalizedContractorIsNew;
     private Long assignmentId;
     private Double distanceKm;
     private String distanceText;
@@ -67,7 +74,7 @@ public class LeadResponse {
         r.lastContractorAction = l.getLastContractorAction();
         r.lastContractorNote   = l.getLastContractorNote();
         r.workArea            = l.getWorkArea();
-        r.workDate            = l.getWorkDate();
+        r.workDate            = com.axog.crm.util.WorkDateNormalizer.normalizeLenient(l.getWorkDate());
         r.followUpDate        = l.getFollowUpDate();
         r.note                = l.getNote();
         r.source              = l.getSource();

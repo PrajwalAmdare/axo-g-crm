@@ -560,7 +560,10 @@
                         <select id="mod-status-val" class="form-input">
                             <option value="HOT">&#128293; Hot</option>
                             <option value="WARM">&#127777; Warm</option>
+                            <option value="INTERESTED">&#128077; Interested</option>
                             <option value="COLD">&#10052; Cold</option>
+                            <option value="PENDING">&#9203; Pending</option>
+                            <option value="POSTPONED">&#9208; Postponed</option>
                             <option value="NOT_INTERESTED">Not Interested</option>
                             <option value="CANCELLED">Cancelled</option>
                             <option value="WORK_STARTED">Work Started</option>
@@ -640,7 +643,10 @@
                             <option value="">All Statuses</option>
                             <option value="HOT">🔥 Hot</option>
                             <option value="WARM">🌡️ Warm</option>
+                            <option value="INTERESTED">👍 Interested</option>
                             <option value="COLD">❄️ Cold</option>
+                            <option value="PENDING">⏳ Pending</option>
+                            <option value="POSTPONED">⏸ Postponed</option>
                             <option value="UNASSIGNED">❌ Unassigned</option>
                             <option value="NOT_INTERESTED">Not Interested</option>
                             <option value="CANCELLED">Cancelled</option>
@@ -727,35 +733,110 @@
                 };
                 var shouldRestoreScroll = false;
 
+                function buildLeadsUrl() {
+                    var p = new URLSearchParams();
+                    if (S.page > 0) p.set('page', String(S.page + 1));
+                    if (S.status) p.set('status', S.status);
+                    if (S.assignStatus) p.set('assignStatus', S.assignStatus);
+                    if (S.search) p.set('search', S.search);
+                    if (S.state) p.set('state', S.state);
+                    if (S.district) p.set('district', S.district);
+                    if (S.work) p.set('work', S.work);
+                    if (S.empId) p.set('empId', S.empId);
+                    if (S.from) p.set('from', S.from);
+                    if (S.to) p.set('to', S.to);
+                    var qs = p.toString();
+                    return window.location.pathname + (qs ? '?' + qs : '');
+                }
+
+                function syncLeadsUrl() {
+                    var url = buildLeadsUrl();
+                    try {
+                        window.history.replaceState(null, '', url);
+                        sessionStorage.setItem('leads_last_url', window.location.href);
+                    } catch (e) {}
+                }
+
+                function getCurrentTabLabel() {
+                    var activeTab = document.querySelector('.tabs .tab.on');
+                    if (activeTab) {
+                        var txt = activeTab.textContent.replace(/\d+/g, '').trim();
+                        if (txt && txt.toLowerCase() !== 'all') return txt + ' Leads';
+                    }
+                    return 'All Leads';
+                }
+
+                function highlightReturnedLead() {
+                    var lastId = sessionStorage.getItem('leads_last_lead_id');
+                    if (!lastId) return;
+                    sessionStorage.removeItem('leads_last_lead_id');
+                    var row = document.getElementById('lead-row-' + lastId);
+                    if (row) {
+                        if (!sessionStorage.getItem('leads_scroll')) {
+                            row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        }
+                        row.classList.remove('row-flash');
+                        void row.offsetWidth;
+                        row.classList.add('row-flash');
+                        setTimeout(function () { row.classList.remove('row-flash'); }, 5100);
+                    }
+                }
+
+                window.addEventListener('pageshow', function (e) {
+                    if (e.persisted && window._leadsPageReady) {
+                        var tbl = document.querySelector('.tbl-wrap');
+                        var savedScroll = tbl ? tbl.scrollTop : 0;
+                        loadCounts();
+                        loadLeads(function () {
+                            if (tbl) tbl.scrollTop = savedScroll;
+                        });
+                    }
+                });
+
                 document.addEventListener('DOMContentLoaded', function () {
                     // Sidebar
                     document.getElementById('nav-leads-all').classList.add('active');
                     document.getElementById('topbar-title').textContent = 'Leads';
 
-                    // Restore saved filter state FIRST (before auth callback fires) so S is ready
-                    var urlStatus = new URLSearchParams(window.location.search).get('status');
-                    if (urlStatus) { S.status = urlStatus; setActiveTab(urlStatus); }
+                    // Restore filter & page state from URL query params first (preserves Back button & refresh), then sessionStorage fallback
+                    var params = new URLSearchParams(window.location.search);
+                    var hasUrlState = params.has('page') || params.has('status') || params.has('assignStatus') ||
+                        params.has('search') || params.has('state') || params.has('district') ||
+                        params.has('work') || params.has('empId') || params.has('from') || params.has('to');
 
-                    var savedState = sessionStorage.getItem('leads_state');
-                    if (savedState) {
-                        try {
-                            var parsed = JSON.parse(savedState);
-                            S = Object.assign(S, parsed);
-                            shouldRestoreScroll = true;
-                        } catch (e) { }
-                        sessionStorage.removeItem('leads_state');
+                    if (hasUrlState) {
+                        var pgParam = parseInt(params.get('page'), 10);
+                        S.page = (!isNaN(pgParam) && pgParam > 0) ? (pgParam - 1) : 0;
+                        S.status = params.get('status') || '';
+                        S.assignStatus = params.get('assignStatus') || '';
+                        S.search = params.get('search') || '';
+                        S.state = params.get('state') || '';
+                        S.district = params.get('district') || '';
+                        S.work = params.get('work') || '';
+                        S.empId = params.get('empId') || '';
+                        S.from = params.get('from') || '';
+                        S.to = params.get('to') || '';
+                    } else {
+                        var savedState = sessionStorage.getItem('leads_state');
+                        if (savedState) {
+                            try {
+                                var parsed = JSON.parse(savedState);
+                                S = Object.assign(S, parsed);
+                                shouldRestoreScroll = true;
+                            } catch (e) { }
+                        }
+                    }
+                    sessionStorage.removeItem('leads_state');
+                    if (sessionStorage.getItem('leads_scroll') || sessionStorage.getItem('leads_last_lead_id')) {
+                        shouldRestoreScroll = true;
                     }
 
                     document.getElementById('search').value = S.search || '';
                     if (S.work) document.getElementById('f-work').value = S.work;
                     if (S.from) document.getElementById('f-from').value = S.from;
                     if (S.to) document.getElementById('f-to').value = S.to;
-                    // Restore active tab from saved state
-                    if (S.assignStatus) {
-                        setActiveTabByValue(S.status, S.assignStatus);
-                    } else if (S.status) {
-                        setActiveTab(S.status);
-                    }
+                    // Restore active tab from state
+                    setActiveTabByValue(S.status, S.assignStatus);
 
                     // User
                     API.get((window.CONTEXT_PATH || '') + '/api/auth/me').then(function (r) {
@@ -784,6 +865,7 @@
                         loadStates();
                         loadCounts();
                         loadLeads();
+                        window._leadsPageReady = true;
                     });
 
                     bindTabs();
@@ -817,7 +899,8 @@
                 function setText(id, v) { var el = document.getElementById(id); if (el) el.textContent = v; }
 
                 /* ── Leads ── */
-                function loadLeads() {
+                function loadLeads(onDone) {
+                    syncLeadsUrl();
                     var tbody = document.getElementById('leads-tbody');
                     // Skeleton loader
                     tbody.innerHTML = Array(5).fill(0).map(function () {
@@ -836,6 +919,12 @@
                     if (S.to) q += '&toDate=' + S.to;
 
                     API.get((window.CONTEXT_PATH || '') + '/api/admin/leads' + q).then(function (r) {
+                        if (r.data && r.data.totalPages > 0 && S.page >= r.data.totalPages) {
+                            S.page = r.data.totalPages - 1;
+                            syncLeadsUrl();
+                            loadLeads(onDone);
+                            return;
+                        }
                         renderTable(r.data.content);
                         renderPagination(r.data);
                         
@@ -844,12 +933,14 @@
                             if (scroll) {
                                 setTimeout(function() {
                                     var tblWrap = document.querySelector('.tbl-wrap');
-                                    if (tblWrap) tblWrap.scrollTop = parseInt(scroll);
+                                    if (tblWrap) tblWrap.scrollTop = parseInt(scroll, 10) || 0;
                                 }, 50);
                             }
                             sessionStorage.removeItem('leads_scroll');
                             shouldRestoreScroll = false;
                         }
+                        highlightReturnedLead();
+                        if (typeof onDone === 'function') onDone();
                     }).catch(function (e) {
                         tbody.innerHTML = '<tr><td colspan="8" class="empty">Failed to load: ' + esc(e.message) + '</td></tr>';
                     });
@@ -876,7 +967,7 @@
                     tbody.innerHTML = leads.map(function (l) {
                         var initials = (l.customerName || 'U').split(' ').map(function (n) { return n[0] }).join('').toUpperCase().substring(0, 2);
                         var empName = l.assignedEmployeeName || '—';
-                        return '<tr class="tr-click" onclick="goToDetail(' + l.id + ')">'
+                        return '<tr id="lead-row-' + l.id + '" class="tr-click" onclick="goToDetail(' + l.id + ')">'
                             + (window.currentUser && window.currentUser.role === 'SUPER_ADMIN' ? '<td style="text-align: center;" onclick="event.stopPropagation();"><input type="checkbox" class="chk-lead" value="' + l.id + '" onchange="updateDeleteBtn()"></td>' : '<td></td>')
                             + '<td>'
                             + '  <div class="muted small">#' + l.id + '</div>'
@@ -908,10 +999,16 @@
                             + '    <button class="btn btn-outline btn-xs" onclick="openHistoryModal(' + l.id + ', \'' + esc(l.customerName) + '\')" style="padding: 1px 4px !important; height: 18px; font-size: 9.5px !important; line-height: 1; margin-bottom: 0; display: inline-flex; align-items: center; gap: 3px;" title="View Follow-up History"><svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>History</button>'
                             + (l.followUpDate ? '    <span style="color:#b45309; font-weight:500;">📅 ' + esc(l.followUpDate) + '</span>' : '    <span class="muted">📅 No Reminder</span>')
                             + '  </div>'
+                            + (l.lastContractorName && l.lastContractorName !== '—'
+                                ? (l.lastContractorStatusReason
+                                    ? '  <div class="xsmall" style="margin-top: 3px; color: #dc2626; font-weight: 700; font-size: 11px;">👷 Assigned: ' + esc(l.lastContractorName) + ' [' + esc(l.lastContractorStatusReason) + ']' + (l.lastContractorAction ? ' (' + esc(l.lastContractorAction) + ')' : '') + '</div>'
+                                    : '  <div class="muted xsmall" style="margin-top: 3px; color: #15803d; font-weight: 500; font-size: 11px; display:flex; align-items:center; gap:5px; flex-wrap:wrap;"><span>👷 Assigned: ' + esc(l.lastContractorName) + (l.lastContractorAction ? ' (' + esc(l.lastContractorAction) + ')' : '') + '</span>' + (l.lastContractorIsNew ? renderNewContractorTagHtml({ isNewContractor: true }) : '') + '</div>')
+                                : '')
                             + (l.finalizedContractorName && l.finalizedContractorName !== '—'
-                                ? '  <div style="margin-top: 4px; display: inline-flex; align-items: center; gap: 4px; background: rgba(16, 185, 129, 0.08); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.2); border-radius: 6px; padding: 2px 8px; font-size: 11px; font-weight: 600; width: fit-content;">'
+                                ? '  <div style="margin-top: 4px; display: inline-flex; align-items: center; gap: 4px; background: ' + (l.finalizedContractorStatusReason ? '#fef2f2' : 'rgba(16, 185, 129, 0.08)') + '; color: ' + (l.finalizedContractorStatusReason ? '#dc2626' : '#10b981') + '; border: 1px solid ' + (l.finalizedContractorStatusReason ? '#fca5a5' : 'rgba(16, 185, 129, 0.2)') + '; border-radius: 6px; padding: 2px 8px; font-size: 11px; font-weight: ' + (l.finalizedContractorStatusReason ? '700' : '600') + '; width: fit-content;">'
                                   + '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right:2px;"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>'
-                                  + 'Finalized By: ' + esc(l.finalizedContractorName)
+                                  + 'Finalized By: ' + esc(l.finalizedContractorName) + (l.finalizedContractorStatusReason ? ' [' + esc(l.finalizedContractorStatusReason) + ']' : '')
+                                  + (!l.finalizedContractorStatusReason && l.finalizedContractorIsNew ? ' ' + renderNewContractorTagHtml({ isNewContractor: true }) : '')
                                   + '</div>'
                                 : '')
                             + (l.note ? '  <div class="muted small lead-note" style="margin-top: 4px; padding: 4px 6px;" title="' + esc(l.note) + '">📝 ' + esc(l.note) + '</div>' : '')
@@ -932,39 +1029,39 @@
                 }
 
                 function goToDetail(id) {
+                    syncLeadsUrl();
                     sessionStorage.setItem('leads_state', JSON.stringify(S));
+                    sessionStorage.setItem('leads_last_lead_id', String(id));
                     var tbl = document.querySelector('.tbl-wrap');
                     if (tbl) sessionStorage.setItem('leads_scroll', tbl.scrollTop);
+                    var label = getCurrentTabLabel() + ' (Page ' + (S.page + 1) + ')';
+                    if (window.LeadNav) {
+                        LeadNav.saveReturnContext(window.location.href, label);
+                    } else {
+                        sessionStorage.setItem('leads_return_url', window.location.href);
+                        sessionStorage.setItem('leads_return_label', label);
+                    }
                     location.href = (window.CONTEXT_PATH || '') + '/admin/leads/' + id;
                 }
 
                 /* ── Pagination ── */
                 function renderPagination(p) {
-                    var bar = document.getElementById('pg-bar');
-                    if (p.totalElements === 0) { bar.style.display = 'none'; return; }
-                    bar.style.display = 'flex';
-                    var from = p.number * p.size + 1;
-                    var to = Math.min(from + p.size - 1, p.totalElements);
-                    document.getElementById('pg-info').textContent = 'Showing ' + from + '–' + to + ' of ' + p.totalElements;
-                    document.getElementById('pg-prev').disabled = p.first;
-                    document.getElementById('pg-next').disabled = p.last;
-                    var nums = document.getElementById('pg-nums');
-                    nums.innerHTML = '';
-                    var s = Math.max(0, p.number - 2), e = Math.min(p.totalPages - 1, s + 4);
-                    for (var i = s; i <= e; i++) {
-                        (function (pg) {
-                            var b = document.createElement('button');
-                            b.className = 'pg-btn' + (pg === p.number ? ' on' : '');
-                            b.textContent = pg + 1;
-                            b.addEventListener('click', function () { S.page = pg; loadLeads(); });
-                            nums.appendChild(b);
-                        })(i);
-                    }
+                    renderSmartPagination(p, function (pg) {
+                        S.page = pg;
+                        var tblWrap = document.querySelector('.tbl-wrap');
+                        if (tblWrap) tblWrap.scrollTop = 0;
+                        loadLeads();
+                    }, {
+                        barId: 'pg-bar',
+                        infoId: 'pg-info',
+                        prevId: 'pg-prev',
+                        nextId: 'pg-next',
+                        numsId: 'pg-nums'
+                    });
                 }
 
                 function bindPagination() {
-                    document.getElementById('pg-prev').addEventListener('click', function () { if (S.page > 0) { S.page--; loadLeads(); } });
-                    document.getElementById('pg-next').addEventListener('click', function () { S.page++; loadLeads(); });
+                    // Handled dynamically by renderSmartPagination (prev/next + direct page jump)
                 }
 
                 /* ── Tabs ── */
@@ -1029,7 +1126,24 @@
                                 sel.appendChild(o);
                             });
                             // Restore saved empId
-                            if (S.empId) sel.value = S.empId;
+                            if (S.empId) {
+                                sel.value = S.empId;
+                                var emp = window._empMap[S.empId];
+                                if (emp && !S.state) {
+                                    var districts = emp.districtList || [];
+                                    var isAll = districts.length === 1 && districts[0] === 'ALL';
+                                    if (!isAll && districts.length > 0) {
+                                        var dSel = document.getElementById('f-district');
+                                        dSel.innerHTML = '<option value="">All Districts (' + districts.length + ' assigned)</option>';
+                                        districts.forEach(function (d) {
+                                            var o = document.createElement('option');
+                                            o.value = d; o.textContent = d;
+                                            dSel.appendChild(o);
+                                        });
+                                        if (S.district) dSel.value = S.district;
+                                    }
+                                }
+                            }
                         });
                     }
 
@@ -1189,7 +1303,7 @@
 
 
                 function resetFilters() {
-                    S = { page: 0, size: 20, status: S.status, assignStatus: '', search: '', district: '', state: '', work: '', empId: '', from: '', to: '' };
+                    S = { page: 0, size: 20, status: '', assignStatus: '', search: '', district: '', state: '', work: '', empId: '', from: '', to: '' };
                     document.getElementById('search').value = '';
                     document.getElementById('f-state').value = '';
                     document.getElementById('f-district').innerHTML = '<option value="">All Districts</option>';
@@ -1205,7 +1319,7 @@
                 /* ── Status Modal ── */
                 function openStatus(id, current) {
                     document.getElementById('mod-lead-id').value = id;
-                    document.getElementById('mod-status-val').value = current;
+                    setSelectOptionSafe(document.getElementById('mod-status-val'), current);
                     document.getElementById('mod-note').value = '';
                     document.getElementById('mod-followup').value = '';
                     Modal.open('mod-status');
@@ -1280,6 +1394,7 @@
                 var currentLead = null;
                 var currentContractors = [];
                 var assignedContractorIds = [];
+                var currentAssignments = [];
                 var currentViewMode = 'grid';
 
                 function fmtShortDate(dateStr) {
@@ -1322,7 +1437,10 @@
                         currentLead = responses[0].data;
                         currentContractors = responses[1].data || [];
                         var assignments = responses[2].data || [];
-                        assignedContractorIds = assignments.map(function(a) { return a.contractorId; });
+                        currentAssignments = assignments;
+                        assignedContractorIds = assignments
+                            .filter(function(a) { return a.assignmentStatus !== 'RECALLED'; })
+                            .map(function(a) { return a.contractorId; });
 
                         if (currentContractors.length === 0) {
                             body.innerHTML = '<div style="padding:60px;text-align:center" class="muted">No matching contractors in ' + esc(currentLead.district || 'this area') + '</div>';
@@ -1434,20 +1552,28 @@
                             stars += '<span style="color:' + (j <= c.grade ? '#f59e0b' : '#d1d5db') + '; font-size: 11px;">★</span>';
                         }
                         
-                        var isSent = assignedContractorIds.includes(c.id);
-                        var btnText = isSent ? 'Send Again' : 'Send';
-                        var btnClass = isSent ? 'btn btn-outline btn-xs' : 'btn btn-primary btn-xs';
+                        var assignment = currentAssignments.find(function(a) { return a.contractorId === c.id && a.assignmentStatus !== 'RECALLED'; });
+                        var isSent = !!assignment || assignedContractorIds.includes(c.id);
+                        var inactiveReason = resolveContractorInactiveReason(c, assignment);
+                        var isUnavailable = (c.contractorAvailable === false) || !!inactiveReason;
+                        var newTagHtml = renderNewContractorTagHtml(c, assignment);
+                        var statusBadge = getMatchAssignmentStatusBadge(assignment, false);
                         
                         var origIndex = currentContractors.findIndex(function(item) { return item.id === c.id; });
                         var displayNum = origIndex !== -1 ? (origIndex + 1) : (i + 1);
+                        var cardStyle = inactiveReason ? ' style="background:#fef2f2; border-color:#fca5a5;"' : '';
+                        var nameColor = inactiveReason ? '#dc2626' : '#1e293b';
+                        var nameWeight = inactiveReason ? '700' : '600';
+                        var titleTxt = formatContractorDisplayText(c.contractorName, inactiveReason);
 
-                        return '<div class="contractor-grid-card">' +
+                        return '<div class="contractor-grid-card"' + cardStyle + '>' +
                             '<div class="flex-between" style="align-items: flex-start; width: 100%;">' +
                               '<div style="width: 100%;">' +
                                 '<div class="fw" style="font-size: 12.5px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">' +
-                                  '<span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:' + (c.packageColor || '#cbd5e1') + '; flex-shrink:0;"></span>' +
-                                  '<span class="contractor-title-text" style="word-break: break-word;" title="' + esc(c.contractorName) + '">' + displayNum + '. ' + esc(c.contractorName || 'Unknown') + '</span>' +
-                                  (isSent ? '<span class="badge" style="background:#fee2e2;color:#991b1b;font-size:9.5px;padding:1px 4px;margin-left:auto;flex-shrink:0; line-height: 1;">Sent</span>' : '') +
+                                  '<span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:' + (inactiveReason ? '#dc2626' : (c.packageColor || '#cbd5e1')) + '; flex-shrink:0;"></span>' +
+                                  '<span class="contractor-title-text" style="word-break: break-word; color:' + nameColor + '; font-weight:' + nameWeight + ';" title="' + esc(titleTxt) + '">' + displayNum + '. ' + esc(c.contractorName || 'Unknown') + (inactiveReason ? ' [' + esc(inactiveReason) + ']' : '') + '</span>' +
+                                  newTagHtml +
+                                  statusBadge +
                                 '</div>' +
                                 '<div class="muted small" style="font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px;" title="' + esc(c.firmName) + '">' + esc(c.firmName || '—') + '</div>' +
                                 '<div class="muted small" style="font-size: 10px; color: #64748b; margin-top: 1px;">' + esc(c.packageName || 'Basic') + (c.subscriptionExpiry ? ' &middot; Exp ' + fmtDateShort(c.subscriptionExpiry) : '') + '</div>' +
@@ -1462,7 +1588,15 @@
                               '</div>' +
                             '</div>' +
                             '<div style="margin-top: 6px;">' +
-                              '<button onclick="assignContractor(' + c.id + ')" class="' + btnClass + '" style="padding: 3px 8px; font-size: 10.5px; width: 100%; justify-content: center; height: 26px; line-height: 1;">' + btnText + '</button>' +
+                              renderMatchActionButtons({
+                                  isSent: isSent,
+                                  assignmentId: assignment ? assignment.id : null,
+                                  isUnavailable: isUnavailable,
+                                  inactiveReason: inactiveReason,
+                                  onSendExpr: 'assignContractor(' + c.id + ')',
+                                  onUnassignExpr: assignment && assignment.id ? ('unassignContractor(' + assignment.id + ')') : null,
+                                  compact: false
+                              }) +
                             '</div>' +
                         '</div>';
                     }).join('');
@@ -1501,21 +1635,27 @@
                             stars += '<span style="color:' + (j <= c.grade ? '#f59e0b' : '#d1d5db') + '; font-size:10.5px;">★</span>';
                         }
                         
-                        var isSent = assignedContractorIds.includes(c.id);
-                        var btnText = isSent ? 'Send Again' : 'Send';
-                        var btnClass = isSent ? 'btn btn-outline btn-xs' : 'btn btn-primary btn-xs';
+                        var assignment = currentAssignments.find(function(a) { return a.contractorId === c.id && a.assignmentStatus !== 'RECALLED'; });
+                        var isSent = !!assignment || assignedContractorIds.includes(c.id);
+                        var inactiveReason = resolveContractorInactiveReason(c, assignment);
+                        var isUnavailable = (c.contractorAvailable === false) || !!inactiveReason;
+                        var newTagHtml = renderNewContractorTagHtml(c, assignment);
+                        var statusCol = getMatchAssignmentStatusBadge(assignment, true);
                         
                         var origIndex = currentContractors.findIndex(function(item) { return item.id === c.id; });
                         var displayNum = origIndex !== -1 ? (origIndex + 1) : (i + 1);
                         
-                        var rowBg = isSent ? 'rgba(239, 246, 255, 0.25)' : '#ffffff';
+                        var rowBg = inactiveReason ? '#fef2f2' : (isSent ? 'rgba(239, 246, 255, 0.25)' : '#ffffff');
+                        var nameColor = inactiveReason ? '#dc2626' : '#1e293b';
+                        var nameWeight = inactiveReason ? '700' : '600';
                         
                         html += '<tr style="background:' + rowBg + ';">' +
                             '<td style="padding:6px 8px; font-weight:600; color:#64748b;">' + displayNum + '</td>' +
                             '<td style="padding:6px 8px;">' +
-                                '<div style="display:flex; align-items:center; gap:6px; font-weight:600; color:#1e293b;">' +
-                                    '<span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:' + (c.packageColor || '#cbd5e1') + '; flex-shrink:0;"></span>' +
-                                    '<span>' + esc(c.contractorName || 'Unknown') + '</span>' +
+                                '<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-weight:' + nameWeight + '; color:' + nameColor + ';">' +
+                                    '<span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:' + (inactiveReason ? '#dc2626' : (c.packageColor || '#cbd5e1')) + '; flex-shrink:0;"></span>' +
+                                    '<span>' + esc(c.contractorName || 'Unknown') + (inactiveReason ? ' [' + esc(inactiveReason) + ']' : '') + '</span>' +
+                                    newTagHtml +
                                 '</div>' +
                                 (c.firmName ? '<div class="muted" style="font-size:10.5px; padding-left:13px; color:#64748b;">' + esc(c.firmName) + '</div>' : '') +
                             '</td>' +
@@ -1536,16 +1676,37 @@
                             (c.totalLeadsSent || 0) + ' (H' + (c.hotLeadsSent || 0) + ' W' + (c.warmLeadsSent || 0) + ' C' + (c.coldLeadsSent || 0) + ' I' + (c.totalInterestedLeads || 0) + ')<br>Acc: ' + (c.totalLeadsAccepted || 0) +
                             '</td>' +
                             '<td style="padding:6px 8px; text-align:center;">' +
-                                (isSent ? '<span class="badge" style="background:#fee2e2; color:#991b1b; font-size:9px; padding:1px 4px; border-radius:4px; line-height: 1;">Sent</span>' : '<span class="badge" style="background:#f1f5f9; color:#64748b; font-size:9px; padding:1px 4px; border-radius:4px; line-height: 1;">Pending</span>') +
+                                statusCol +
                             '</td>' +
                             '<td style="padding:6px 8px; text-align:center;">' +
-                                '<button onclick="assignContractor(' + c.id + ')" class="' + btnClass + '" style="padding: 2px 6px; font-size: 10px; width: 100%; height: 22px; justify-content: center; line-height: 1; margin-bottom:0;">' + btnText + '</button>' +
+                                renderMatchActionButtons({
+                                    isSent: isSent,
+                                    assignmentId: assignment ? assignment.id : null,
+                                    isUnavailable: isUnavailable,
+                                    inactiveReason: inactiveReason,
+                                    onSendExpr: 'assignContractor(' + c.id + ')',
+                                    onUnassignExpr: assignment && assignment.id ? ('unassignContractor(' + assignment.id + ')') : null,
+                                    compact: true
+                                }) +
                             '</td>' +
                         '</tr>';
                     }
                     
                     html += '</tbody></table></div>';
                     container.innerHTML = html;
+                }
+
+                function unassignContractor(assignmentId) {
+                    if (!assignmentId) return;
+                    if (!confirm('Are you sure you want to unassign this contractor?')) return;
+                    API.put((window.CONTEXT_PATH || '') + '/api/admin/leads/assignments/' + assignmentId + '/recall', {})
+                        .then(function () {
+                            Toast.ok('Contractor unassigned successfully!');
+                            loadCounts();
+                            loadLeads();
+                            runMatching(activeLeadId);
+                        })
+                        .catch(function (e) { Toast.err(e.message || 'Failed to unassign contractor'); });
                 }
 
                 function assignContractor(cid) {
@@ -1558,7 +1719,10 @@
                             API.get((window.CONTEXT_PATH || '') + '/api/admin/leads/' + activeLeadId + '/assignments')
                                 .then(function (r) {
                                     var assignments = r.data || [];
-                                    assignedContractorIds = assignments.map(function(a) { return a.contractorId; });
+                                    currentAssignments = assignments;
+                                    assignedContractorIds = assignments
+                                        .filter(function(a) { return a.assignmentStatus !== 'RECALLED'; })
+                                        .map(function(a) { return a.contractorId; });
                                     runMatching(activeLeadId);
                                     loadCounts();
                                     loadLeads();

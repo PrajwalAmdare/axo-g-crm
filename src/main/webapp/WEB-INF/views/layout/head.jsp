@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="${pageContext.request.contextPath}/static/css/admin.css?v=2.3">
+<link rel="stylesheet" href="${pageContext.request.contextPath}/static/css/admin.css?v=2.4">
 <link rel="stylesheet" href="${pageContext.request.contextPath}/static/css/modern-plus.css?v=2.2">
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>

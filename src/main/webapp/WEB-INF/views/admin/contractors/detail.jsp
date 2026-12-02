@@ -1412,7 +1412,8 @@
                             }
 
                             function render(c) {
-                                document.getElementById('d-name').textContent = c.contractorName;
+                                var newTagHtml = renderNewContractorTagHtml(c);
+                                document.getElementById('d-name').innerHTML = esc(c.contractorName || '—') + (newTagHtml ? ' ' + newTagHtml : '');
                                 document.getElementById('d-firm').querySelector('span').textContent = c.firmName || 'Independent';
 
                                 var avatarEl = document.getElementById('d-avatar');
@@ -1843,14 +1844,17 @@
                                         var status = m.status || 'SENT';
                                         var ticks = '';
                                         if (isAdmin) {
-                                            if (status === 'SENT') ticks = ' <span style="color: #cbd5e1;">&#10003;</span>';
-                                            else if (status === 'DELIVERED') ticks = ' <span style="color: #cbd5e1;">&#10003;&#10003;</span>';
-                                            else if (status === 'READ') ticks = ' <span style="color: #60a5fa;">&#10003;&#10003;</span>';
+                                            if (status === 'SENT') ticks = ' <span style="color: #e2e8f0;">&#10003;</span>';
+                                            else if (status === 'DELIVERED') ticks = ' <span style="color: #e2e8f0;">&#10003;&#10003;</span>';
+                                            else if (status === 'READ') ticks = ' <span style="color: #93c5fd;">&#10003;&#10003;</span>';
                                         }
+                                        var timestampStr = (typeof fmtChatDT === 'function')
+                                            ? fmtChatDT(m.createdAt)
+                                            : (typeof fmtDT === 'function' ? fmtDT(m.createdAt) : (m.createdAt || ''));
 
                                         return '<div style="align-self: ' + align + '; background: ' + bg + '; color: ' + color + '; padding: 8px 12px; border-radius: ' + radius + '; max-width: 80%; word-break: break-word;">'
                                             + '<div>' + esc(m.message) + '</div>'
-                                            + '<div style="font-size: 10px; opacity: 0.7; text-align: right; margin-top: 4px;">' + (m.createdAt ? m.createdAt.substring(11, 16) : '') + ticks + '</div>'
+                                            + '<div style="font-size: 10px; opacity: 0.82; display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 4px; white-space: nowrap;"><span>' + esc(timestampStr) + '</span>' + ticks + '</div>'
                                             + '</div>';
                                     }).join('');
 

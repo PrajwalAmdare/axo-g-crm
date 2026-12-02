@@ -17,6 +17,7 @@ public class ContractorResponse {
     private String name;
     private String displayName;
     private Boolean isLazy;
+    private Boolean isNewContractor;
     private Integer warningLevel;
     private String firmName;
     private String mobile;
@@ -82,6 +83,7 @@ public class ContractorResponse {
         r.contractorName = c.getContractorName();
         r.name = c.getContractorName();
         r.isLazy = Boolean.TRUE.equals(c.getIsLazy());
+        r.isNewContractor = c.isNewContractor();
         r.warningLevel = c.getWarningLevel();
         r.displayName = Boolean.TRUE.equals(c.getIsLazy())
                 ? (c.getContractorName() != null ? c.getContractorName() : "") + " (Lazy Profile)"
