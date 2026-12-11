@@ -378,6 +378,10 @@
                                         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg>
                                         Reset
                                     </button>
+                                    <button id="btn-export-excel" class="btn btn-outline" onclick="exportContractorsExcel(this)" style="border-color: #10b981 !important; color: #10b981 !important; background: rgba(16, 185, 129, 0.02) !important;">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="9" x2="15" y2="9"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/></svg>
+                                        Export to Excel
+                                    </button>
                                     <button class="btn btn-primary" onclick="Modal.open('mod-broadcast')">
                                         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0M4 17h16M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/></svg>
                                         Send Broadcast
@@ -661,17 +665,28 @@
                     }
                 }
 
+                function buildContractorFilterQuery(includePaging) {
+                    var p = new URLSearchParams();
+                    if (includePaging) {
+                        p.set('page', String(S.page));
+                        p.set('size', String(S.size));
+                    }
+                    if (S.search) p.set('search', S.search);
+                    if (S.state) p.set('stateName', S.state);
+                    if (S.district) p.set('district', S.district);
+                    if (S.status) p.set('status', S.status);
+                    if (S.work) p.set('work', S.work);
+                    if (S.from) p.set('fromDate', S.from);
+                    if (S.to) p.set('toDate', S.to);
+                    if (S.hasInterested) p.set('hasInterested', 'true');
+                    var qs = p.toString();
+                    return qs ? ('?' + qs) : '';
+                }
+
                 function loadList() {
                     var tbody = document.getElementById('c-tbody');
                     tbody.innerHTML = '<tr><td colspan="8" class="spin-wrap"><div class="spin"></div>&nbsp; Loading...</td></tr>';
-                    var q = '?page=' + S.page + '&size=' + S.size;
-                    if (S.search) q += '&search=' + encodeURIComponent(S.search);
-                    if (S.district) q += '&district=' + encodeURIComponent(S.district);
-                    if (S.status) q += '&status=' + encodeURIComponent(S.status);
-                    if (S.work) q += '&work=' + encodeURIComponent(S.work);
-                    if (S.from) q += '&fromDate=' + encodeURIComponent(S.from);
-                    if (S.to) q += '&toDate=' + encodeURIComponent(S.to);
-                    if (S.hasInterested) q += '&hasInterested=true';
+                    var q = buildContractorFilterQuery(true);
                     
                     API.get('/api/admin/contractors' + q).then(function (r) {
                         if (r.data && r.data.totalPages > 0 && S.page >= r.data.totalPages) {
@@ -1182,6 +1197,42 @@
                             btn.disabled = false;
                             btn.textContent = 'Send Message';
                         });
+                }
+
+                function exportContractorsExcel(btn) {
+                    var oldHtml = btn.innerHTML;
+                    btn.disabled = true;
+                    btn.innerHTML = '<div class="spin" style="width:14px; height:14px; display:inline-block; border-color:#10b981; border-top-color:transparent;"></div> Exporting...';
+
+                    var url = (window.CONTEXT_PATH || '') + '/api/admin/contractors/export' + buildContractorFilterQuery(false);
+                    var token = sessionStorage.getItem('crm_token') || '';
+
+                    fetch(url, {
+                        headers: { 'Authorization': 'Bearer ' + token }
+                    }).then(function (res) {
+                        if (!res.ok) {
+                            return res.json().catch(function () { return {}; }).then(function (errBody) {
+                                throw new Error(errBody.error || errBody.message || 'Export failed');
+                            });
+                        }
+                        return res.blob();
+                    }).then(function (blob) {
+                        var filename = 'Contractors_Export_' + new Date().toISOString().slice(0, 10) + '.xlsx';
+                        var downloadUrl = URL.createObjectURL(blob);
+                        var link = document.createElement('a');
+                        link.href = downloadUrl;
+                        link.download = filename;
+                        document.body.appendChild(link);
+                        link.click();
+                        document.body.removeChild(link);
+                        setTimeout(function () { URL.revokeObjectURL(downloadUrl); }, 1000);
+                        Toast.ok('Excel download started!');
+                    }).catch(function (err) {
+                        Toast.err(err.message || 'Failed to export contractors');
+                    }).finally(function () {
+                        btn.disabled = false;
+                        btn.innerHTML = oldHtml;
+                    });
                 }
             </script>
 

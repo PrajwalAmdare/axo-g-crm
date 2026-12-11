@@ -55,6 +55,7 @@ public interface ContractorRepository extends JpaRepository<Contractor, Long> {
             "  LOWER(c.contractorName) LIKE LOWER(CONCAT('%',:search,'%')) OR " +
             "  c.mobile LIKE CONCAT('%',:search,'%') OR " +
             "  LOWER(c.firmName) LIKE LOWER(CONCAT('%',:search,'%'))) AND " +
+            "(:stateName IS NULL OR LOWER(c.state) LIKE LOWER(CONCAT('%',:stateName,'%'))) AND " +
             "(:district IS NULL OR LOWER(c.district) LIKE LOWER(CONCAT('%',:district,'%'))) AND " +
             "(:status IS NULL OR " +
             " (:status = :paramActive AND c.status = :status AND (c.subscriptionExpiry >= CURRENT_DATE OR c.packagePlan = com.axog.crm.enums.PackagePlan.FREE_5YEAR)) OR " +
@@ -67,6 +68,7 @@ public interface ContractorRepository extends JpaRepository<Contractor, Long> {
                     "(:allDistricts = true OR c.district IN :districts)")
     Page<Contractor> findWithFilters(
             @Param("search") String search,
+            @Param("stateName") String stateName,
             @Param("district") String district,
             @Param("status") ContractorStatus status,
             @Param("paramActive") ContractorStatus paramActive,

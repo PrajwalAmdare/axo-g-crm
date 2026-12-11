@@ -30,8 +30,13 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -168,6 +173,161 @@ public class ContractorService {
             String search, String district, String status,
             String work, Boolean hasInterested, String fromDate, String toDate,
             int page, int size) {
+        return list(search, null, district, status, work, hasInterested, fromDate, toDate, page, size);
+    }
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public PagedResponse<ContractorResponse> list(
+            String search, String stateName, String district, String status,
+            String work, Boolean hasInterested, String fromDate, String toDate,
+            int page, int size) {
+
+        Page<Contractor> pg = fetchFilteredContractors(
+                search, stateName, district, status, work, hasInterested, fromDate, toDate,
+                PageRequest.of(page, size, Sort.by("createdAt").descending()));
+
+        return PagedResponse.from(pg.map(c -> {
+            ContractorResponse res = ContractorResponse.from(c);
+            populatePerformanceMetrics(res);
+            return res;
+        }));
+    }
+
+    /**
+     * Generates an Excel (.xlsx) workbook containing all contractors matching the active filters.
+     */
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public byte[] exportExcel(
+            String search, String stateName, String district, String status,
+            String work, Boolean hasInterested, String fromDate, String toDate) {
+
+        List<Contractor> contractors = fetchFilteredContractors(
+                search, stateName, district, status, work, hasInterested, fromDate, toDate,
+                PageRequest.of(0, 100000, Sort.by("createdAt").descending())).getContent();
+
+        if (contractors.isEmpty()) {
+            throw new BadRequestException("No contractors found for selected filters");
+        }
+
+        String[] headers = {
+                "ID", "Registered Date", "Contractor Name", "Firm Name", "Mobile", "Alt Mobile",
+                "Email", "State", "District", "Pincode", "Area", "Home Address", "Office Address",
+                "Work Categories", "Working Pattern", "Experience (Years)", "Grade",
+                "Service Districts", "Service Pincodes", "Subscription Plan", "Package Name",
+                "Package Amount", "Discount", "GST (%)", "Subscription Start", "Subscription Expiry",
+                "Subscription Active", "Status", "Reason", "Assigned Leads", "Accepted Leads",
+                "Hot Leads", "Warm Leads", "Interested Leads", "Cold Leads", "Site Finals",
+                "Lazy Profile", "GST Number", "Registered By"
+        };
+
+        DateTimeFormatter dtFmt = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+        DateTimeFormatter dFmt = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
+        try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Sheet sheet = wb.createSheet("Contractors");
+            sheet.createFreezePane(0, 1);
+
+            Font headerFont = wb.createFont();
+            headerFont.setBold(true);
+            headerFont.setColor(IndexedColors.WHITE.getIndex());
+
+            CellStyle headerStyle = wb.createCellStyle();
+            headerStyle.setFont(headerFont);
+            headerStyle.setFillForegroundColor(IndexedColors.INDIGO.getIndex());
+            headerStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+
+            Row headerRow = sheet.createRow(0);
+            for (int i = 0; i < headers.length; i++) {
+                Cell cell = headerRow.createCell(i);
+                cell.setCellValue(headers[i]);
+                cell.setCellStyle(headerStyle);
+            }
+
+            int rowIdx = 1;
+            for (Contractor c : contractors) {
+                ContractorResponse r = ContractorResponse.from(c);
+                Row row = sheet.createRow(rowIdx++);
+                String reason = r.getStatus() == ContractorStatus.BLOCKED
+                        ? str(r.getBlockReason())
+                        : str(r.getRejectionReason());
+                String pkgName = (r.getPackageName() != null && !r.getPackageName().trim().isEmpty())
+                        ? r.getPackageName()
+                        : (r.getPackagePlan() != null ? r.getPackagePlan().name() : "");
+
+                Object[] vals = {
+                        r.getId(),
+                        r.getCreatedAt() != null ? r.getCreatedAt().format(dtFmt) : "",
+                        str(r.getContractorName()),
+                        str(r.getFirmName()),
+                        str(r.getMobile()),
+                        str(r.getAltMobile()),
+                        str(r.getEmail()),
+                        str(r.getState()),
+                        str(r.getDistrict()),
+                        str(r.getPincode()),
+                        str(r.getArea()),
+                        str(r.getHomeAddress()),
+                        str(r.getOfficeAddress()),
+                        str(r.getWorkCategories()),
+                        str(r.getWorkingPattern()),
+                        r.getExperienceYears() != null ? r.getExperienceYears() : 0,
+                        r.getGrade() != null ? r.getGrade() : 0,
+                        str(r.getServiceDistricts()),
+                        str(r.getServicePincodes()),
+                        r.getPackagePlan() != null ? r.getPackagePlan().name() : "",
+                        pkgName,
+                        r.getPackageAmount() != null ? r.getPackageAmount() : 0,
+                        r.getPackageDiscount() != null ? r.getPackageDiscount() : 0.0,
+                        r.getPackageGst() != null ? r.getPackageGst() : 0.0,
+                        r.getSubscriptionStart() != null ? r.getSubscriptionStart().format(dFmt) : "",
+                        r.getSubscriptionExpiry() != null ? r.getSubscriptionExpiry().format(dFmt) : "",
+                        r.isSubscriptionActive() ? "Active" : "Inactive",
+                        r.getStatus() != null ? r.getStatus().name() : "",
+                        reason,
+                        r.getAssignedCount() != null ? r.getAssignedCount() : 0L,
+                        r.getAcceptedCount() != null ? r.getAcceptedCount() : 0L,
+                        r.getHotLeadsCount() != null ? r.getHotLeadsCount() : 0L,
+                        r.getWarmLeadsCount() != null ? r.getWarmLeadsCount() : 0L,
+                        r.getTotalInterestedLeads() != null ? r.getTotalInterestedLeads() : 0,
+                        r.getColdLeadsCount() != null ? r.getColdLeadsCount() : 0L,
+                        r.getTotalFinals() != null ? r.getTotalFinals() : 0,
+                        Boolean.TRUE.equals(r.getIsLazy()) ? "Yes" : "No",
+                        str(r.getGstNumber()),
+                        str(r.getRegisteredBy())
+                };
+
+                for (int col = 0; col < vals.length; col++) {
+                    Cell cell = row.createCell(col);
+                    Object v = vals[col];
+                    if (v instanceof Number) {
+                        cell.setCellValue(((Number) v).doubleValue());
+                    } else {
+                        cell.setCellValue(v != null ? String.valueOf(v) : "");
+                    }
+                }
+            }
+
+            for (int i = 0; i < headers.length; i++) {
+                sheet.autoSizeColumn(i);
+                int maxW = Math.min(sheet.getColumnWidth(i) + 512, 12000);
+                sheet.setColumnWidth(i, maxW);
+            }
+
+            wb.write(out);
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to generate contractors Excel file", e);
+        }
+    }
+
+    private String str(String s) {
+        return s != null ? s : "";
+    }
+
+    private Page<Contractor> fetchFilteredContractors(
+            String search, String stateName, String district, String status,
+            String work, Boolean hasInterested, String fromDate, String toDate,
+            org.springframework.data.domain.Pageable pageable) {
 
         ContractorStatus statusEnum = null;
         if (status != null && !status.isEmpty()) {
@@ -190,7 +350,6 @@ public class ContractorService {
                 dList = Collections.singletonList("__NEVER_MATCH__");
         }
 
-        // If a specific district is requested, check if it's allowed
         if (!allDistricts && district != null && !district.trim().isEmpty()) {
             if (!dList.contains(district.trim())) {
                 throw new BadRequestException("You are not assigned to the district: " + district);
@@ -213,17 +372,11 @@ public class ContractorService {
             }
         }
 
-        Page<Contractor> pg = contractorRepo.findWithFilters(
-                blankNull(search), blankNull(district), statusEnum,
+        return contractorRepo.findWithFilters(
+                blankNull(search), blankNull(stateName), blankNull(district), statusEnum,
                 ContractorStatus.ACTIVE, ContractorStatus.SUBSCRIPTION_EXPIRED,
                 blankNull(work), hasInterested, start, end, allDistricts, dList,
-                PageRequest.of(page, size, Sort.by("createdAt").descending()));
-
-        return PagedResponse.from(pg.map(c -> {
-            ContractorResponse res = ContractorResponse.from(c);
-            populatePerformanceMetrics(res);
-            return res;
-        }));
+                pageable);
     }
 
     // â”€â”€ GET BY ID â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

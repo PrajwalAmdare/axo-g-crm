@@ -878,7 +878,8 @@
 
                 /* ── Counts ── */
                 function loadCounts() {
-                    API.get((window.CONTEXT_PATH || '') + '/api/admin/leads/counts').then(function (r) {
+                    var q = S.empId ? ('?assignedTo=' + encodeURIComponent(S.empId)) : '';
+                    API.get((window.CONTEXT_PATH || '') + '/api/admin/leads/counts' + q).then(function (r) {
                         var c = r.data;
                         setText('cnt-all', c.all || 0);
                         setText('cnt-HOT', c.HOT || 0);
@@ -1268,12 +1269,13 @@
                                 // Admin cleared → restore full state/district dropdowns
                                 stateSel.value = '';
                                 loadStates();
+                                loadCounts();
                                 loadLeads();
                                 return;
                             }
 
                             var emp = window._empMap[S.empId];
-                            if (!emp) { loadLeads(); return; }
+                            if (!emp) { loadCounts(); loadLeads(); return; }
 
                             var states = emp.stateList || [];
                             var districts = emp.districtList || [];
@@ -1296,6 +1298,7 @@
                                 });
                             }
 
+                            loadCounts();
                             loadLeads();
                         });
                     }
@@ -1313,6 +1316,7 @@
                     document.getElementById('f-from').value = '';
                     document.getElementById('f-to').value = '';
                     setActiveTab('');
+                    loadCounts();
                     loadLeads();
                 }
 
