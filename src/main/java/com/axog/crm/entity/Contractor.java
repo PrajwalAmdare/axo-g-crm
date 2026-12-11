@@ -118,30 +118,29 @@ public class Contractor {
     @Column(name = "subscription_expiry")
     private LocalDate subscriptionExpiry;
 
-    // Metrics
-    // Metrics
-    @Formula("(SELECT COUNT(*) FROM lead_assignments a WHERE a.contractor_id = id)")
+    // Metrics (live active assignments matching contractor app: SEND / SENT / ACCEPTED)
+    @Formula("(SELECT COUNT(*) FROM lead_assignments a WHERE a.contractor_id = id AND a.status IN ('SEND', 'SENT', 'ACCEPTED'))")
     private Integer totalLeadsSent = 0;
 
-    @Formula("(SELECT COUNT(*) FROM lead_assignments a WHERE a.contractor_id = id AND a.contractor_action = 'SITE_FINAL')")
+    @Formula("(SELECT COUNT(*) FROM lead_assignments a WHERE a.contractor_id = id AND a.status IN ('SEND', 'SENT', 'ACCEPTED') AND a.contractor_action = 'SITE_FINAL')")
     private Integer totalFinals = 0; // leads marked Site Final
 
-    @Formula("(SELECT COUNT(*) FROM lead_assignments a JOIN leads l ON a.lead_id = l.id WHERE a.contractor_id = id AND l.status = 'HOT')")
+    @Formula("(SELECT COUNT(*) FROM lead_assignments a JOIN leads l ON a.lead_id = l.id WHERE a.contractor_id = id AND a.status IN ('SEND', 'SENT', 'ACCEPTED') AND l.status = 'HOT')")
     private Integer hotLeadsSent = 0;
 
-    @Formula("(SELECT COUNT(*) FROM lead_assignments a JOIN leads l ON a.lead_id = l.id WHERE a.contractor_id = id AND l.status = 'WARM')")
+    @Formula("(SELECT COUNT(*) FROM lead_assignments a JOIN leads l ON a.lead_id = l.id WHERE a.contractor_id = id AND a.status IN ('SEND', 'SENT', 'ACCEPTED') AND l.status = 'WARM')")
     private Integer warmLeadsSent = 0;
 
-    @Formula("(SELECT COUNT(*) FROM lead_assignments a JOIN leads l ON a.lead_id = l.id WHERE a.contractor_id = id AND l.status = 'COLD')")
+    @Formula("(SELECT COUNT(*) FROM lead_assignments a JOIN leads l ON a.lead_id = l.id WHERE a.contractor_id = id AND a.status IN ('SEND', 'SENT', 'ACCEPTED') AND l.status = 'COLD')")
     private Integer coldLeadsSent = 0;
 
-    @Formula("(SELECT COUNT(*) FROM lead_assignments a JOIN leads l ON a.lead_id = l.id WHERE a.contractor_id = id AND l.status = 'INTERESTED')")
+    @Formula("(SELECT COUNT(*) FROM lead_assignments a JOIN leads l ON a.lead_id = l.id WHERE a.contractor_id = id AND a.status IN ('SEND', 'SENT', 'ACCEPTED') AND l.status = 'INTERESTED')")
     private Integer interestedLeadsSent = 0;
 
     @Formula("(SELECT COUNT(*) FROM lead_assignments a WHERE a.contractor_id = id AND a.status = 'ACCEPTED')")
     private Integer totalLeadsAccepted = 0;
 
-    @Formula("(SELECT COUNT(*) FROM lead_assignments a WHERE a.contractor_id = id AND a.is_interested = true)")
+    @Formula("(SELECT COUNT(*) FROM lead_assignments a WHERE a.contractor_id = id AND a.status IN ('SEND', 'SENT', 'ACCEPTED') AND a.is_interested = true)")
     private Integer totalInterestedLeads = 0;
     
     // Status

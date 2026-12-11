@@ -355,10 +355,18 @@ public class LeadService {
             lead.setAssignmentStatus(req.getAssignmentStatus());
         if (req.getWorkArea() != null)
             lead.setWorkArea(req.getWorkArea());
-        if (req.isClearWorkDate())
+        if (req.isClearWorkDate()) {
+            LeadStatus effectiveStatus = req.getStatus() != null ? req.getStatus() : lead.getStatus();
+            if (effectiveStatus != LeadStatus.CANCELLED
+                    && effectiveStatus != LeadStatus.NOT_INTERESTED
+                    && effectiveStatus != LeadStatus.WORK_STARTED) {
+                throw new BadRequestException(
+                        "Work reminder can only be dismissed for Cancelled, Not Interested, or Work Started leads.");
+            }
             lead.setWorkDate(null);
-        else if (req.getWorkDate() != null)
+        } else if (req.getWorkDate() != null) {
             lead.setWorkDate(normalizeWorkDate(req.getWorkDate()));
+        }
 
         Lead saved = leadRepo.save(lead);
 

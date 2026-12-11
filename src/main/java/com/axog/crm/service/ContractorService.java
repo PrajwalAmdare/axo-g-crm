@@ -162,12 +162,65 @@ public class ContractorService {
         return ContractorResponse.from(saved);
     }
 
-    // â”€â”€ LIST â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── LIST & EXPORT ─────────────────────────────────────────────────────
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public PagedResponse<ContractorResponse> list(
             String search, String district, String status,
             String work, Boolean hasInterested, String fromDate, String toDate,
             int page, int size) {
+        return list(search, null, district, status, work, hasInterested, fromDate, toDate, page, size);
+    }
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public PagedResponse<ContractorResponse> list(
+            String search, String state, String district, String status,
+            String work, Boolean hasInterested, String fromDate, String toDate,
+            int page, int size) {
+
+        ContractorFilterContext ctx = buildFilterContext(
+                search, state, district, status, work, hasInterested, fromDate, toDate);
+
+        Page<Contractor> pg = contractorRepo.findWithFilters(
+                ctx.search, ctx.state, ctx.district, ctx.statusEnum,
+                ContractorStatus.ACTIVE, ContractorStatus.SUBSCRIPTION_EXPIRED,
+                ctx.work, hasInterested, ctx.start, ctx.end, ctx.allDistricts, ctx.dList,
+                PageRequest.of(page, size, Sort.by("createdAt").descending()));
+
+        List<ContractorResponse> responses = pg.getContent().stream()
+                .map(ContractorResponse::from)
+                .collect(Collectors.toList());
+        populatePerformanceMetricsBatch(responses, ctx.allDistricts, ctx.dList);
+
+        Page<ContractorResponse> mappedPage = new org.springframework.data.domain.PageImpl<>(
+                responses, pg.getPageable(), pg.getTotalElements());
+        return PagedResponse.from(mappedPage);
+    }
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public byte[] exportExcel(
+            String search, String state, String district, String status,
+            String work, Boolean hasInterested, String fromDate, String toDate) {
+
+        ContractorFilterContext ctx = buildFilterContext(
+                search, state, district, status, work, hasInterested, fromDate, toDate);
+
+        Page<Contractor> pg = contractorRepo.findWithFilters(
+                ctx.search, ctx.state, ctx.district, ctx.statusEnum,
+                ContractorStatus.ACTIVE, ContractorStatus.SUBSCRIPTION_EXPIRED,
+                ctx.work, hasInterested, ctx.start, ctx.end, ctx.allDistricts, ctx.dList,
+                org.springframework.data.domain.Pageable.unpaged());
+
+        List<ContractorResponse> responses = pg.getContent().stream()
+                .map(ContractorResponse::from)
+                .collect(Collectors.toList());
+        populatePerformanceMetricsBatch(responses, ctx.allDistricts, ctx.dList);
+
+        return com.axog.crm.util.ContractorExcelExporter.export(responses);
+    }
+
+    private ContractorFilterContext buildFilterContext(
+            String search, String state, String district, String status,
+            String work, Boolean hasInterested, String fromDate, String toDate) {
 
         ContractorStatus statusEnum = null;
         if (status != null && !status.isEmpty()) {
@@ -190,9 +243,13 @@ public class ContractorService {
                 dList = Collections.singletonList("__NEVER_MATCH__");
         }
 
-        // If a specific district is requested, check if it's allowed
         if (!allDistricts && district != null && !district.trim().isEmpty()) {
-            if (!dList.contains(district.trim())) {
+            String reqClean = com.axog.crm.util.AddressSanitizer.cleanDistrictName(district.trim());
+            boolean allowed = dList.stream().anyMatch(d ->
+                    d.equalsIgnoreCase(district.trim())
+                    || (reqClean != null && reqClean.equalsIgnoreCase(
+                            com.axog.crm.util.AddressSanitizer.cleanDistrictName(d))));
+            if (!allowed) {
                 throw new BadRequestException("You are not assigned to the district: " + district);
             }
         }
@@ -201,7 +258,7 @@ public class ContractorService {
         if (fromDate != null && !fromDate.trim().isEmpty()) {
             try {
                 start = LocalDate.parse(fromDate).atStartOfDay();
-            } catch (Exception e) {
+            } catch (Exception ignored) {
             }
         }
 
@@ -209,52 +266,214 @@ public class ContractorService {
         if (toDate != null && !toDate.trim().isEmpty()) {
             try {
                 end = LocalDate.parse(toDate).atTime(23, 59, 59);
-            } catch (Exception e) {
+            } catch (Exception ignored) {
             }
         }
 
-        Page<Contractor> pg = contractorRepo.findWithFilters(
-                blankNull(search), blankNull(district), statusEnum,
-                ContractorStatus.ACTIVE, ContractorStatus.SUBSCRIPTION_EXPIRED,
-                blankNull(work), hasInterested, start, end, allDistricts, dList,
-                PageRequest.of(page, size, Sort.by("createdAt").descending()));
-
-        return PagedResponse.from(pg.map(c -> {
-            ContractorResponse res = ContractorResponse.from(c);
-            populatePerformanceMetrics(res);
-            return res;
-        }));
+        return new ContractorFilterContext(
+                blankNull(search), blankNull(state), blankNull(district),
+                statusEnum, blankNull(work), start, end, allDistricts, dList);
     }
 
-    // â”€â”€ GET BY ID â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-    @org.springframework.transaction.annotation.Transactional(readOnly = true)
-    public ContractorResponse getById(Long id) {
-        Contractor c = findOrThrow(id);
-        validateDistrictAccess(c.getDistrict());
-        ContractorResponse res = ContractorResponse.from(c);
-        populatePerformanceMetrics(res);
-        return res;
+    private void populatePerformanceMetricsBatch(
+            List<ContractorResponse> items, boolean allDistricts, List<String> districts) {
+        if (items == null || items.isEmpty()) {
+            return;
+        }
+        List<Long> ids = items.stream()
+                .map(ContractorResponse::getId)
+                .filter(java.util.Objects::nonNull)
+                .collect(Collectors.toList());
+        if (ids.isEmpty()) {
+            return;
+        }
+
+        for (ContractorResponse res : items) {
+            resetMetricFields(res);
+        }
+
+        List<Object[]> rows;
+        if (allDistricts) {
+            rows = assignRepo.summarizeActiveMetricsByContractor(ids);
+        } else {
+            List<String> districtTokens = com.axog.crm.util.AddressSanitizer.expandLowerDistrictTokens(districts);
+            if (districtTokens.isEmpty()) {
+                return;
+            }
+            rows = assignRepo.summarizeActiveMetricsByContractorAndDistricts(ids, districtTokens);
+        }
+
+        Map<Long, ContractorResponse> byId = new LinkedHashMap<>();
+        for (ContractorResponse r : items) {
+            if (r.getId() != null) {
+                byId.put(r.getId(), r);
+            }
+        }
+
+        for (Object[] row : rows) {
+            Long cid = row[0] != null ? ((Number) row[0]).longValue() : null;
+            ContractorResponse res = cid != null ? byId.get(cid) : null;
+            if (res == null) continue;
+
+            long assigned = toLong(row[1]);
+            long accepted = toLong(row[2]);
+            long interested = toLong(row[3]);
+            long finals = toLong(row[4]);
+            long hot = toLong(row[5]);
+            long warm = toLong(row[6]);
+            long cold = toLong(row[7]);
+            long interestedStatus = toLong(row[8]);
+
+            res.setAssignedCount(assigned);
+            res.setTotalLeadsSent((int) assigned);
+            res.setAcceptedCount(accepted);
+            res.setTotalLeadsAccepted((int) accepted);
+            res.setTotalInterestedLeads((int) interested);
+            res.setTotalFinals((int) finals);
+            res.setHotLeadsCount(hot);
+            res.setHotLeadsSent((int) hot);
+            res.setWarmLeadsCount(warm);
+            res.setWarmLeadsSent((int) warm);
+            res.setColdLeadsCount(cold);
+            res.setColdLeadsSent((int) cold);
+            res.setInterestedLeadsSent((int) interestedStatus);
+        }
     }
 
-    private void populatePerformanceMetrics(ContractorResponse res) {
-        Long id = res.getId();
-        res.setAssignedCount(assignRepo.countByContractorId(id));
-        res.setAcceptedCount(assignRepo.countByContractorIdAndStatus(id, AssignmentStatus.ACCEPTED));
-
-        List<Object[]> leadStatusCounts = assignRepo.countByContractorIdGroupedByLeadStatus(id);
+    private void resetMetricFields(ContractorResponse res) {
+        res.setAssignedCount(0L);
+        res.setTotalLeadsSent(0);
+        res.setAcceptedCount(0L);
+        res.setTotalLeadsAccepted(0);
+        res.setTotalInterestedLeads(0);
+        res.setTotalFinals(0);
         res.setHotLeadsCount(0L);
         res.setWarmLeadsCount(0L);
         res.setColdLeadsCount(0L);
+        res.setHotLeadsSent(0);
+        res.setWarmLeadsSent(0);
+        res.setColdLeadsSent(0);
+        res.setInterestedLeadsSent(0);
+    }
+
+    private long toLong(Object val) {
+        return val != null ? ((Number) val).longValue() : 0L;
+    }
+
+    private static final class ContractorFilterContext {
+        final String search;
+        final String state;
+        final String district;
+        final ContractorStatus statusEnum;
+        final String work;
+        final java.time.LocalDateTime start;
+        final java.time.LocalDateTime end;
+        final boolean allDistricts;
+        final List<String> dList;
+
+        ContractorFilterContext(String search, String state, String district, ContractorStatus statusEnum,
+                String work, java.time.LocalDateTime start, java.time.LocalDateTime end,
+                boolean allDistricts, List<String> dList) {
+            this.search = search;
+            this.state = state;
+            this.district = district;
+            this.statusEnum = statusEnum;
+            this.work = work;
+            this.start = start;
+            this.end = end;
+            this.allDistricts = allDistricts;
+            this.dList = dList;
+        }
+    }
+
+    // ── GET BY ID ──────────────────────────────────────────────────────────
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public ContractorResponse getById(Long id) {
+        Contractor c = findOrThrow(id);
+        validateContractorViewAccess(c);
+        boolean allDistricts = true;
+        List<String> dList = Collections.singletonList("__NEVER_MATCH__");
+        if (!"anonymousUser".equals(currentUser())) {
+            Employee emp = empRepo.findByUsername(currentUser()).orElse(null);
+            if (emp != null && !hasUnrestrictedDistrictAccess(emp)) {
+                allDistricts = false;
+                dList = emp.getDistrictList();
+            }
+        }
+        ContractorResponse res = ContractorResponse.from(c);
+        populatePerformanceMetrics(res, allDistricts, dList);
+        return res;
+    }
+
+    public void populateLiveActiveMetrics(ContractorResponse res) {
+        populatePerformanceMetrics(res, true, Collections.emptyList());
+    }
+
+    private void populatePerformanceMetrics(ContractorResponse res, boolean allDistricts, List<String> districts) {
+        Long id = res.getId();
+        List<Object[]> leadStatusCounts;
+
+        if (allDistricts) {
+            long assigned = assignRepo.countActiveByContractorId(id);
+            long accepted = assignRepo.countByContractorIdAndStatus(id, AssignmentStatus.ACCEPTED);
+            long interested = assignRepo.countActiveInterestedByContractorId(id);
+            long finals = assignRepo.countActiveFinalsByContractorId(id);
+            res.setAssignedCount(assigned);
+            res.setTotalLeadsSent((int) assigned);
+            res.setAcceptedCount(accepted);
+            res.setTotalLeadsAccepted((int) accepted);
+            res.setTotalInterestedLeads((int) interested);
+            res.setTotalFinals((int) finals);
+            leadStatusCounts = assignRepo.countActiveByContractorIdGroupedByLeadStatus(id);
+        } else {
+            List<String> districtTokens = com.axog.crm.util.AddressSanitizer.expandLowerDistrictTokens(districts);
+            if (districtTokens.isEmpty()) {
+                res.setAssignedCount(0L);
+                res.setTotalLeadsSent(0);
+                res.setAcceptedCount(0L);
+                res.setTotalLeadsAccepted(0);
+                res.setTotalInterestedLeads(0);
+                res.setInterestedLeadsSent(0);
+                leadStatusCounts = Collections.emptyList();
+            } else {
+                long assigned = assignRepo.countByContractorIdAndLeadDistricts(id, districtTokens);
+                long accepted = assignRepo.countByContractorIdAndStatusAndLeadDistricts(
+                        id, AssignmentStatus.ACCEPTED, districtTokens);
+                long interested = assignRepo.countByContractorIdAndInterestedTrueAndLeadDistricts(
+                        id, districtTokens);
+                res.setAssignedCount(assigned);
+                res.setTotalLeadsSent((int) assigned);
+                res.setAcceptedCount(accepted);
+                res.setTotalLeadsAccepted((int) accepted);
+                res.setTotalInterestedLeads((int) interested);
+                leadStatusCounts = assignRepo.countByContractorIdGroupedByLeadStatusAndLeadDistricts(
+                        id, districtTokens);
+            }
+        }
+
+        res.setHotLeadsCount(0L);
+        res.setWarmLeadsCount(0L);
+        res.setColdLeadsCount(0L);
+        res.setHotLeadsSent(0);
+        res.setWarmLeadsSent(0);
+        res.setColdLeadsSent(0);
+        res.setInterestedLeadsSent(0);
 
         for (Object[] row : leadStatusCounts) {
             String status = String.valueOf(row[0]);
             long count = ((Number) row[1]).longValue();
-            if ("HOT".equals(status))
+            if ("HOT".equals(status)) {
                 res.setHotLeadsCount(count);
-            else if ("WARM".equals(status))
+                res.setHotLeadsSent((int) count);
+            } else if ("WARM".equals(status)) {
                 res.setWarmLeadsCount(count);
-            else if ("COLD".equals(status))
+                res.setWarmLeadsSent((int) count);
+            } else if ("COLD".equals(status)) {
                 res.setColdLeadsCount(count);
+                res.setColdLeadsSent((int) count);
+            } else if ("INTERESTED".equals(status)) {
+                res.setInterestedLeadsSent((int) count);
+            }
         }
     }
 
@@ -464,6 +683,24 @@ public class ContractorService {
         }
 
         return ContractorResponse.from(saved);
+    }
+
+    private boolean hasUnrestrictedDistrictAccess(Employee emp) {
+        return emp == null
+                || emp.getRole() == com.axog.crm.enums.Role.SUPER_ADMIN
+                || "ALL".equalsIgnoreCase(emp.getAssignedDistricts());
+    }
+
+    private void validateContractorViewAccess(Contractor c) {
+        if ("anonymousUser".equals(currentUser()))
+            return;
+        Employee emp = empRepo.findByUsername(currentUser()).orElse(null);
+        if (emp != null && !hasUnrestrictedDistrictAccess(emp)) {
+            if (!com.axog.crm.util.AddressSanitizer.contractorServesAnyDistrict(
+                    c.getDistrict(), c.getServiceDistricts(), emp.getDistrictList())) {
+                throw new BadRequestException("You can only view contractors serving your assigned districts.");
+            }
+        }
     }
 
     private void validateDistrictAccess(String contractorDistrict) {
@@ -685,7 +922,7 @@ public class ContractorService {
     // â”€â”€ SUBSCRIPTION HISTORY â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     public List<Map<String, Object>> getSubscriptionHistory(Long id) {
         Contractor c = findOrThrow(id);
-        validateDistrictAccess(c.getDistrict());
+        validateContractorViewAccess(c);
         return subRepo.findByContractorIdOrderByCreatedAtDesc(id)
                 .stream().map(s -> {
                     Map<String, Object> m = new LinkedHashMap<>();

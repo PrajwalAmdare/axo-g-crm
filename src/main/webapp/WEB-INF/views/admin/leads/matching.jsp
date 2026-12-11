@@ -104,13 +104,14 @@
                     <div class="modal-title" style="white-space: nowrap; margin-bottom: 0; font-size: 14px; font-weight: 700;">Ranked Contractor Results</div>
                     <div id="modal-header-details" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1;"></div>
                 </div>
-                <div class="modal-x" onclick="Modal.close('mod-results')" style="margin-left: auto;">&#10005;</div>
+                <div class="modal-x" onclick="closeMatchingResultsModal()" style="margin-left: auto;">&#10005;</div>
             </div>
             <div class="modal-bd" id="modal-results-body" style="max-height: 85vh; overflow-y: auto;">
                 <!-- Results will be rendered here -->
             </div>
-            <div class="modal-ft">
-                <button class="btn btn-outline" onclick="Modal.close('mod-results')">Close</button>
+            <div class="modal-ft" style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+                <button type="button" class="btn btn-primary" id="btn-match-next-lead" style="display:none;" onclick="openNextMatchingLead()">Next Lead &#8594;</button>
+                <button class="btn btn-outline" onclick="closeMatchingResultsModal()" style="margin-left:auto;">Close</button>
             </div>
         </div>
     </div>
@@ -154,7 +155,7 @@
     </div>
 
     <!-- Edit Reminder & Note Modal -->
-    <div class="modal-bg" id="mod-follow-up">
+    <div class="modal-bg" id="mod-follow-up" data-static-backdrop="true">
         <div class="modal" style="max-width: 500px;">
             <div class="modal-hd">
                 <div class="modal-title">Update Reminder & Note</div>
@@ -250,6 +251,8 @@
         }
 
         let activeLeads = [];
+        let pendingFocusLeadId = null;
+        let nextMatchingLeadId = null;
         let currentStatusTab = 'ALL';
         let currentViewMode = 'grid'; // 'grid' or 'list'
         let S = { page: 0, size: 20 };
@@ -283,12 +286,57 @@
             } catch (e) {}
         }
 
+        function focusMatchingRow(leadId) {
+            if (!leadId) return;
+            const row = document.getElementById('matching-lead-row-' + leadId);
+            if (!row) return;
+            row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            row.classList.remove('row-flash');
+            void row.offsetWidth;
+            row.classList.add('row-flash');
+            setTimeout(function () { row.classList.remove('row-flash'); }, 5100);
+        }
+
+        function closeMatchingResultsModal() {
+            Modal.close('mod-results');
+            if (pendingFocusLeadId) {
+                const targetId = pendingFocusLeadId;
+                pendingFocusLeadId = null;
+                setTimeout(function () { focusMatchingRow(targetId); }, 60);
+            }
+        }
+
+        function openNextMatchingLead() {
+            if (!nextMatchingLeadId) return;
+            const targetId = nextMatchingLeadId;
+            pendingFocusLeadId = targetId;
+            focusMatchingRow(targetId);
+            runMatching(targetId);
+        }
+
         function highlightReturnedMatchingLead() {
             const lastId = sessionStorage.getItem('matching_last_lead_id');
             if (!lastId) return;
             sessionStorage.removeItem('matching_last_lead_id');
-            const row = document.getElementById('matching-lead-row-' + lastId);
+            let targetId = lastId;
+            let assignedId = null;
+            let prevIds = [];
+            try {
+                assignedId = sessionStorage.getItem('leads_last_assigned_id');
+                const prevRaw = sessionStorage.getItem('matching_last_page_ids');
+                sessionStorage.removeItem('matching_last_page_ids');
+                if (prevRaw) prevIds = JSON.parse(prevRaw) || [];
+            } catch (e) {}
+            if (assignedId && String(assignedId) === String(lastId)) {
+                sessionStorage.removeItem('leads_last_assigned_id');
+                if (typeof resolveNextLeadTargetId === 'function') {
+                    const resolved = resolveNextLeadTargetId(prevIds, lastId, activeLeads.map(x => String(x.id)));
+                    if (resolved) targetId = resolved;
+                }
+            }
+            const row = document.getElementById('matching-lead-row-' + targetId);
             if (row) {
+                row.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 row.classList.remove('row-flash');
                 void row.offsetWidth;
                 row.classList.add('row-flash');
@@ -369,10 +417,16 @@
             window._matchingPageReady = true;
         });
 
-        function loadLeadQueue(onDone) {
+        function loadLeadQueue(onDone, opts) {
+            opts = opts || {};
             syncMatchingUrl();
             const el = document.getElementById('lead-queue');
-            el.innerHTML = '<div class="spin-wrap"><div class="spin"></div></div>';
+            const existingTbl = document.querySelector('#lead-queue .tbl-wrap');
+            const prevTblScroll = existingTbl ? existingTbl.scrollTop : 0;
+            const prevWinScroll = window.pageYOffset || document.documentElement.scrollTop || 0;
+            if (!opts.preserveTable) {
+                el.innerHTML = '<div class="spin-wrap"><div class="spin"></div></div>';
+            }
             
             let statusQuery = '';
             if (currentStatusTab === 'ALL') statusQuery = 'HOT,WARM,INTERESTED';
@@ -402,23 +456,31 @@
                 if (r.data && r.data.totalPages > 0 && S.page >= r.data.totalPages) {
                     S.page = r.data.totalPages - 1;
                     syncMatchingUrl();
-                    loadLeadQueue(onDone);
+                    loadLeadQueue(onDone, opts);
                     return;
                 }
                 activeLeads = r.data.content || [];
+                window.activeLeads = activeLeads;
                 renderLeadsList(activeLeads);
                 renderPagination(r.data);
                 updateTabCounts();
 
-                if (shouldRestoreScroll) {
+                if (opts.preserveTable) {
+                    const newTbl = document.querySelector('#lead-queue .tbl-wrap');
+                    if (newTbl) newTbl.scrollTop = prevTblScroll;
+                    if (prevWinScroll > 0) window.scrollTo(0, prevWinScroll);
+                } else if (shouldRestoreScroll) {
                     const scroll = sessionStorage.getItem('matching_scroll');
-                    if (scroll) {
+                    const winScroll = sessionStorage.getItem('matching_win_scroll');
+                    if (scroll || winScroll) {
                         setTimeout(function () {
                             const tblWrap = document.querySelector('#lead-queue .tbl-wrap');
-                            if (tblWrap) tblWrap.scrollTop = parseInt(scroll, 10) || 0;
+                            if (tblWrap && scroll) tblWrap.scrollTop = parseInt(scroll, 10) || 0;
+                            if (winScroll) window.scrollTo(0, parseInt(winScroll, 10) || 0);
                         }, 40);
                     }
                     sessionStorage.removeItem('matching_scroll');
+                    sessionStorage.removeItem('matching_win_scroll');
                     shouldRestoreScroll = false;
                 }
                 highlightReturnedMatchingLead();
@@ -637,8 +699,10 @@
                 to: document.getElementById('filter-date-to').value || ''
             }));
             sessionStorage.setItem('matching_last_lead_id', String(selectedDetailLeadId));
+            sessionStorage.setItem('matching_last_page_ids', JSON.stringify(activeLeads.map(x => String(x.id))));
             const tbl = document.querySelector('#lead-queue .tbl-wrap');
             if (tbl) sessionStorage.setItem('matching_scroll', tbl.scrollTop);
+            sessionStorage.setItem('matching_win_scroll', String(window.pageYOffset || document.documentElement.scrollTop || 0));
             const tabTxt = currentStatusTab === 'ALL' ? 'Smart Matching' : ('Smart Matching - ' + currentStatusTab);
             const label = tabTxt + ' (Page ' + (S.page + 1) + ')';
             if (window.LeadNav) {
@@ -682,6 +746,17 @@
         let currentAssignments = [];
 
         function runMatching(leadId) {
+            const curIdx = activeLeads.findIndex(x => String(x.id) === String(leadId));
+            nextMatchingLeadId = (curIdx >= 0 && curIdx + 1 < activeLeads.length) ? activeLeads[curIdx + 1].id : null;
+            const nextBtn = document.getElementById('btn-match-next-lead');
+            if (nextBtn) {
+                if (nextMatchingLeadId) {
+                    nextBtn.style.display = 'inline-flex';
+                    nextBtn.textContent = 'Next Lead #' + nextMatchingLeadId + ' \u2192';
+                } else {
+                    nextBtn.style.display = 'none';
+                }
+            }
             const body = document.getElementById('modal-results-body');
             body.innerHTML = '<div class="spin-wrap"><div class="spin"></div>&nbsp; Running Algorithms...</div>';
             Modal.open('mod-results');
@@ -961,13 +1036,23 @@
         }
 
         function assign(leadId, contractorId) {
+            const prevIds = activeLeads.map(x => String(x.id));
             API.post((window.CONTEXT_PATH || '') + '/api/admin/leads/' + leadId + '/assign', {
                 contractorIds: [contractorId],
                 note: 'Assigned via Smart Matching Engine'
             })
                 .then(() => { 
                     Toast.ok('Lead assigned successfully!'); 
-                    loadLeadQueue(); 
+                    loadLeadQueue(function () {
+                        const currentIds = activeLeads.map(x => String(x.id));
+                        const nextId = (typeof resolveNextLeadTargetId === 'function')
+                            ? resolveNextLeadTargetId(prevIds, leadId, currentIds)
+                            : null;
+                        if (nextId) {
+                            pendingFocusLeadId = nextId;
+                            focusMatchingRow(nextId);
+                        }
+                    }, { preserveTable: true }); 
                     runMatching(leadId);
                 })
                 .catch(e => Toast.err(e.message));
@@ -979,7 +1064,9 @@
             API.put((window.CONTEXT_PATH || '') + '/api/admin/leads/assignments/' + assignmentId + '/recall', {})
                 .then(() => { 
                     Toast.ok('Contractor unassigned successfully!'); 
-                    loadLeadQueue(); 
+                    loadLeadQueue(function () {
+                        focusMatchingRow(leadId);
+                    }, { preserveTable: true }); 
                     runMatching(leadId);
                 })
                 .catch(e => Toast.err(e.message));
@@ -1101,7 +1188,7 @@
                 }).then(() => {
                     Toast.ok('Lead reminder and notes updated successfully!');
                     Modal.close('mod-follow-up');
-                    loadLeadQueue();
+                    loadLeadQueue(null, { preserveTable: true });
                 }).catch(err => {
                     Toast.err('Failed to update: ' + err.message);
                 });

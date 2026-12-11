@@ -11,7 +11,7 @@ import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.util.Optional;
 
-public interface ContractorRepository extends JpaRepository<Contractor, Long> {
+public interface ContractorRepository extends JpaRepository<Contractor, Long>, ContractorRepositoryCustom {
 
         // Find contractor by their WhatsApp/alternate mobile number
         Optional<Contractor> findByAltMobile(String altMobile);
@@ -49,36 +49,6 @@ public interface ContractorRepository extends JpaRepository<Contractor, Long> {
                     @Param("allDistricts") boolean allDistricts,
                     @Param("districts") List<String> districts);
 
-    // ── filtered list ──────────────────────────────────────────────────────
-    @Query("SELECT c FROM Contractor c WHERE " +
-            "(:search IS NULL OR " +
-            "  LOWER(c.contractorName) LIKE LOWER(CONCAT('%',:search,'%')) OR " +
-            "  c.mobile LIKE CONCAT('%',:search,'%') OR " +
-            "  LOWER(c.firmName) LIKE LOWER(CONCAT('%',:search,'%'))) AND " +
-            "(:district IS NULL OR LOWER(c.district) LIKE LOWER(CONCAT('%',:district,'%'))) AND " +
-            "(:status IS NULL OR " +
-            " (:status = :paramActive AND c.status = :status AND (c.subscriptionExpiry >= CURRENT_DATE OR c.packagePlan = com.axog.crm.enums.PackagePlan.FREE_5YEAR)) OR " +
-            " (:status = :paramExpired AND (c.status = :status OR (c.status = :paramActive AND c.subscriptionExpiry < CURRENT_DATE AND (c.packagePlan IS NULL OR c.packagePlan != com.axog.crm.enums.PackagePlan.FREE_5YEAR)))) OR " +
-            " (:status != :paramActive AND :status != :paramExpired AND c.status = :status)) AND " +
-            "(:work IS NULL OR LOWER(c.workCategories) LIKE LOWER(CONCAT('%',:work,'%'))) AND " +
-            "(:hasInterested IS NULL OR (:hasInterested = true AND c.totalInterestedLeads > 0) OR (:hasInterested = false AND c.totalInterestedLeads = 0)) AND " +
-            "(:fromDate IS NULL OR c.createdAt >= :fromDate) AND " +
-                    "(:toDate IS NULL OR c.createdAt <= :toDate) AND " +
-                    "(:allDistricts = true OR c.district IN :districts)")
-    Page<Contractor> findWithFilters(
-            @Param("search") String search,
-            @Param("district") String district,
-            @Param("status") ContractorStatus status,
-            @Param("paramActive") ContractorStatus paramActive,
-            @Param("paramExpired") ContractorStatus paramExpired,
-            @Param("work") String work,
-            @Param("hasInterested") Boolean hasInterested,
-            @Param("fromDate") java.time.LocalDateTime fromDate,
-            @Param("toDate") java.time.LocalDateTime toDate,
-                    @Param("allDistricts") boolean allDistricts,
-                    @Param("districts") List<String> districts,
-            Pageable pageable);
-
     // ── smart matching: same district, ordered by grade desc ────────────────
     @Query("SELECT c FROM Contractor c WHERE " +
             "c.status IN (com.axog.crm.enums.ContractorStatus.ACTIVE, com.axog.crm.enums.ContractorStatus.LAZY_PROFILE) AND " +
@@ -86,6 +56,7 @@ public interface ContractorRepository extends JpaRepository<Contractor, Long> {
             "(LOWER(c.district) = LOWER(:district) OR " +
                     " LOWER(c.serviceDistricts) LIKE LOWER(CONCAT('%',:district,',%')) OR " +
                     " LOWER(c.serviceDistricts) LIKE LOWER(CONCAT('%,',:district,'%')) OR " +
+                    " LOWER(c.serviceDistricts) LIKE LOWER(CONCAT('%, ',:district,'%')) OR " +
                     " LOWER(c.serviceDistricts) = LOWER(:district) OR " +
                     " c.servicePincodes LIKE CONCAT('%',:pincode,',%') OR " +
                     " c.servicePincodes LIKE CONCAT('%,',:pincode,'%') OR " +
@@ -103,6 +74,7 @@ public interface ContractorRepository extends JpaRepository<Contractor, Long> {
                     "(LOWER(c.district) = LOWER(:district) OR " +
                     " LOWER(c.serviceDistricts) LIKE LOWER(CONCAT('%',:district,',%')) OR " +
                     " LOWER(c.serviceDistricts) LIKE LOWER(CONCAT('%,',:district,'%')) OR " +
+                    " LOWER(c.serviceDistricts) LIKE LOWER(CONCAT('%, ',:district,'%')) OR " +
                     " LOWER(c.serviceDistricts) = LOWER(:district)) " +
             "ORDER BY c.isLazy ASC, c.grade DESC, c.packageAmount DESC")
     List<Contractor> findActiveMatchingContractors(
@@ -114,34 +86,13 @@ public interface ContractorRepository extends JpaRepository<Contractor, Long> {
                     "(LOWER(c.district) = LOWER(:district) OR " +
                     " LOWER(c.serviceDistricts) LIKE LOWER(CONCAT('%',:district,',%')) OR " +
                     " LOWER(c.serviceDistricts) LIKE LOWER(CONCAT('%,',:district,'%')) OR " +
+                    " LOWER(c.serviceDistricts) LIKE LOWER(CONCAT('%, ',:district,'%')) OR " +
                     " LOWER(c.serviceDistricts) = LOWER(:district)) " +
                     "ORDER BY c.isLazy ASC, c.grade DESC, c.packageAmount DESC")
     List<Contractor> findMatchingContractorsByStatus(
                     @Param("district") String district,
                     @Param("status") com.axog.crm.enums.ContractorStatus status,
                     Pageable pageable);
-
-    @Query("SELECT COUNT(c) FROM Contractor c WHERE " +
-            "(:status IS NULL OR " +
-            " (:status = :paramActive AND c.status = :status AND (c.subscriptionExpiry >= CURRENT_DATE OR c.packagePlan = com.axog.crm.enums.PackagePlan.FREE_5YEAR)) OR " +
-            " (:status = :paramExpired AND (c.status = :status OR (c.status = :paramActive AND c.subscriptionExpiry < CURRENT_DATE AND (c.packagePlan IS NULL OR c.packagePlan != com.axog.crm.enums.PackagePlan.FREE_5YEAR)))) OR " +
-            " (:status != :paramActive AND :status != :paramExpired AND c.status = :status)) AND " +
-            "(:allDistricts = true OR c.district IN :districts)")
-    long countByFilters(
-            @Param("status") ContractorStatus status,
-            @Param("paramActive") ContractorStatus paramActive,
-            @Param("paramExpired") ContractorStatus paramExpired,
-            @Param("allDistricts") boolean allDistricts,
-            @Param("districts") List<String> districts);
-
-    @Query("SELECT COUNT(c) FROM Contractor c WHERE " +
-                    "c.status = :status AND " +
-                    "(:allDistricts = true OR c.district IN :districts) AND " +
-                    "c.createdAt >= CURRENT_DATE")
-    long countTodayByStatus(
-                    @Param("status") ContractorStatus status,
-                    @Param("allDistricts") boolean allDistricts,
-                    @Param("districts") List<String> districts);
 
     // ── GPS-based fallback: all active contractors with coordinates ──────────
     @Query("SELECT c FROM Contractor c WHERE " +

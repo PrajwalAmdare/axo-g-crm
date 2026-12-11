@@ -24,7 +24,7 @@ public interface LeadAssignmentRepository
     // All active assignments for a contractor (for their app)
     @Query("SELECT a FROM LeadAssignment a " +
             "WHERE a.contractor.id = :contractorId " +
-            "AND a.status IN ('SEND','ACCEPTED') " +
+            "AND a.status IN ('SEND','SENT','ACCEPTED') " +
             "ORDER BY a.priority DESC, a.createdAt DESC")
     Page<LeadAssignment> findActiveForContractor(
             @Param("contractorId") Long contractorId,
@@ -47,17 +47,19 @@ public interface LeadAssignmentRepository
     List<LeadAssignment> findExpiredAssignments(
             @Param("now") LocalDateTime now);
 
-    // Contractor's starred/pinned leads
+    // Contractor's starred/pinned leads (active assignments only)
     @Query("SELECT a FROM LeadAssignment a " +
             "WHERE a.contractor.id = :contractorId " +
+            "AND a.status IN ('SEND','SENT','ACCEPTED') " +
             "AND a.contractorAction IN ('CALLED','MEETING_FIXED','VISIT_FIXED') " +
             "ORDER BY a.createdAt DESC")
     List<LeadAssignment> findStarredForContractor(
             @Param("contractorId") Long contractorId);
 
-    // Contractor's interested leads
+    // Contractor's interested leads (active assignments only)
     @Query("SELECT a FROM LeadAssignment a " +
             "WHERE a.contractor.id = :contractorId " +
+            "AND a.status IN ('SEND','SENT','ACCEPTED') " +
             "AND a.isInterested = true " +
             "ORDER BY a.createdAt DESC")
     List<LeadAssignment> findInterestedForContractor(
@@ -68,6 +70,29 @@ public interface LeadAssignmentRepository
     long countByContractorIdAndStatus(Long contractorId, AssignmentStatus status);
     long countByContractorIdAndIsInterestedTrue(Long contractorId);
     long countByLeadId(Long leadId);
+
+    @Query("SELECT COUNT(a) FROM LeadAssignment a " +
+           "WHERE a.contractor.id = :contractorId " +
+           "AND a.status IN ('SEND','SENT','ACCEPTED')")
+    long countActiveByContractorId(@Param("contractorId") Long contractorId);
+
+    @Query("SELECT COUNT(a) FROM LeadAssignment a " +
+           "WHERE a.contractor.id = :contractorId " +
+           "AND a.status IN ('SEND','SENT','ACCEPTED') " +
+           "AND a.isInterested = true")
+    long countActiveInterestedByContractorId(@Param("contractorId") Long contractorId);
+
+    @Query("SELECT COUNT(a) FROM LeadAssignment a " +
+           "WHERE a.contractor.id = :contractorId " +
+           "AND a.status IN ('SEND','SENT','ACCEPTED') " +
+           "AND a.contractorAction = com.axog.crm.enums.ContractorAction.SITE_FINAL")
+    long countActiveFinalsByContractorId(@Param("contractorId") Long contractorId);
+
+    @Query("SELECT l.status, COUNT(a) FROM LeadAssignment a JOIN a.lead l " +
+           "WHERE a.contractor.id = :contractorId " +
+           "AND a.status IN ('SEND','SENT','ACCEPTED') " +
+           "GROUP BY l.status")
+    List<Object[]> countActiveByContractorIdGroupedByLeadStatus(@Param("contractorId") Long contractorId);
 
     @Query("SELECT l.status, COUNT(a) FROM LeadAssignment a JOIN a.lead l " +
            "WHERE a.contractor.id = :contractorId " +
@@ -83,4 +108,82 @@ public interface LeadAssignmentRepository
         @Param("start") java.time.LocalDateTime start,
         @Param("end") java.time.LocalDateTime end
     );
+
+    // District-scoped queries for multi-district contractor visibility
+    @Query("SELECT a FROM LeadAssignment a JOIN a.lead l " +
+           "WHERE a.contractor.id = :contractorId " +
+           "AND LOWER(TRIM(l.district)) IN :districts " +
+           "ORDER BY a.priority DESC, a.createdAt DESC")
+    List<LeadAssignment> findByContractorIdAndLeadDistricts(
+            @Param("contractorId") Long contractorId,
+            @Param("districts") List<String> districts);
+
+    @Query("SELECT COUNT(a) FROM LeadAssignment a JOIN a.lead l " +
+           "WHERE a.contractor.id = :contractorId " +
+           "AND a.status IN ('SEND','SENT','ACCEPTED') " +
+           "AND LOWER(TRIM(l.district)) IN :districts")
+    long countByContractorIdAndLeadDistricts(
+            @Param("contractorId") Long contractorId,
+            @Param("districts") List<String> districts);
+
+    @Query("SELECT COUNT(a) FROM LeadAssignment a JOIN a.lead l " +
+           "WHERE a.contractor.id = :contractorId " +
+           "AND a.status = :status " +
+           "AND LOWER(TRIM(l.district)) IN :districts")
+    long countByContractorIdAndStatusAndLeadDistricts(
+            @Param("contractorId") Long contractorId,
+            @Param("status") AssignmentStatus status,
+            @Param("districts") List<String> districts);
+
+    @Query("SELECT COUNT(a) FROM LeadAssignment a JOIN a.lead l " +
+           "WHERE a.contractor.id = :contractorId " +
+           "AND a.status IN ('SEND','SENT','ACCEPTED') " +
+           "AND a.isInterested = true " +
+           "AND LOWER(TRIM(l.district)) IN :districts")
+    long countByContractorIdAndInterestedTrueAndLeadDistricts(
+            @Param("contractorId") Long contractorId,
+            @Param("districts") List<String> districts);
+
+    @Query("SELECT l.status, COUNT(a) FROM LeadAssignment a JOIN a.lead l " +
+           "WHERE a.contractor.id = :contractorId " +
+           "AND a.status IN ('SEND','SENT','ACCEPTED') " +
+           "AND LOWER(TRIM(l.district)) IN :districts " +
+           "GROUP BY l.status")
+    List<Object[]> countByContractorIdGroupedByLeadStatusAndLeadDistricts(
+            @Param("contractorId") Long contractorId,
+            @Param("districts") List<String> districts);
+
+    @Query("SELECT a.contractor.id, " +
+           "COUNT(a), " +
+           "SUM(CASE WHEN a.status = com.axog.crm.enums.AssignmentStatus.ACCEPTED THEN 1L ELSE 0L END), " +
+           "SUM(CASE WHEN a.isInterested = true THEN 1L ELSE 0L END), " +
+           "SUM(CASE WHEN a.contractorAction = com.axog.crm.enums.ContractorAction.SITE_FINAL THEN 1L ELSE 0L END), " +
+           "SUM(CASE WHEN l.status = com.axog.crm.enums.LeadStatus.HOT THEN 1L ELSE 0L END), " +
+           "SUM(CASE WHEN l.status = com.axog.crm.enums.LeadStatus.WARM THEN 1L ELSE 0L END), " +
+           "SUM(CASE WHEN l.status = com.axog.crm.enums.LeadStatus.COLD THEN 1L ELSE 0L END), " +
+           "SUM(CASE WHEN l.status = com.axog.crm.enums.LeadStatus.INTERESTED THEN 1L ELSE 0L END) " +
+           "FROM LeadAssignment a JOIN a.lead l " +
+           "WHERE a.contractor.id IN :contractorIds " +
+           "AND a.status IN ('SEND','SENT','ACCEPTED') " +
+           "GROUP BY a.contractor.id")
+    List<Object[]> summarizeActiveMetricsByContractor(
+            @Param("contractorIds") List<Long> contractorIds);
+
+    @Query("SELECT a.contractor.id, " +
+           "COUNT(a), " +
+           "SUM(CASE WHEN a.status = com.axog.crm.enums.AssignmentStatus.ACCEPTED THEN 1L ELSE 0L END), " +
+           "SUM(CASE WHEN a.isInterested = true THEN 1L ELSE 0L END), " +
+           "SUM(CASE WHEN a.contractorAction = com.axog.crm.enums.ContractorAction.SITE_FINAL THEN 1L ELSE 0L END), " +
+           "SUM(CASE WHEN l.status = com.axog.crm.enums.LeadStatus.HOT THEN 1L ELSE 0L END), " +
+           "SUM(CASE WHEN l.status = com.axog.crm.enums.LeadStatus.WARM THEN 1L ELSE 0L END), " +
+           "SUM(CASE WHEN l.status = com.axog.crm.enums.LeadStatus.COLD THEN 1L ELSE 0L END), " +
+           "SUM(CASE WHEN l.status = com.axog.crm.enums.LeadStatus.INTERESTED THEN 1L ELSE 0L END) " +
+           "FROM LeadAssignment a JOIN a.lead l " +
+           "WHERE a.contractor.id IN :contractorIds " +
+           "AND a.status IN ('SEND','SENT','ACCEPTED') " +
+           "AND LOWER(TRIM(l.district)) IN :districts " +
+           "GROUP BY a.contractor.id")
+    List<Object[]> summarizeActiveMetricsByContractorAndDistricts(
+            @Param("contractorIds") List<Long> contractorIds,
+            @Param("districts") List<String> districts);
 }

@@ -752,7 +752,7 @@
                          initWorkMonthPicker('f-workdate');
                      }
                      document.getElementById('dup-modal-overlay').addEventListener('click', function(e) {
-                         if (e.target === this) dismissDupModal();
+                         if (typeof isTrueBackdropClick === 'function' && isTrueBackdropClick(e, this)) dismissDupModal();
                      });
                  });
 

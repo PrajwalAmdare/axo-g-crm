@@ -1,6 +1,8 @@
 package com.axog.crm.util;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -227,6 +229,75 @@ public class AddressSanitizer {
         }
 
         return String.join(", ", uniqueParts);
+    }
+
+    /**
+     * Expands an employee's district list into deduplicated, normalized lowercase tokens,
+     * ignoring sentinel placeholders such as {@code __NEVER_MATCH__}.
+     */
+    public static List<String> expandLowerDistrictTokens(Collection<String> districts) {
+        if (districts == null || districts.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Set<String> tokens = new LinkedHashSet<>();
+        for (String d : districts) {
+            if (d == null) continue;
+            String raw = d.trim();
+            if (raw.isEmpty() || "__NEVER_MATCH__".equalsIgnoreCase(raw) || "NONE".equalsIgnoreCase(raw)) {
+                continue;
+            }
+            tokens.add(raw.toLowerCase());
+            String clean = cleanDistrictName(raw);
+            if (clean != null && !clean.trim().isEmpty()) {
+                tokens.add(clean.trim().toLowerCase());
+            }
+        }
+        return new ArrayList<>(tokens);
+    }
+
+    /**
+     * Collects normalized lowercase district tokens from a contractor's primary district
+     * and comma-separated {@code serviceDistricts}.
+     */
+    public static Set<String> extractContractorDistrictTokensLower(String primaryDistrict, String serviceDistricts) {
+        Set<String> tokens = new LinkedHashSet<>();
+        addDistrictToken(tokens, primaryDistrict);
+        if (serviceDistricts != null && !serviceDistricts.trim().isEmpty()) {
+            for (String part : serviceDistricts.split(",")) {
+                addDistrictToken(tokens, part);
+            }
+        }
+        return tokens;
+    }
+
+    private static void addDistrictToken(Set<String> out, String value) {
+        if (value == null) return;
+        String raw = value.trim();
+        if (raw.isEmpty()) return;
+        out.add(raw.toLowerCase());
+        String clean = cleanDistrictName(raw);
+        if (clean != null && !clean.trim().isEmpty()) {
+            out.add(clean.trim().toLowerCase());
+        }
+    }
+
+    /**
+     * Returns true if a contractor's primary district or any entry in {@code serviceDistricts}
+     * matches any district assigned to the admin.
+     */
+    public static boolean contractorServesAnyDistrict(
+            String contractorDistrict, String serviceDistricts, Collection<String> allowedDistricts) {
+        List<String> allowedTokens = expandLowerDistrictTokens(allowedDistricts);
+        if (allowedTokens.isEmpty()) {
+            return false;
+        }
+        Set<String> contractorTokens = extractContractorDistrictTokensLower(contractorDistrict, serviceDistricts);
+        for (String allowed : allowedTokens) {
+            if (contractorTokens.contains(allowed)) {
+                return true;
+            }
+        }
+        return false;
     }
 }
 

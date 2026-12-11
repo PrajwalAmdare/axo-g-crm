@@ -58,12 +58,42 @@ var Toast = (function () {
 })();
 
 /* ── Modal ── */
+var _lastPointerDownTarget = null;
+var _lastPointerUpTarget = null;
+document.addEventListener('mousedown', function (e) {
+    _lastPointerDownTarget = e.target;
+    _lastPointerUpTarget = null;
+}, true);
+document.addEventListener('mouseup', function (e) {
+    _lastPointerUpTarget = e.target;
+}, true);
+
+function isTrueBackdropClick(e, backdropEl) {
+    if (!e || !backdropEl || e.target !== backdropEl) return false;
+    if (backdropEl.getAttribute && backdropEl.getAttribute('data-static-backdrop') === 'true') return false;
+    if (_lastPointerDownTarget !== backdropEl) return false;
+    if (_lastPointerUpTarget && _lastPointerUpTarget !== backdropEl) return false;
+    if (window.getSelection && String(window.getSelection()).length > 0) return false;
+    var active = document.activeElement;
+    if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') &&
+        typeof active.selectionStart === 'number' && typeof active.selectionEnd === 'number' &&
+        active.selectionEnd > active.selectionStart) {
+        return false;
+    }
+    return true;
+}
+window.isTrueBackdropClick = isTrueBackdropClick;
+
 var Modal = {
     open: function (id) { var el = document.getElementById(id); if (el) el.classList.add('show'); },
     close: function (id) { var el = document.getElementById(id); if (el) el.classList.remove('show'); }
 };
 document.addEventListener('click', function (e) {
-    if (e.target.classList.contains('modal-bg')) e.target.classList.remove('show');
+    if (e.target && e.target.classList && e.target.classList.contains('modal-bg')) {
+        if (isTrueBackdropClick(e, e.target)) {
+            e.target.classList.remove('show');
+        }
+    }
 });
 
 /* ── Debounce ── */
@@ -419,7 +449,7 @@ var DetailPopup = (function () {
             '<div class="global-popup-content">' +
             '  <div class="global-popup-header">' +
             '    <h3 class="global-popup-title" id="global-popup-title-text">Details</h3>' +
-            '    <button class="global-popup-close-btn" onclick="DetailPopup.close()">&times;</button>' +
+            '    <button type="button" class="global-popup-close-btn" onclick="DetailPopup.close()" title="Close" aria-label="Close">&times;</button>' +
             '  </div>' +
             '  <div class="global-popup-body">' +
             '    <div class="global-popup-spinner">' +
@@ -433,21 +463,53 @@ var DetailPopup = (function () {
         iframeEl = document.getElementById('global-popup-iframe');
 
         modalEl.addEventListener('click', function (e) {
-            if (e.target === modalEl) close();
+            if (isTrueBackdropClick(e, modalEl)) close();
         });
     }
 
+    function resolveNextLeadTargetId(prevIds, assignedId, currentIds) {
+        var cur = Array.isArray(currentIds) ? currentIds.map(String) : [];
+        if (cur.length === 0) return null;
+        var prev = Array.isArray(prevIds) ? prevIds.map(String) : [];
+        var target = assignedId != null ? String(assignedId) : '';
+        var idx = target ? prev.indexOf(target) : -1;
+        if (idx >= 0) {
+            for (var i = idx + 1; i < prev.length; i++) {
+                if (cur.indexOf(prev[i]) !== -1) {
+                    return prev[i];
+                }
+            }
+            if (idx < cur.length) {
+                return cur[idx];
+            }
+        }
+        var curIdx = target ? cur.indexOf(target) : -1;
+        if (curIdx >= 0 && curIdx + 1 < cur.length) {
+            return cur[curIdx + 1];
+        }
+        if (curIdx >= 0) {
+            return cur[curIdx];
+        }
+        return cur[cur.length - 1];
+    }
+    window.resolveNextLeadTargetId = resolveNextLeadTargetId;
+
     function findRowByIdAndType(id, type) {
         if (!id || !type) return null;
-        var rows = document.querySelectorAll('.tr-click');
         var searchType = type.toLowerCase();
+        if (searchType === 'leads') {
+            var leadRow = document.getElementById('lead-row-' + id) || document.getElementById('matching-lead-row-' + id);
+            if (leadRow) return leadRow;
+        }
+        var rows = document.querySelectorAll('.tr-click');
+        var idBoundaryRe = new RegExp('(?:^|\\D)' + String(id).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:\\D|$)');
         for (var i = 0; i < rows.length; i++) {
             var onclickStr = rows[i].getAttribute('onclick');
-            if (onclickStr && onclickStr.includes(id)) {
+            if (onclickStr && idBoundaryRe.test(onclickStr)) {
                 var cleanOnClick = onclickStr.toLowerCase();
-                if (cleanOnClick.includes('/' + searchType + '/') || 
-                    (searchType === 'leads' && cleanOnClick.includes('/leads/')) ||
-                    (searchType === 'contractors' && cleanOnClick.includes('/contractors/')) ||
+                if (cleanOnClick.includes('/' + searchType + '/') ||
+                    (searchType === 'leads' && (cleanOnClick.includes('/leads/') || cleanOnClick.includes('gotodetail('))) ||
+                    (searchType === 'contractors' && (cleanOnClick.includes('/contractors/') || cleanOnClick.includes('gotodetail('))) ||
                     (searchType === 'employees' && cleanOnClick.includes('/employees/'))) {
                     return rows[i];
                 }
@@ -513,24 +575,56 @@ var DetailPopup = (function () {
         document.body.style.overflow = '';
         iframeEl.src = 'about:blank';
 
-        // Refresh parent page data lists dynamically if functions exist
-        if (typeof window.searchContractors === 'function') window.searchContractors();
-        if (typeof window.searchLeads === 'function') window.searchLeads();
-        if (typeof window.loadTracking === 'function') window.loadTracking();
-        if (typeof window.loadWorkTracking === 'function') window.loadWorkTracking();
-        if (typeof window.loadFollowups === 'function') window.loadFollowups();
-        if (typeof window.refreshFollowUps === 'function') window.refreshFollowUps();
-        if (typeof window.loadEmployees === 'function') window.loadEmployees();
-        if (typeof window.loadContractors === 'function') window.loadContractors();
-        if (typeof window.loadLeads === 'function') window.loadLeads();
-        if (typeof window.loadLeadQueue === 'function') window.loadLeadQueue();
+        var closedType = lastOpenedType;
+        var closedId = lastOpenedId;
+        var assignedId = null;
+        var prevLeadIds = [];
+        try {
+            assignedId = sessionStorage.getItem('leads_last_assigned_id');
+            if (closedType === 'leads' && closedId && assignedId === String(closedId)) {
+                sessionStorage.removeItem('leads_last_assigned_id');
+                if (Array.isArray(window.activeLeads)) {
+                    prevLeadIds = window.activeLeads.map(function (l) { return String(l.id); });
+                } else if (Array.isArray(window.lastLoadedLeads)) {
+                    prevLeadIds = window.lastLoadedLeads.map(function (l) { return String(l.id); });
+                }
+            } else {
+                assignedId = null;
+            }
+        } catch (err) {}
 
-        // Highlight and scroll to the row after lists have re-rendered
-        if (lastOpenedId && lastOpenedType) {
+        // Refresh parent page data lists dynamically without resetting scroll where supported
+        var refreshPromises = [];
+        try {
+            if (typeof window.searchContractors === 'function') window.searchContractors();
+            if (typeof window.searchLeads === 'function') window.searchLeads();
+            if (typeof window.loadTracking === 'function') window.loadTracking();
+            if (typeof window.loadWorkTracking === 'function') window.loadWorkTracking();
+            if (typeof window.loadFollowups === 'function') window.loadFollowups();
+            if (typeof window.refreshFollowUps === 'function') window.refreshFollowUps();
+            if (typeof window.loadEmployees === 'function') window.loadEmployees();
+            if (typeof window.loadContractors === 'function') window.loadContractors();
+            if (typeof window.loadLeads === 'function') window.loadLeads(null, { preserveTable: true });
+            if (typeof window.loadLeadQueue === 'function') window.loadLeadQueue(null, { preserveTable: true });
+        } catch (err2) {}
+
+        // Highlight and scroll to next lead (if assigned) or reopened row after lists re-render
+        if (closedId && closedType) {
             var attempts = 0;
-            var maxAttempts = 30; // up to 1.5 seconds
+            var maxAttempts = 40; // up to 2 seconds
             var interval = setInterval(function () {
-                var row = findRowByIdAndType(lastOpenedId, lastOpenedType);
+                var targetId = closedId;
+                if (assignedId && prevLeadIds.length > 0) {
+                    var currentIds = [];
+                    if (Array.isArray(window.activeLeads)) {
+                        currentIds = window.activeLeads.map(function (l) { return String(l.id); });
+                    } else if (Array.isArray(window.lastLoadedLeads)) {
+                        currentIds = window.lastLoadedLeads.map(function (l) { return String(l.id); });
+                    }
+                    var nextId = resolveNextLeadTargetId(prevLeadIds, assignedId, currentIds);
+                    if (nextId) targetId = nextId;
+                }
+                var row = findRowByIdAndType(targetId, closedType);
                 if (row) {
                     clearInterval(interval);
                     row.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -557,6 +651,13 @@ var DetailPopup = (function () {
 document.addEventListener('DOMContentLoaded', function () {
     // Parent page click interceptors
     document.addEventListener('click', function (e) {
+        // Ignore clicks that originated from a drag inside a form input/textarea or with active text selection
+        if (_lastPointerDownTarget && (_lastPointerDownTarget.tagName === 'INPUT' || _lastPointerDownTarget.tagName === 'TEXTAREA') && _lastPointerDownTarget !== e.target) {
+            return;
+        }
+        if (window.getSelection && String(window.getSelection()).length > 0) {
+            return;
+        }
         // 1. Row click interceptor
         var tr = e.target.closest('.tr-click');
         if (tr && !e.target.closest('button') && !e.target.closest('a') && !e.target.closest('input')) {
@@ -594,6 +695,12 @@ document.addEventListener('DOMContentLoaded', function () {
 if (window.self !== window.top) {
     document.addEventListener('DOMContentLoaded', function () {
         document.addEventListener('click', function (e) {
+            if (_lastPointerDownTarget && (_lastPointerDownTarget.tagName === 'INPUT' || _lastPointerDownTarget.tagName === 'TEXTAREA') && _lastPointerDownTarget !== e.target) {
+                return;
+            }
+            if (window.getSelection && String(window.getSelection()).length > 0) {
+                return;
+            }
             var a = e.target.closest('a');
             if (a && a.href && !a.getAttribute('target')) {
                 var url = new URL(a.href);

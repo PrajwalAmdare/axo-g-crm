@@ -77,23 +77,23 @@
                 .lead-header {
                     display: flex;
                     align-items: center;
-                    gap: 20px;
-                    padding: 10px 0;
+                    gap: 14px;
+                    padding: 4px 0;
                     flex-wrap: wrap;
                 }
             
                 .lead-avatar {
-                    width: 60px;
-                    height: 60px;
-                    border-radius: 16px;
+                    width: 46px;
+                    height: 46px;
+                    border-radius: 12px;
                     background: linear-gradient(135deg, #6366f1 0%, #a855f7 100%);
                     color: white;
                     display: flex;
                     align-items: center;
                     justify-content: center;
                     font-weight: 800;
-                    font-size: 24px;
-                    box-shadow: 0 8px 16px rgba(99, 102, 241, 0.2);
+                    font-size: 19px;
+                    box-shadow: 0 6px 12px rgba(99, 102, 241, 0.2);
                     border: 2px solid #fff;
                 }
             
@@ -103,7 +103,7 @@
                 }
             
                 .lead-name {
-                    font-size: 24px;
+                    font-size: 20px;
                     font-weight: 800;
                     color: var(--slate-900);
                     letter-spacing: -0.03em;
@@ -145,21 +145,33 @@
                     border: 0;
                     height: 1px;
                     background: rgba(0, 0, 0, 0.06);
-                    margin: 24px 0;
+                    margin: 12px 0;
                 }
             
                 .info-grid {
                     display: grid;
-                    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-                    gap: 16px;
+                    grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+                    gap: 10px;
                 }
             
                 .info-card-item {
                     background: rgba(255, 255, 255, 0.5);
                     border: 1px solid rgba(0, 0, 0, 0.04);
-                    border-radius: 12px;
-                    padding: 14px;
+                    border-radius: 10px;
+                    padding: 10px 12px;
                     transition: all 0.2s ease;
+                }
+
+                .detail-grid-2col {
+                    display: grid;
+                    grid-template-columns: 1.35fr 1fr;
+                    gap: 16px;
+                    align-items: start;
+                }
+                @media (max-width: 960px) {
+                    .detail-grid-2col {
+                        grid-template-columns: 1fr;
+                    }
                 }
             
                 .info-card-item:hover {
@@ -381,53 +393,53 @@
                 }
                 #dup-modal .dup-actions .btn-continue:hover { background: #f1f5f9; }
 
-                /* ── Unified Lead Edit & Status Popup Modal Styles (Compact, Multi-column) ── */
+                /* ── Unified Lead Edit & Status Popup Modal Styles (Compact Single-View, Zero-Scroll) ── */
                 .modal-unified-dialog {
-                    width: 1200px !important;
-                    max-width: 96vw !important;
-                    max-height: 95vh !important;
-                    border-radius: 14px !important;
+                    width: 1260px !important;
+                    max-width: 97vw !important;
+                    max-height: 97vh !important;
+                    border-radius: 12px !important;
                     overflow: hidden;
                     box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.35) !important;
                 }
 
                 .modal-unified-dialog .modal-hd {
-                    padding: 9px 18px !important;
+                    padding: 6px 14px !important;
                     background: #ffffff;
                     border-bottom: 1px solid #e2e8f0;
                 }
 
                 .modal-unified-dialog .modal-bd {
-                    padding: 10px 18px !important;
-                    max-height: calc(95vh - 90px);
+                    padding: 8px 14px !important;
+                    max-height: calc(97vh - 76px);
                     overflow-y: auto;
                 }
 
                 .unified-form-grid {
                     display: grid;
                     grid-template-columns: 1.45fr 1fr;
-                    gap: 16px;
-                    align-items: start;
+                    gap: 12px;
+                    align-items: stretch;
                 }
 
-                @media (max-width: 992px) {
+                @media (max-width: 760px) {
                     .unified-form-grid {
                         grid-template-columns: 1fr;
-                        gap: 14px;
+                        gap: 10px;
                     }
                 }
 
                 .modal-unified-dialog .form-row {
-                    margin-bottom: 5px !important;
+                    margin-bottom: 3px !important;
                 }
 
                 .modal-unified-dialog .form-label {
-                    font-size: 11px !important;
+                    font-size: 10.5px !important;
                     font-weight: 600 !important;
                     color: #475569 !important;
-                    margin-bottom: 2px !important;
+                    margin-bottom: 1px !important;
                     display: block;
-                    line-height: 1.2;
+                    line-height: 1.15;
                 }
 
                 .modal-unified-dialog .form-label.req::after {
@@ -436,8 +448,8 @@
                 }
 
                 .modal-unified-dialog .form-input {
-                    height: 31px !important;
-                    padding: 3px 8px !important;
+                    height: 28px !important;
+                    padding: 2px 7px !important;
                     font-size: 12px !important;
                     border-radius: 6px !important;
                     border: 1px solid #cbd5e1 !important;
@@ -447,8 +459,8 @@
                 }
 
                 .modal-unified-dialog select.form-input {
-                    padding-top: 2px !important;
-                    padding-bottom: 2px !important;
+                    padding-top: 1px !important;
+                    padding-bottom: 1px !important;
                 }
 
                 .modal-unified-dialog .form-input:focus {
@@ -458,25 +470,25 @@
                 }
 
                 .modal-unified-dialog textarea.form-input {
-                    height: 46px !important;
-                    min-height: 46px !important;
+                    height: 40px !important;
+                    min-height: 40px !important;
                     resize: vertical;
-                    line-height: 1.35;
+                    line-height: 1.3;
                 }
 
                 .fields-3col-compact {
                     display: grid;
                     grid-template-columns: repeat(3, minmax(0, 1fr));
-                    gap: 8px;
+                    gap: 6px;
                 }
 
                 .fields-2col-compact {
                     display: grid;
                     grid-template-columns: repeat(2, minmax(0, 1fr));
-                    gap: 8px;
+                    gap: 6px;
                 }
 
-                @media (max-width: 640px) {
+                @media (max-width: 600px) {
                     .fields-3col-compact, .fields-2col-compact {
                         grid-template-columns: 1fr !important;
                     }
@@ -486,10 +498,10 @@
                     display: flex;
                     align-items: center;
                     justify-content: space-between;
-                    padding-bottom: 6px !important;
+                    padding-bottom: 4px !important;
                     border-bottom: 1.5px solid #e2e8f0;
-                    margin-bottom: 6px !important;
-                    gap: 8px;
+                    margin-bottom: 4px !important;
+                    gap: 6px;
                     flex-wrap: wrap;
                 }
 
@@ -497,7 +509,7 @@
                     display: flex;
                     align-items: center;
                     gap: 6px;
-                    font-size: 13.5px;
+                    font-size: 13px;
                     font-weight: 700;
                     color: #1e293b;
                 }
@@ -505,11 +517,13 @@
                 .status-mgmt-box {
                     background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
                     border: 1px solid #e2e8f0;
-                    border-radius: 12px;
-                    padding: 10px 14px !important;
+                    border-radius: 10px;
+                    padding: 8px 12px !important;
                     display: flex;
                     flex-direction: column;
-                    gap: 5px !important;
+                    gap: 4px !important;
+                    height: 100%;
+                    box-sizing: border-box;
                 }
 
                 .btn-action-save {
@@ -558,9 +572,41 @@
 
                 .modal-unified-dialog #edit-map {
                     width: 100%;
-                    height: 115px !important;
+                    height: 76px !important;
                     border-radius: 8px;
                     background: #f1f5f9;
+                    transition: height 0.2s ease;
+                }
+                .modal-unified-dialog.map-expanded #edit-map {
+                    height: 165px !important;
+                }
+
+                .btn-close-lead {
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    width: 34px;
+                    height: 34px;
+                    border-radius: 9px;
+                    border: 1.5px solid #fca5a5;
+                    background: #fef2f2;
+                    color: #dc2626;
+                    font-size: 16px;
+                    font-weight: 700;
+                    line-height: 1;
+                    cursor: pointer;
+                    box-shadow: 0 2px 6px rgba(220, 38, 38, 0.12);
+                    transition: all 0.15s ease;
+                    flex-shrink: 0;
+                }
+                .btn-close-lead:hover {
+                    background: #dc2626;
+                    border-color: #dc2626;
+                    color: #ffffff;
+                    transform: scale(1.05);
+                }
+                html.in-iframe .btn-close-lead {
+                    display: none !important;
                 }
             </style>
     </head>
@@ -577,12 +623,17 @@
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><polyline points="12 19 5 12 12 5"/></svg>
                                     <span id="smart-back-label">Back to Leads</span>
                                 </button>
-                                <div class="breadcrumb" style="margin-bottom: 0 !important;">
-                                    <a href="${pageContext.request.contextPath}/admin/dashboard">Home</a>
-                                    <span class="sep">/</span>
-                                    <a id="bc-leads-link" href="${pageContext.request.contextPath}/admin/leads" onclick="smartBack(event)">Leads</a>
-                                    <span class="sep">/</span>
-                                    <span id="bc-id">—</span>
+                                <div style="display: flex; align-items: center; gap: 12px; margin-left: auto;">
+                                    <div class="breadcrumb" style="margin-bottom: 0 !important;">
+                                        <a href="${pageContext.request.contextPath}/admin/dashboard">Home</a>
+                                        <span class="sep">/</span>
+                                        <a id="bc-leads-link" href="${pageContext.request.contextPath}/admin/leads" onclick="smartBack(event)">Leads</a>
+                                        <span class="sep">/</span>
+                                        <span id="bc-id">—</span>
+                                    </div>
+                                    <button type="button" id="btn-close-lead" onclick="closeLeadView(event)" class="btn-close-lead" title="Close Lead View" aria-label="Close Lead View">
+                                        &#10005;
+                                    </button>
                                 </div>
                             </div>
 
@@ -595,7 +646,7 @@
                             <div id="content" style="display:none">
 
                                 <!-- Info card -->
-                                <div class="card lead-profile-card" style="margin-bottom: 24px;">
+                                <div class="card lead-profile-card" style="margin-bottom: 16px;">
                                     <div class="card-body">
                                         <!-- Header section -->
                                         <div class="lead-header">
@@ -608,10 +659,11 @@
                                                 </div>
                                             </div>
                                             <div class="lead-actions">
-                                                <button class="btn btn-outline btn-sm" onclick="openEditModal()" title="Edit Lead &amp; Update Status" style="display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; border-radius: 8px;">
-                                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                <button class="btn btn-outline btn-sm" id="btn-open-edit-status" onclick="openEditModal()" title="Edit Lead &amp; Update Status" style="border-color: #c7d2fe; color: #4338ca; background: #eef2ff;">
+                                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                                         <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path>
                                                     </svg>
+                                                    Edit &amp; Status
                                                 </button>
                                                 <button class="btn btn-primary btn-sm" onclick="openContractorsModal()">
                                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -645,7 +697,7 @@
                                         </div>
                                 </div>
                                 
-                                <div class="detail-grid" style="display: flex; flex-direction: column; gap: 24px;">
+                                <div class="detail-grid detail-grid-2col">
                                  
                                      <!-- Assignment History Panel -->
                                      <div class="card">
@@ -701,7 +753,7 @@
                 </div>
 
                 <!-- Unified Edit Lead & Change Status Popup Modal -->
-                <div class="modal-bg" id="mod-unified-lead">
+                <div class="modal-bg" id="mod-unified-lead" data-static-backdrop="true">
                     <div class="modal modal-unified-dialog">
                         <div class="modal-hd">
                             <div style="display: flex; align-items: center; gap: 10px;">
@@ -804,14 +856,17 @@
 
                                     <!-- Row 5: Coordinates & Compact Map -->
                                     <div class="form-row" style="margin-bottom: 0 !important;">
-                                        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 3px;">
+                                        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 2px; gap: 8px;">
                                             <div id="el-loc-display" class="loc-info" style="display:none; margin-top: 0;">
-                                                <span style="color: #10b981; font-weight: 700; font-size: 11px;">✓ Location Pinned:</span>
-                                                <span style="font-size: 11px;"><b>Lat:</b> <span id="el-v-lat"></span>, <b>Lng:</b> <span id="el-v-lng"></span></span>
+                                                <span style="color: #10b981; font-weight: 700; font-size: 11px;">✓ Pinned:</span>
+                                                <span style="font-size: 10.5px;"><b>Lat:</b> <span id="el-v-lat"></span>, <b>Lng:</b> <span id="el-v-lng"></span></span>
                                                 <input type="hidden" id="el-lat">
                                                 <input type="hidden" id="el-lng">
                                             </div>
-                                            <span style="font-size: 10.5px; color: #94a3b8; margin-left: auto;">Click or drag pin to adjust location</span>
+                                            <div style="margin-left: auto; display: flex; align-items: center; gap: 8px;">
+                                                <span style="font-size: 10px; color: #94a3b8;">Drag pin to adjust location</span>
+                                                <button type="button" id="btn-toggle-edit-map" onclick="toggleUnifiedMapSize()" style="border: 1px solid #cbd5e1; background: #ffffff; color: #475569; border-radius: 5px; font-size: 10px; font-weight: 600; padding: 1px 6px; cursor: pointer;">Expand Map</button>
+                                            </div>
                                         </div>
                                         <div class="map-card" style="margin-top: 0; border-radius: 8px;">
                                             <div id="edit-map"></div>
@@ -900,11 +955,11 @@
                         </div>
 
                         <!-- Modal Footer with Close Button -->
-                        <div class="modal-ft" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 7px 18px; border-bottom-left-radius: 14px; border-bottom-right-radius: 14px;">
-                            <div style="font-size: 11.5px; color: #64748b; display: flex; align-items: center; gap: 6px;">
-                                <span>🔒 Changes save immediately using each section's header button</span>
+                        <div class="modal-ft" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 5px 14px; border-bottom-left-radius: 12px; border-bottom-right-radius: 12px;">
+                            <div style="font-size: 11px; color: #64748b; display: flex; align-items: center; gap: 6px;">
+                                <span>🔒 Edit details &amp; status side-by-side without scrolling</span>
                             </div>
-                            <button type="button" class="btn btn-outline" style="padding: 4px 12px; font-size: 12px;" onclick="Modal.close('mod-unified-lead')">Close</button>
+                            <button type="button" class="btn btn-outline" style="padding: 3px 12px; font-size: 12px;" onclick="Modal.close('mod-unified-lead')">Close</button>
                         </div>
                     </div>
                 </div>
@@ -1046,6 +1101,24 @@
                     window.location.href = info.url;
                 }
 
+                function closeLeadView(e) {
+                    if (e) e.preventDefault();
+                    if (window.self !== window.top && window.parent && window.parent.DetailPopup) {
+                        window.parent.DetailPopup.close();
+                        return;
+                    }
+                    var hasExplicitReturn = false;
+                    try {
+                        var sp = new URLSearchParams(window.location.search);
+                        hasExplicitReturn = !!sp.get('returnUrl');
+                    } catch (err) {}
+                    if (!hasExplicitReturn && !document.referrer && !sessionStorage.getItem('leads_return_url') && window.opener && window.history.length <= 1) {
+                        window.close();
+                        return;
+                    }
+                    smartBack(e);
+                }
+
                 function loadLead() {
                     API.get('/api/admin/leads/' + LEAD_ID).then(function (r) {
                         currentLead = r.data;
@@ -1054,6 +1127,11 @@
                         loadAssignments();
                         document.getElementById('loading').style.display = 'none';
                         document.getElementById('content').style.display = 'block';
+                        try {
+                            if (new URLSearchParams(window.location.search).get('openEdit') === 'true') {
+                                setTimeout(function () { openEditModal(); }, 50);
+                            }
+                        } catch (e) {}
                     }).catch(function (e) {
                         document.getElementById('loading').innerHTML =
                             '<div class="muted">Failed to load lead: ' + esc(e.message) + '</div>';
@@ -1574,6 +1652,7 @@
                     })
                     .then(function () {
                         Toast.ok('Lead assigned successfully!');
+                        try { sessionStorage.setItem('leads_last_assigned_id', String(LEAD_ID)); } catch (e) {}
                         API.get((window.CONTEXT_PATH || '') + '/api/admin/leads/' + LEAD_ID + '/assignments')
                             .then(function (r) {
                                 var assignments = r.data || [];
@@ -1671,6 +1750,10 @@
 
                     function openEditModal(target) {
                         if (!currentLead) return;
+                        var dlg = document.querySelector('#mod-unified-lead .modal-unified-dialog');
+                        if (dlg) dlg.classList.remove('map-expanded');
+                        var mapBtn = document.getElementById('btn-toggle-edit-map');
+                        if (mapBtn) mapBtn.textContent = 'Expand Map';
                         populateUnifiedForm(currentLead);
                         Modal.open('mod-unified-lead');
                         var modalBd = document.querySelector('#mod-unified-lead .modal-bd');
@@ -1689,6 +1772,15 @@
                                 }
                             }
                         }, 280);
+                    }
+
+                    function toggleUnifiedMapSize() {
+                        var dlg = document.querySelector('#mod-unified-lead .modal-unified-dialog');
+                        var btn = document.getElementById('btn-toggle-edit-map');
+                        if (!dlg) return;
+                        var expanded = dlg.classList.toggle('map-expanded');
+                        if (btn) btn.textContent = expanded ? 'Collapse Map' : 'Expand Map';
+                        setTimeout(function () { if (editMap) editMap.invalidateSize(); }, 220);
                     }
 
                     function toggleStatusPanel() {
@@ -1762,9 +1854,9 @@
                         document.getElementById('dup-modal-overlay').classList.remove('open');
                     }
 
-                    // Close on backdrop click
+                    // Close on true backdrop click only (ignore text-selection drag across edges)
                     document.getElementById('dup-modal-overlay').addEventListener('click', function(e) {
-                        if (e.target === this) dismissDupModal();
+                        if (typeof isTrueBackdropClick === 'function' && isTrueBackdropClick(e, this)) dismissDupModal();
                     });
 
                     function submitEdit() {

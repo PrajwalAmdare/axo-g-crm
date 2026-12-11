@@ -47,6 +47,9 @@ public class LeadAssignmentService {
     private final WhatsAppService whatsAppService;
     private final AdminNotificationService adminNotifService;
 
+    @Autowired(required = false)
+    private EmployeeRepository employeeRepo;
+
     @Autowired
     public LeadAssignmentService(LeadAssignmentRepository assignRepo,
                                  LeadRepository leadRepo,
@@ -67,8 +70,8 @@ public class LeadAssignmentService {
     }
 
     private String currentUser() {
-        return SecurityContextHolder.getContext()
-                .getAuthentication().getName();
+        org.springframework.security.core.Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return (auth != null) ? auth.getName() : "anonymousUser";
     }
 
     // ───────────────── ASSIGN LEAD ─────────────────
@@ -484,8 +487,33 @@ public class LeadAssignmentService {
                 .collect(Collectors.toList());
     }
 
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public List<AssignmentResponse> getAssignmentsForContractor(Long contractorId) {
-        List<LeadAssignment> assignments = assignRepo.findByContractorIdOrderByPriorityDescCreatedAtDesc(contractorId);
+        Contractor c = contractorRepo.findById(contractorId)
+                .orElseThrow(() -> new ResourceNotFoundException("Contractor", "id", contractorId));
+
+        String username = currentUser();
+        Employee emp = (!"anonymousUser".equals(username) && employeeRepo != null)
+                ? employeeRepo.findByUsername(username).orElse(null)
+                : null;
+
+        List<LeadAssignment> assignments;
+        if (emp != null && emp.getRole() != com.axog.crm.enums.Role.SUPER_ADMIN
+                && !"ALL".equalsIgnoreCase(emp.getAssignedDistricts())) {
+            List<String> empDistricts = emp.getDistrictList();
+            if (!com.axog.crm.util.AddressSanitizer.contractorServesAnyDistrict(
+                    c.getDistrict(), c.getServiceDistricts(), empDistricts)) {
+                throw new BadRequestException("You can only view contractors serving your assigned districts.");
+            }
+            List<String> districtTokens = com.axog.crm.util.AddressSanitizer.expandLowerDistrictTokens(empDistricts);
+            if (districtTokens.isEmpty()) {
+                return Collections.emptyList();
+            }
+            assignments = assignRepo.findByContractorIdAndLeadDistricts(contractorId, districtTokens);
+        } else {
+            assignments = assignRepo.findByContractorIdOrderByPriorityDescCreatedAtDesc(contractorId);
+        }
+
         return assignments.stream()
                 .map(a -> AssignmentResponse.from(a, false))
                 .collect(Collectors.toList());

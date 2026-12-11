@@ -247,6 +247,26 @@
                 padding: 4px 8px !important;
                 border-radius: 6px !important;
             }
+
+            .telemetry-contractor-pill {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                background: rgba(255, 255, 255, 0.12);
+                color: #ffffff;
+                border: 1px solid rgba(255, 255, 255, 0.25);
+                padding: 4px 12px;
+                border-radius: 999px;
+                font-size: 13px;
+                font-weight: 700;
+                letter-spacing: 0.01em;
+            }
+
+            .telemetry-contractor-meta {
+                font-size: 11.5px;
+                font-weight: 500;
+                color: rgba(255, 255, 255, 0.72);
+            }
         
             .telemetry-grid {
                 display: grid;
@@ -838,7 +858,7 @@
                                         <!-- Lead Assignment History Card -->
                                         <div class="card">
                                             <div class="card-head">
-                                                <div class="card-title">Lead Assignment History</div>
+                                                <div class="card-title">Lead Assignment History <span id="lead-history-counts" class="badge badge-gray" style="margin-left:8px; font-size:11px; vertical-align:middle;"></span></div>
                                                 <div style="display: flex; gap: 15px; align-items: center; flex-wrap: wrap;">
                                                     <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); cursor: pointer; font-weight: 600; margin-bottom: 0; user-select: none;">
                                                         <input type="checkbox" id="interested-only-filter" onchange="filterLeads()" style="cursor: pointer; width: 14px; height: 14px; margin: 0;"> Interested
@@ -866,15 +886,26 @@
                                             <div
                                                 style="position: absolute; top: -10px; right: -10px; width: 100px; height: 100px; background: rgba(16, 185, 129, 0.15); filter: blur(30px); border-radius: 50%; pointer-events: none;">
                                             </div>
-                                            <div class="card-head" style="border-bottom-color: rgba(255,255,255,0.08); padding-bottom: 12px; margin-bottom: 16px;">
-                                                <div class="card-title" style="color: white; display: flex; align-items: center; gap: 8px;">
-                                                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
-                                                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-                                                        style="color: #10b981;">
-                                                        <path d="m12 14 4-4" />
-                                                        <path d="M3.34 19a10 10 0 1 1 17.32 0" />
-                                                    </svg>
-                                                    Matching Engine Performance
+                                            <div class="card-head" style="border-bottom-color: rgba(255,255,255,0.08); padding-bottom: 12px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                                                <div class="card-title" style="color: white; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                                                    <span style="display: inline-flex; align-items: center; gap: 8px;">
+                                                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                                                            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                                                            style="color: #10b981;">
+                                                            <path d="m12 14 4-4" />
+                                                            <path d="M3.34 19a10 10 0 1 1 17.32 0" />
+                                                        </svg>
+                                                        Matching Engine Performance
+                                                    </span>
+                                                    <span class="telemetry-contractor-pill">
+                                                        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none"
+                                                            stroke="#10b981" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                                            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+                                                            <circle cx="12" cy="7" r="4" />
+                                                        </svg>
+                                                        <span id="p-contractor-name">—</span>
+                                                    </span>
+                                                    <span id="p-contractor-meta" class="telemetry-contractor-meta" style="display: none;"></span>
                                                 </div>
                                                 <div class="badge telemetry-badge">Live Telemetry</div>
                                                 </div>
@@ -1200,7 +1231,7 @@
                     </div>
                     </div>
                     <!-- Edit Contractor Info Modal -->
-                    <div class="modal-bg" id="mod-contractor-info">
+                    <div class="modal-bg" id="mod-contractor-info" data-static-backdrop="true">
                         <div class="modal" style="max-width: 700px;">
                             <div class="modal-hd">
                                 <div class="modal-title">Edit Contractor Information</div>
@@ -1556,19 +1587,35 @@
                                     }
                                 }
 
-                                var hot = c.hotLeadsSent || 0;
-                                var warm = c.warmLeadsSent || 0;
-                                var cold = c.coldLeadsSent || 0;
-                                var assigned = hot + warm + cold;
-                                
+                                var hot = c.hotLeadsCount != null ? c.hotLeadsCount : (c.hotLeadsSent || 0);
+                                var warm = c.warmLeadsCount != null ? c.warmLeadsCount : (c.warmLeadsSent || 0);
+                                var cold = c.coldLeadsCount != null ? c.coldLeadsCount : (c.coldLeadsSent || 0);
+                                var assigned = c.assignedCount != null ? c.assignedCount : (c.totalLeadsSent || 0);
+                                var accepted = c.acceptedCount != null ? c.acceptedCount : (c.totalLeadsAccepted || 0);
+                                var interested = c.totalInterestedLeads || 0;
+                                var notAccepted = Math.max(0, assigned - accepted);
+
+                                var pNameEl = document.getElementById('p-contractor-name');
+                                if (pNameEl) {
+                                    pNameEl.textContent = c.contractorName || '—';
+                                }
+                                var pMetaEl = document.getElementById('p-contractor-meta');
+                                if (pMetaEl) {
+                                    var metaParts = [];
+                                    if (c.firmName) metaParts.push(c.firmName);
+                                    if (c.mobile) metaParts.push(c.mobile);
+                                    pMetaEl.textContent = metaParts.join(' \u2022 ');
+                                    pMetaEl.style.display = metaParts.length ? 'inline-flex' : 'none';
+                                }
+
                                 document.getElementById('p-assigned').textContent = assigned;
-                                document.getElementById('p-accepted').textContent = c.totalLeadsAccepted || 0;
-                                document.getElementById('p-not-accepted').textContent = assigned - (c.totalLeadsAccepted || 0);
+                                document.getElementById('p-accepted').textContent = accepted;
+                                document.getElementById('p-not-accepted').textContent = notAccepted;
                                 document.getElementById('p-hot').textContent = hot;
                                 document.getElementById('p-warm').textContent = warm;
                                 document.getElementById('p-cold').textContent = cold;
-                                document.getElementById('p-interested').textContent = c.totalInterestedLeads || 0;
-                                var ratio = assigned > 0 ? Math.round((c.totalLeadsAccepted / assigned) * 100) : 0;
+                                document.getElementById('p-interested').textContent = interested;
+                                var ratio = assigned > 0 ? Math.round((accepted / assigned) * 100) : 0;
                                 document.getElementById('p-ratio').textContent = ratio + '%';
                             }
 
@@ -1625,6 +1672,14 @@
                             function loadLeadHistory() {
                                 API.get('/api/admin/contractors/' + C_ID + '/assignments').then(function (r) {
                                     leadHistoryList = r.data || [];
+                                    var countsEl = document.getElementById('lead-history-counts');
+                                    if (countsEl) {
+                                        var activeCnt = leadHistoryList.filter(function (a) {
+                                            return a.assignmentStatus === 'SEND' || a.assignmentStatus === 'SENT' || a.assignmentStatus === 'ACCEPTED';
+                                        }).length;
+                                        var inactiveCnt = leadHistoryList.length - activeCnt;
+                                        countsEl.textContent = 'Active: ' + activeCnt + (inactiveCnt > 0 ? (' \u00b7 Recalled/Expired: ' + inactiveCnt) : '');
+                                    }
                                     renderLeadHistory(leadHistoryList);
                                 });
                             }
@@ -1745,6 +1800,7 @@
                                     .then(function (r) {
                                         Toast.ok('Marked as interested!');
                                         loadLeadHistory();
+                                        loadContractor();
                                     })
                                     .catch(function (e) {
                                         Toast.err(e.message || 'Failed to mark as interested');

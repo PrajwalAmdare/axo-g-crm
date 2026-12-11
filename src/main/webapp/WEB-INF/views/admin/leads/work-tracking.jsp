@@ -160,6 +160,31 @@
                 </div><!-- /shell-main -->
         </div><!-- /shell -->
 
+        <!-- Update Work & Month Modal -->
+        <div class="modal-bg" id="mod-work-edit" data-static-backdrop="true">
+            <div class="modal" style="max-width: 440px;">
+                <div class="modal-hd">
+                    <div class="modal-title">Update Work &amp; Work Month</div>
+                    <div class="modal-x" onclick="Modal.close('mod-work-edit')">&#10005;</div>
+                </div>
+                <div class="modal-bd">
+                    <div class="muted small mb-2" id="wt-edit-customer" style="font-weight: 600;">—</div>
+                    <div class="form-row mb-2">
+                        <label class="form-label req">Construction Work</label>
+                        <input type="text" id="wt-edit-work" class="form-input" placeholder="e.g. Civil, Painting, Renovation">
+                    </div>
+                    <div class="form-row">
+                        <label class="form-label req">Work Month / Year</label>
+                        <input type="text" id="wt-edit-month" class="form-input" placeholder="MM/YYYY">
+                    </div>
+                </div>
+                <div class="modal-ft">
+                    <button type="button" class="btn btn-outline" onclick="Modal.close('mod-work-edit')">Cancel</button>
+                    <button type="button" class="btn btn-primary" id="wt-edit-save-btn" onclick="saveWorkAndMonth()">Update Work &amp; Month</button>
+                </div>
+            </div>
+        </div>
+
         <%@ include file="/WEB-INF/views/layout/scripts.jsp" %>
             <script>
                 var now = new Date();
@@ -167,6 +192,11 @@
                 var S = { month: currentMonthStr, search: '', state: '', district: '' };
                 var allRows = [];
                 var currentUser = null;
+                var DISMISSIBLE_WORK_STATUSES = {
+                    CANCELLED: true,
+                    NOT_INTERESTED: true,
+                    WORK_STARTED: true
+                };
 
                 document.addEventListener('DOMContentLoaded', function () {
                     document.getElementById('nav-worktracking').classList.add('active');
@@ -213,6 +243,10 @@
                         S.district = this.value;
                         filterTable();
                     });
+
+                    if (typeof initWorkMonthPicker === 'function') {
+                        initWorkMonthPicker('wt-edit-month');
+                    }
                 });
 
                 function loadOldInquiries() {
@@ -378,6 +412,11 @@
                     }
 
                     tbody.innerHTML = filtered.map(function (l) {
+                        var canDismiss = !!DISMISSIBLE_WORK_STATUSES[l.status];
+                        var dismissBtnHtml = canDismiss
+                            ? '    <button type="button" onclick="dismissWorkTracking(' + l.id + ', \'' + esc(l.status) + '\')" style="background:none;border:none;cursor:pointer;color:#dc2626;display:inline-flex;align-items:center;" title="Remove from Work Tracking"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg></button>'
+                            : '';
+
                         return '<tr class="tr-click" onclick="location.href=\'' + (window.CONTEXT_PATH || '') + '/admin/leads/' + l.id + '\'">'
                             + '<td class="muted small">#' + l.id + '</td>'
                             + '<td><div class="fw">' + esc(l.customerName) + '</div>'
@@ -387,9 +426,10 @@
                             + '<td class="muted small"><div class="badge" style="background:#f1f5f9;color:#475569">' + esc((typeof normalizeWorkDateStr === 'function' ? normalizeWorkDateStr(l.workDate) : l.workDate) || 'Not Set') + '</div></td>'
                             + '<td>' + badgeHtml(l.status) + '</td>'
                             + '<td onclick="event.stopPropagation()">'
-                            + '  <div class="act">'
+                            + '  <div class="act" style="display:flex;align-items:center;gap:6px;flex-wrap:nowrap;">'
                             + '    <a href="' + (window.CONTEXT_PATH || '') + '/admin/leads/' + l.id + '" class="act-btn act-view">View</a>'
-                            + '    <button onclick="dismissWorkTracking(' + l.id + ', \'' + l.status + '\')" style="background:none;border:none;cursor:pointer;color:#dc2626;display:flex;align-items:center;" title="Dismiss Work Reminder"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg></button>'
+                            + '    <button type="button" class="act-btn" onclick="openWorkEditModal(' + l.id + ')" title="Edit Work &amp; Month" style="background:#eef2ff;color:#4338ca;border:1px solid #c7d2fe;">Edit</button>'
+                            + dismissBtnHtml
                             + '  </div>'
                             + '</td></tr>';
                     }).join('');
@@ -428,17 +468,79 @@
                     return null;
                 }
 
+                var editingWorkLeadId = null;
+
+                function openWorkEditModal(leadId) {
+                    var lead = allRows.find(function (r) { return r.id === leadId; });
+                    if (!lead) return;
+                    editingWorkLeadId = leadId;
+                    var custEl = document.getElementById('wt-edit-customer');
+                    if (custEl) custEl.textContent = '#' + lead.id + ' — ' + (lead.customerName || '');
+                    document.getElementById('wt-edit-work').value = lead.constructionWork || '';
+                    if (typeof setWorkMonthPickerValue === 'function') {
+                        setWorkMonthPickerValue('wt-edit-month', lead.workDate || '');
+                    } else {
+                        document.getElementById('wt-edit-month').value = lead.workDate || '';
+                    }
+                    Modal.open('mod-work-edit');
+                }
+
+                function saveWorkAndMonth() {
+                    if (!editingWorkLeadId) return;
+                    var workVal = (document.getElementById('wt-edit-work').value || '').trim();
+                    if (!workVal) {
+                        Toast.err('Construction Work is required');
+                        return;
+                    }
+                    if (typeof isWorkMonthPickerHalfSelected === 'function' && isWorkMonthPickerHalfSelected('wt-edit-month')) {
+                        Toast.warn('Please select both Work Month and Work Year');
+                        return;
+                    }
+                    var monthVal = (document.getElementById('wt-edit-month').value || '').trim();
+                    if (!monthVal) {
+                        Toast.err('Please select Work Month and Year');
+                        return;
+                    }
+
+                    var saveBtn = document.getElementById('wt-edit-save-btn');
+                    if (saveBtn) {
+                        saveBtn.disabled = true;
+                        saveBtn.textContent = 'Updating...';
+                    }
+
+                    API.put((window.CONTEXT_PATH || '') + '/api/admin/leads/' + editingWorkLeadId, {
+                        constructionWork: workVal,
+                        workDate: monthVal
+                    }).then(function (r) {
+                        var savedDate = (r && r.data && r.data.workDate) ? r.data.workDate : monthVal;
+                        Toast.ok('Work & Month updated (' + savedDate + ')');
+                        Modal.close('mod-work-edit');
+                        loadWorkTracking();
+                    }).catch(function (err) {
+                        Toast.err('Failed to update work & month: ' + err.message);
+                    }).finally(function () {
+                        if (saveBtn) {
+                            saveBtn.disabled = false;
+                            saveBtn.textContent = 'Update Work & Month';
+                        }
+                    });
+                }
+
                 function dismissWorkTracking(leadId, status) {
-                    if (!confirm('Are you sure you want to dismiss this work reminder?')) return;
+                    if (!DISMISSIBLE_WORK_STATUSES[status]) {
+                        Toast.warn('Close (X) is only allowed for Cancel, Not Interested, or Work Start leads.');
+                        return;
+                    }
+                    if (!confirm('Are you sure you want to remove this lead from Work Tracking?')) return;
                     
                     API.put((window.CONTEXT_PATH || '') + '/api/admin/leads/' + leadId + '/status', {
                         status: status,
                         clearWorkDate: true
                     }).then(function() {
-                        Toast.ok('Work reminder dismissed successfully');
+                        Toast.ok('Lead removed from Work Tracking');
                         loadWorkTracking();
                     }).catch(function(err) {
-                        Toast.err('Failed to dismiss work reminder: ' + err.message);
+                        Toast.err('Failed to remove from Work Tracking: ' + err.message);
                     });
                 }
             </script>

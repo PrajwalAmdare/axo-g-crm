@@ -486,7 +486,7 @@
         </div>
 
         <!-- Detail Panel Overlay -->
-        <div class="panel-overlay" id="panel-overlay" onclick="closePanel()"></div>
+        <div class="panel-overlay" id="panel-overlay" onclick="if(!window.isTrueBackdropClick || isTrueBackdropClick(event, this)) closePanel()"></div>
 
         <!-- Image Preview Popup -->
         <div id="image-preview-popup" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); z-index:1000; background:#fff; padding:10px; border-radius:8px; box-shadow:0 10px 25px rgba(0,0,0,0.3); max-width:80%; max-height:80%; pointer-events:none;">

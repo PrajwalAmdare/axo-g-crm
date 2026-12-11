@@ -73,6 +73,7 @@ public class ContractorApiController {
     @GetMapping
     public ResponseEntity<ApiResponse<PagedResponse<ContractorResponse>>> list(
             @RequestParam(required = false) String search,
+            @RequestParam(required = false) String state,
             @RequestParam(required = false) String district,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String work,
@@ -81,7 +82,31 @@ public class ContractorApiController {
             @RequestParam(required = false) String toDate,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return ok(contractorService.list(search, district, status, work, hasInterested, fromDate, toDate, page, size));
+        return ok(contractorService.list(search, state, district, status, work, hasInterested, fromDate, toDate, page, size));
+    }
+
+    @GetMapping("/export")
+    public ResponseEntity<byte[]> exportExcel(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String state,
+            @RequestParam(required = false) String district,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String work,
+            @RequestParam(required = false) Boolean hasInterested,
+            @RequestParam(required = false) String fromDate,
+            @RequestParam(required = false) String toDate) {
+        byte[] bytes = contractorService.exportExcel(search, state, district, status, work, hasInterested, fromDate, toDate);
+        String statusSlug = (status != null && !status.trim().isEmpty())
+                ? status.trim().replaceAll("[^A-Za-z0-9_-]", "_")
+                : "ALL";
+        String filename = "contractors_" + statusSlug + "_" + java.time.LocalDate.now() + ".xlsx";
+
+        org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+        headers.setContentType(org.springframework.http.MediaType.parseMediaType(
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+        headers.setContentDispositionFormData("attachment", filename);
+        headers.setCacheControl("no-store");
+        return ResponseEntity.ok().headers(headers).body(bytes);
     }
 
     @GetMapping("/stats")

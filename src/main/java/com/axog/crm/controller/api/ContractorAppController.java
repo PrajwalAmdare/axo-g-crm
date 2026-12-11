@@ -133,13 +133,18 @@ public class ContractorAppController {
         data.put("subscriptionActive", c.isSubscriptionActive());
         data.put("subscriptionStart", c.getSubscriptionStart());
         data.put("subscriptionExpiry", c.getSubscriptionExpiry());
-        data.put("totalLeadsSent", c.getTotalLeadsSent());
-        data.put("hotLeadsSent", c.getHotLeadsSent());
-        data.put("warmLeadsSent", c.getWarmLeadsSent());
-        data.put("coldLeadsSent", c.getColdLeadsSent());
-        data.put("totalLeadsAccepted", c.getTotalLeadsAccepted());
-        data.put("totalFinals", c.getTotalFinals());
-        data.put("interestedCount", assignRepo.countByContractorIdAndIsInterestedTrue(c.getId()));
+        ContractorResponse liveMetrics = new ContractorResponse();
+        liveMetrics.setId(c.getId());
+        contractorService.populateLiveActiveMetrics(liveMetrics);
+
+        data.put("totalLeadsSent", liveMetrics.getTotalLeadsSent());
+        data.put("hotLeadsSent", liveMetrics.getHotLeadsSent());
+        data.put("warmLeadsSent", liveMetrics.getWarmLeadsSent());
+        data.put("coldLeadsSent", liveMetrics.getColdLeadsSent());
+        data.put("interestedLeadsSent", liveMetrics.getInterestedLeadsSent());
+        data.put("totalLeadsAccepted", liveMetrics.getTotalLeadsAccepted());
+        data.put("totalFinals", liveMetrics.getTotalFinals());
+        data.put("interestedCount", liveMetrics.getTotalInterestedLeads());
         data.put("status", c.getStatus() == ContractorStatus.LAZY_PROFILE ? ContractorStatus.ACTIVE : c.getStatus());
         data.put("profileImage", c.getProfileImage());
         data.put("gstNumber", c.getGstNumber());
@@ -298,7 +303,7 @@ public class ContractorAppController {
     @GetMapping("/leads")
     public ResponseEntity<ApiResponse<List<AssignmentResponse>>> getLeads(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "500") int size) {
         Long contractorId = getContractorId();
         return ok(assignmentService.getContractorLeads(contractorId, page, size));
     }
