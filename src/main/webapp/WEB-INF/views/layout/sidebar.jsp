@@ -114,6 +114,16 @@
 
     <div class="sb-section">Admin</div>
 
+    <a href="${pageContext.request.contextPath}/admin/excel-security" class="sb-item" id="nav-excel-security" data-title="Excel Security">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="sb-icon">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            <rect x="9" y="10" width="6" height="5" rx="1" />
+            <path d="M10 10V8a2 2 0 1 1 4 0v2" />
+        </svg>
+        Excel Security
+        <span class="badge" style="background:#fee2e2;color:#991b1b;margin-left:auto;display:none" id="sb-excel-sec-badge">0</span>
+    </a>
     <a href="${pageContext.request.contextPath}/admin/audit-logs" class="sb-item" id="nav-audit" data-title="Audit Logs">
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="sb-icon">

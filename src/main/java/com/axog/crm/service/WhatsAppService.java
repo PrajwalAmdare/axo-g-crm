@@ -199,6 +199,36 @@ public class WhatsAppService {
         send(body, contractorMobile);
     }
 
+    // ── Superadmin Excel download security alert ─────────────────────────
+    public boolean sendExcelDownloadSecurityAlert(
+            String mobile,
+            String superadminName,
+            String requesterName,
+            String exportType,
+            int recordCount,
+            String unlockTimeStr) {
+        if (mobile == null || mobile.trim().isEmpty()) {
+            return false;
+        }
+        if (!isEnabled()) {
+            log.info("[WhatsApp-DEV] Excel Security Alert -> {} ({}) requested {} ({} records), unlocks at {}",
+                    superadminName, mobile, exportType, recordCount, unlockTimeStr);
+            return false;
+        }
+
+        String tpl = settings.getConfig("whatsapp_tpl_excel_alert", "excel_download_alert");
+        Map<String, Object> body = buildMessage(
+                mobile,
+                tpl,
+                Arrays.asList(
+                        superadminName != null ? superadminName : "Super Admin",
+                        requesterName != null ? requesterName : "Admin",
+                        exportType != null ? exportType : "EXCEL",
+                        String.valueOf(recordCount),
+                        unlockTimeStr != null ? unlockTimeStr : "30 mins"));
+        return sendWithStatus(body, mobile);
+    }
+
     private String formatPhoneNumber(String phone) {
         if (phone == null)
             return "";
@@ -276,6 +306,10 @@ public class WhatsAppService {
     }
 
     private void send(Map<String, Object> body, String mobile) {
+        sendWithStatus(body, mobile);
+    }
+
+    private boolean sendWithStatus(Map<String, Object> body, String mobile) {
         try {
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
@@ -290,18 +324,21 @@ public class WhatsAppService {
                 String responseBody = response.getBody();
                 if (responseBody != null && responseBody.contains("\"status\":\"error\"")) {
                     log.error("[WhatsApp] API returned error for {}: {}", mobile, responseBody);
-                } else {
-                    log.info("[WhatsApp] Message sent to {}: {}", mobile, responseBody);
+                    return false;
                 }
-            } else {
-                log.error("[WhatsApp] Failed for {} — {}",
-                        mobile, response.getBody());
+                log.info("[WhatsApp] Message sent to {}: {}", mobile, responseBody);
+                return true;
             }
+            log.error("[WhatsApp] Failed for {} — {}",
+                    mobile, response.getBody());
+            return false;
         } catch (org.springframework.web.client.HttpStatusCodeException e) {
             log.error("[WhatsApp] HTTP {} error sending to {}: {}", e.getStatusCode(), mobile,
                     e.getResponseBodyAsString());
+            return false;
         } catch (Exception e) {
             log.error("[WhatsApp] Error sending to {}: {}", mobile, e.getMessage());
+            return false;
         }
     }
 

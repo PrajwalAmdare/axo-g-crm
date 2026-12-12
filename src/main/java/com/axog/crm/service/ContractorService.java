@@ -30,13 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import org.apache.poi.ss.usermodel.*;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -205,9 +200,39 @@ public class ContractorService {
     public byte[] exportExcel(
             String search, String stateName, String district, String status,
             String work, Boolean hasInterested, String fromDate, String toDate) {
+        return exportExcelForEmployee(null, search, stateName, district, status, work, hasInterested, fromDate, toDate);
+    }
 
-        ContractorFilterContext ctx = buildFilterContext(
-                search, stateName, district, status, work, hasInterested, fromDate, toDate);
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public int countForExport(
+            Employee emp,
+            String search, String stateName, String district, String status,
+            String work, Boolean hasInterested, String fromDate, String toDate) {
+
+        ContractorFilterContext ctx = buildFilterContextForEmployee(
+                emp, search, stateName, district, status, work, hasInterested, fromDate, toDate);
+
+        Page<Contractor> pg = contractorRepo.findWithFilters(
+                ctx.search, ctx.state, ctx.district, ctx.statusEnum,
+                ContractorStatus.ACTIVE, ContractorStatus.SUBSCRIPTION_EXPIRED,
+                ctx.work, hasInterested, ctx.start, ctx.end, ctx.allDistricts, ctx.dList,
+                org.springframework.data.domain.PageRequest.of(0, 1));
+
+        int total = (int) Math.min(Integer.MAX_VALUE, pg.getTotalElements());
+        if (total <= 0) {
+            throw new BadRequestException("No contractors found for selected filters");
+        }
+        return total;
+    }
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public byte[] exportExcelForEmployee(
+            Employee emp,
+            String search, String stateName, String district, String status,
+            String work, Boolean hasInterested, String fromDate, String toDate) {
+
+        ContractorFilterContext ctx = buildFilterContextForEmployee(
+                emp, search, stateName, district, status, work, hasInterested, fromDate, toDate);
 
         Page<Contractor> pg = contractorRepo.findWithFilters(
                 ctx.search, ctx.state, ctx.district, ctx.statusEnum,
@@ -230,6 +255,13 @@ public class ContractorService {
     private ContractorFilterContext buildFilterContext(
             String search, String stateName, String district, String status,
             String work, Boolean hasInterested, String fromDate, String toDate) {
+        return buildFilterContextForEmployee(null, search, stateName, district, status, work, hasInterested, fromDate, toDate);
+    }
+
+    private ContractorFilterContext buildFilterContextForEmployee(
+            Employee overrideEmp,
+            String search, String stateName, String district, String status,
+            String work, Boolean hasInterested, String fromDate, String toDate) {
 
         ContractorStatus statusEnum = null;
         if (status != null && !status.isEmpty()) {
@@ -239,8 +271,10 @@ public class ContractorService {
             }
         }
 
-        Employee emp = empRepo.findByUsername(currentUser())
-                .orElseThrow(() -> new ResourceNotFoundException("Employee", "username", currentUser()));
+        Employee emp = overrideEmp != null
+                ? overrideEmp
+                : empRepo.findByUsername(currentUser())
+                        .orElseThrow(() -> new ResourceNotFoundException("Employee", "username", currentUser()));
 
         boolean allDistricts = emp.getRole() == com.axog.crm.enums.Role.SUPER_ADMIN
                 || "ALL".equalsIgnoreCase(emp.getAssignedDistricts());

@@ -113,6 +113,16 @@ public class GlobalExceptionHandler {
                                 .body(ApiResponse.error(ex.getMessage()));
         }
 
+        // ── 423: Excel Export Security 30-Min Lock ──────────────────────────
+        @ExceptionHandler(ExportLockedException.class)
+        public ResponseEntity<ApiResponse<?>> handleExportLocked(
+                        ExportLockedException ex) {
+
+                return ResponseEntity
+                                .status(HttpStatus.LOCKED)
+                                .body(ApiResponse.error(ex.getMessage(), ex.getRequestData()));
+        }
+
         // ── 403: Forbidden ───────────────────────────────────────────────────
         @ExceptionHandler(ForbiddenException.class)
         public ResponseEntity<ApiResponse<?>> handleForbidden(
