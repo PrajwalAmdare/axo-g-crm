@@ -69,9 +69,10 @@ public class LeadApiController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
 
+        int safeSize = Math.min(Math.max(1, size), 200);
         return ResponseEntity.ok(
                 ApiResponse.ok("Success",
-                        leadService.getLeads(status, assignStatus, district, stateName, work, assignedTo, fromDate, toDate, search, page, size)));
+                        leadService.getLeads(status, assignStatus, district, stateName, work, assignedTo, fromDate, toDate, search, page, safeSize)));
     }
 
     // ───────────── STATUS COUNTS ─────────────

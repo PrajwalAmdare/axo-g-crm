@@ -639,7 +639,10 @@
                     <div class="modal-x" onclick="Modal.close('mod-export')">&#10005;</div>
                 </div>
                 <div class="modal-bd" style="padding: 20px;">
-                    <p class="muted" style="font-size: 13px; margin-top: 0; margin-bottom: 16px;">Configure your export filters and data columns before generating the file.</p>
+                    <p class="muted" style="font-size: 13px; margin-top: 0; margin-bottom: 12px;">Configure your export filters and data columns before requesting the Excel sheet.</p>
+                    <div style="background:#fef2f2; border:1px solid #fecaca; color:#991b1b; padding:9px 12px; border-radius:8px; font-size:12px; margin-bottom:14px;">
+                        <strong>&#128274; Excel Security Policy:</strong> File unlocks strictly after a <strong>30-minute timer</strong>. A permanent reminder is sent to Superadmin and cannot be deleted.
+                    </div>
                     
                     <div class="form-row mb-3" style="display: flex; flex-direction: column; gap: 6px; margin-bottom: 15px;">
                         <label class="form-label" style="font-weight: 600; font-size: 13px; color: #334155;">Status Filter</label>
@@ -1947,228 +1950,39 @@
                         return;
                     }
                     var btn = document.getElementById('btn-do-export');
-                    var oldBtnHtml = btn.innerHTML;
-                    btn.disabled = true;
-                    btn.innerHTML = '<div class="spin" style="width:14px; height:14px; display:inline-block; border-color:#ffffff; border-top-color:transparent;"></div> Generating...';
+                    var densityEl = document.querySelector('input[name="exp-density"]:checked');
+                    var density = densityEl ? densityEl.value : 'all';
 
-                    // Construct query with pagination bypassed (get up to 100,000 matches)
-                    var q = '?page=0&size=100000';
-                    
+                    var filters = {};
                     var statusVal = document.getElementById('exp-status').value;
-                    if (statusVal) q += '&status=' + encodeURIComponent(statusVal);
-                    else if (S.assignStatus) q += '&assignStatus=' + encodeURIComponent(S.assignStatus);
+                    if (statusVal) filters.status = statusVal;
+                    else if (S.assignStatus) filters.assignStatus = S.assignStatus;
 
                     var fromVal = document.getElementById('exp-from').value;
-                    if (fromVal) q += '&fromDate=' + fromVal;
+                    if (fromVal) filters.fromDate = fromVal;
 
                     var toVal = document.getElementById('exp-to').value;
-                    if (toVal) q += '&toDate=' + toVal;
+                    if (toVal) filters.toDate = toVal;
 
                     var stateVal = document.getElementById('exp-state').value;
-                    if (stateVal) q += '&stateName=' + encodeURIComponent(stateVal);
+                    if (stateVal) filters.stateName = stateVal;
 
                     var districtVal = document.getElementById('exp-district').value;
-                    if (districtVal) q += '&district=' + encodeURIComponent(districtVal);
+                    if (districtVal) filters.district = districtVal;
 
-                    // Remaining filters from active dashboard state
-                    if (S.search) q += '&search=' + encodeURIComponent(S.search);
+                    if (S.search) filters.search = S.search;
                     var expAdminWrap = document.getElementById('exp-admin-wrap');
                     var expAdmin = document.getElementById('exp-admin');
                     if (expAdminWrap && expAdminWrap.style.display !== 'none' && expAdmin && expAdmin.value) {
-                        q += '&assignedTo=' + encodeURIComponent(expAdmin.value);
+                        filters.assignedTo = expAdmin.value;
                     } else if (S.empId) {
-                        q += '&assignedTo=' + encodeURIComponent(S.empId);
+                        filters.assignedTo = String(S.empId);
                     }
-                    if (S.work) q += '&work=' + encodeURIComponent(S.work);
+                    if (S.work) filters.work = S.work;
 
-                    API.get((window.CONTEXT_PATH || '') + '/api/admin/leads' + q)
-                        .then(function (res) {
-                            var leads = res.data.content || [];
-                            if (leads.length === 0) {
-                                Toast.err('No leads found for selected filters');
-                                btn.disabled = false;
-                                btn.innerHTML = oldBtnHtml;
-                                return;
-                            }
-
-                            var density = document.querySelector('input[name="exp-density"]:checked').value;
-                            var headers = [];
-                            var dataRows = [];
-
-                            if (density === 'imp') {
-                                headers = [
-                                    'Lead ID',
-                                    'Created Date',
-                                    'Customer Name',
-                                    'Primary Mobile',
-                                    'Alternative Mobile',
-                                    'State',
-                                    'District',
-                                    'Construction Work',
-                                    'Budget',
-                                    'Lead Status'
-                                ];
-                                dataRows = leads.map(function (l) {
-                                    return [
-                                        l.id,
-                                        fmtShortDate(l.createdAt),
-                                        l.customerName || '—',
-                                        l.mobile || '—',
-                                        l.alternativeMobile || '—',
-                                        l.state || '—',
-                                        l.district || '—',
-                                        l.constructionWork || '—',
-                                        l.budget || '—',
-                                        l.status || '—'
-                                    ];
-                                });
-                            } else {
-                                headers = [
-                                    'Lead ID',
-                                    'Created Date',
-                                    'Customer Name',
-                                    'Primary Mobile',
-                                    'Alternative Mobile',
-                                    'Lead Source',
-                                    'State',
-                                    'District',
-                                    'Pincode',
-                                    'Full Address',
-                                    'Construction Work',
-                                    'Work Area (Sq. ft)',
-                                    'Work Date',
-                                    'Budget',
-                                    'Assigned Agent',
-                                    'Total Contractors Sent',
-                                    'Last Contractor Sent',
-                                    'Last Sent At',
-                                    'Lead Status',
-                                    'Reminder Date',
-                                    'Note / Remarks'
-                                ];
-                                dataRows = leads.map(function (l) {
-                                    return [
-                                        l.id,
-                                        fmtShortDate(l.createdAt),
-                                        l.customerName || '—',
-                                        l.mobile || '—',
-                                        l.alternativeMobile || '—',
-                                        l.source || '—',
-                                        l.state || '—',
-                                        l.district || '—',
-                                        l.pincode || '—',
-                                        l.address || '—',
-                                        l.constructionWork || '—',
-                                        l.workArea || '—',
-                                        l.workDate || '—',
-                                        l.budget || '—',
-                                        l.assignedEmployeeName || '—',
-                                        l.totalContractorsSent || 0,
-                                        l.lastContractorName || '—',
-                                        l.lastSentAt ? fmtShortDate(l.lastSentAt) : '—',
-                                        l.status || '—',
-                                        l.followUpDate || '—',
-                                        l.note || '—'
-                                    ];
-                                });
-                            }
-
-                            var filename = 'Leads_Export_' + new Date().toISOString().slice(0, 10) + '.xlsx';
-
-                            loadSheetJS(function (sheetJSLoaded) {
-                                if (sheetJSLoaded) {
-                                    try {
-                                        var wb = XLSX.utils.book_new();
-                                        var wsData = [headers].concat(dataRows);
-                                        var ws = XLSX.utils.aoa_to_sheet(wsData);
-                                        
-                                        var wscols = headers.map(function (h, idx) {
-                                            var maxLen = h.length;
-                                            wsData.forEach(function (row) {
-                                                var val = String(row[idx] || '');
-                                                if (val.length > maxLen) maxLen = val.length;
-                                            });
-                                            return { wch: Math.min(Math.max(maxLen + 2, 10), 50) };
-                                        });
-                                        ws['!cols'] = wscols;
-
-                                        XLSX.utils.book_append_sheet(wb, ws, 'Leads');
-                                        XLSX.writeFile(wb, filename);
-                                        
-                                        Toast.ok('Excel download started!');
-                                        Modal.close('mod-export');
-                                    } catch (err) {
-                                        console.error('SheetJS generation failed, falling back to CSV', err);
-                                        downloadCSVFallback(headers, dataRows);
-                                    }
-                                } else {
-                                    downloadCSVFallback(headers, dataRows);
-                                }
-                                
-                                btn.disabled = false;
-                                btn.innerHTML = oldBtnHtml;
-                            });
-                        })
-                        .catch(function (e) {
-                            Toast.err('Export failed: ' + e.message);
-                            btn.disabled = false;
-                            btn.innerHTML = oldBtnHtml;
-                        });
-                }
-
-                function loadSheetJS(callback) {
-                    if (typeof XLSX !== 'undefined') {
-                        callback(true);
-                        return;
-                    }
-                    var script = document.createElement('script');
-                    script.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
-                    script.type = 'text/javascript';
-                    script.onload = function () {
-                        callback(true);
-                    };
-                    script.onerror = function () {
-                        console.warn('Failed to load SheetJS from CDN, falling back to CSV.');
-                        callback(false);
-                    };
-                    document.head.appendChild(script);
-                }
-
-                function downloadCSVFallback(headers, dataRows) {
-                    var csvContent = "\uFEFF";
-                    
-                    function escCSV(val) {
-                        if (val === null || val === undefined) return '""';
-                        var str = String(val).replace(/"/g, '""');
-                        if (str.search(/("|,|\n)/g) >= 0) return '"' + str + '"';
-                        return str;
-                    }
-                    
-                    csvContent += headers.map(escCSV).join(",") + "\n";
-                    
-                    dataRows.forEach(function (row) {
-                        csvContent += row.map(escCSV).join(",") + "\n";
-                    });
-                    
-                    var blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-                    var filename = 'Leads_Export_' + new Date().toISOString().slice(0, 10) + '.csv';
-                    
-                    if (navigator.msSaveBlob) {
-                        navigator.msSaveBlob(blob, filename);
-                    } else {
-                        var link = document.createElement("a");
-                        if (link.download !== undefined) {
-                            var url = URL.createObjectURL(blob);
-                            link.setAttribute("href", url);
-                            link.setAttribute("download", filename);
-                            link.style.visibility = 'hidden';
-                            document.body.appendChild(link);
-                            link.click();
-                            document.body.removeChild(link);
-                        }
-                    }
-                    Toast.ok('CSV download started (offline fallback)!');
-                    Modal.close('mod-export');
+                    ExcelSecurity.submitExportRequest('LEADS', density, filters, btn).then(function () {
+                        Modal.close('mod-export');
+                    }).catch(function () { });
                 }
 
                 function toggleAll(source) {

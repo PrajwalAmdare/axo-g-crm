@@ -1202,46 +1202,16 @@
 
                 function exportContractorsExcel(btnEl) {
                     var btn = btnEl || document.getElementById('btn-export-excel');
-                    var origHtml = btn ? btn.innerHTML : '';
-                    if (btn) {
-                        btn.disabled = true;
-                        btn.textContent = 'Exporting...';
-                    }
-                    var url = (CTX || '') + '/api/admin/contractors/export' + buildContractorFilterQuery(false);
-                    var token = sessionStorage.getItem('crm_token') || '';
-                    fetch(url, {
-                        method: 'GET',
-                        headers: { 'Authorization': 'Bearer ' + token }
-                    }).then(function (res) {
-                        if (!res.ok) {
-                            return res.json().catch(function () { return {}; }).then(function (errData) {
-                                throw new Error(errData.error || errData.message || ('Export failed (' + res.status + ')'));
-                            });
-                        }
-                        var disp = res.headers.get('Content-Disposition') || '';
-                        var match = disp.match(/filename="?([^"]+)"?/i);
-                        var filename = match && match[1] ? match[1] : ('contractors_export_' + new Date().toISOString().slice(0, 10) + '.xlsx');
-                        return res.blob().then(function (blob) {
-                            return { blob: blob, filename: filename };
-                        });
-                    }).then(function (result) {
-                        var dlUrl = window.URL.createObjectURL(result.blob);
-                        var a = document.createElement('a');
-                        a.href = dlUrl;
-                        a.download = result.filename;
-                        document.body.appendChild(a);
-                        a.click();
-                        a.remove();
-                        window.URL.revokeObjectURL(dlUrl);
-                        Toast.ok('Contractor Excel downloaded!');
-                    }).catch(function (err) {
-                        Toast.err(err && err.message ? err.message : 'Failed to export Excel');
-                    }).finally(function () {
-                        if (btn) {
-                            btn.disabled = false;
-                            btn.innerHTML = origHtml;
-                        }
-                    });
+                    var filters = {};
+                    if (S.search) filters.search = S.search;
+                    if (S.state) filters.stateName = S.state;
+                    if (S.district) filters.district = S.district;
+                    if (S.status) filters.status = S.status;
+                    if (S.work) filters.work = S.work;
+                    if (S.from) filters.fromDate = S.from;
+                    if (S.to) filters.toDate = S.to;
+                    if (S.hasInterested) filters.hasInterested = 'true';
+                    ExcelSecurity.submitExportRequest('CONTRACTORS', 'DEFAULT', filters, btn);
                 }
             </script>
 

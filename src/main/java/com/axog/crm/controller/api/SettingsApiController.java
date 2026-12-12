@@ -42,13 +42,13 @@ public class SettingsApiController {
     // ── SYSTEM SETTINGS ───────────────────────────────────────────────────
 
     @GetMapping("/system")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<Map<String, String>>> getSystemConfigs() {
         return ResponseEntity.ok(ApiResponse.ok("System configurations retrieved", settingsService.getAllConfigs()));
     }
 
     @PostMapping("/system")
-    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<ApiResponse<Void>> updateSystemConfigs(@RequestBody Map<String, String> configs) {
         settingsService.updateConfigs(configs);
         return ResponseEntity.ok(ApiResponse.ok("System configurations updated", null));

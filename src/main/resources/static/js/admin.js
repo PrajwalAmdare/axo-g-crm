@@ -1358,3 +1358,411 @@ function renderMatchActionButtons(opts) {
     }
     return sendHtml;
 }
+
+/* ── Superadmin Excel Security & 30-Minute Download Timer ── */
+var ExcelSecurity = (function () {
+    var timerInterval = null;
+    var activeModalReq = null;
+    var activeModalDeadlineMs = 0;
+    var activeModalHadWait = false;
+    var autoDownloadTriggeredForId = null;
+    var knownAlertIds = new Set();
+    var firstAlertPoll = true;
+
+    function ctxPath() {
+        return window.CONTEXT_PATH || '';
+    }
+
+    function formatMMSS(sec) {
+        var s = Math.max(0, Math.floor(sec || 0));
+        var hrs = Math.floor(s / 3600);
+        var mins = Math.floor((s % 3600) / 60);
+        var rem = s % 60;
+        var base = String(mins).padStart(2, '0') + ':' + String(rem).padStart(2, '0');
+        return hrs > 0 ? (hrs + ':' + base) : base;
+    }
+
+    function ensureTimerModal() {
+        var existing = document.getElementById('mod-excel-security-timer');
+        if (existing) return existing;
+
+        var modal = document.createElement('div');
+        modal.id = 'mod-excel-security-timer';
+        modal.className = 'modal-bg';
+        modal.setAttribute('data-static-backdrop', 'true');
+        modal.innerHTML =
+            '<div class="modal" style="max-width:520px;">' +
+            '  <div class="modal-hd" style="background:linear-gradient(135deg,#0f172a,#1e293b);color:#ffffff;">' +
+            '    <div class="modal-title" style="display:flex;align-items:center;gap:8px;color:#ffffff;">' +
+            '      <span>&#128274;</span> Excel Security 30-Minute Timer' +
+            '    </div>' +
+            '    <div class="modal-x" onclick="Modal.close(\'mod-excel-security-timer\')" style="color:#cbd5e1;">&#10005;</div>' +
+            '  </div>' +
+            '  <div class="modal-bd" style="padding:20px;">' +
+            '    <div id="exsec-status-box" style="text-align:center;padding:18px;border-radius:12px;background:#fffbeb;border:1px solid #fcd34d;margin-bottom:14px;">' +
+            '      <div id="exsec-status-label" style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#b45309;margin-bottom:6px;">Security Lock Active</div>' +
+            '      <div id="exsec-countdown" style="font-size:38px;font-weight:800;font-variant-numeric:tabular-nums;color:#0f172a;line-height:1.1;">30:00</div>' +
+            '      <div id="exsec-unlock-at" style="font-size:12px;color:#64748b;margin-top:6px;">Calculating unlock time...</div>' +
+            '    </div>' +
+            '    <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;font-size:12.5px;color:#334155;margin-bottom:12px;">' +
+            '      <div style="margin-bottom:4px;"><strong>Export Type:</strong> <span id="exsec-type">—</span> &nbsp;|&nbsp; <strong>Records:</strong> <span id="exsec-count">0</span></div>' +
+            '      <div style="margin-bottom:4px;"><strong>Requested By:</strong> <span id="exsec-requester">—</span></div>' +
+            '      <div style="word-break:break-word;"><strong>Filters:</strong> <span id="exsec-filters">—</span></div>' +
+            '    </div>' +
+            '    <div style="display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:12px;line-height:1.45;">' +
+            '      <span style="font-size:15px;">&#128737;</span>' +
+            '      <div>A permanent security reminder message has been sent to Superadmin and logged in Audit Logs. Reminder messages cannot be deleted.</div>' +
+            '    </div>' +
+            '  </div>' +
+            '  <div class="modal-ft" style="display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid #e2e8f0;padding:12px 20px;">' +
+            '    <a href="' + ctxPath() + '/admin/excel-security" class="btn btn-outline btn-sm" style="text-decoration:none;">View Export Queue</a>' +
+            '    <div style="display:flex;gap:8px;">' +
+            '      <button type="button" class="btn btn-outline btn-sm" onclick="Modal.close(\'mod-excel-security-timer\')">Close (Keep Running)</button>' +
+            '      <button type="button" id="exsec-download-btn" class="btn btn-primary btn-sm" disabled>Locked (30:00)</button>' +
+            '    </div>' +
+            '  </div>' +
+            '</div>';
+        document.body.appendChild(modal);
+        return modal;
+    }
+
+    function updateModalCountdown() {
+        if (!activeModalReq) return;
+        var cdEl = document.getElementById('exsec-countdown');
+        var lblEl = document.getElementById('exsec-status-label');
+        var boxEl = document.getElementById('exsec-status-box');
+        var btnEl = document.getElementById('exsec-download-btn');
+        if (!cdEl || !btnEl) return;
+
+        if (activeModalReq.effectiveStatus === 'REJECTED') {
+            clearInterval(timerInterval);
+            timerInterval = null;
+            if (boxEl) {
+                boxEl.style.background = '#fef2f2';
+                boxEl.style.borderColor = '#fca5a5';
+            }
+            if (lblEl) {
+                lblEl.style.color = '#b91c1c';
+                lblEl.textContent = 'Blocked By Superadmin';
+            }
+            cdEl.textContent = 'BLOCKED';
+            btnEl.disabled = true;
+            btnEl.textContent = 'Blocked';
+            btnEl.style.background = '#ef4444';
+            btnEl.style.borderColor = '#ef4444';
+            return;
+        }
+
+        var remSec = Math.max(0, Math.ceil((activeModalDeadlineMs - Date.now()) / 1000));
+        if (remSec <= 0) {
+            clearInterval(timerInterval);
+            timerInterval = null;
+            if (boxEl) {
+                boxEl.style.background = '#f0fdf4';
+                boxEl.style.borderColor = '#86efac';
+            }
+            if (lblEl) {
+                lblEl.style.color = '#15803d';
+                lblEl.textContent = 'Ready For Download';
+            }
+            cdEl.textContent = '00:00';
+            btnEl.disabled = false;
+            btnEl.textContent = 'Download Excel Now';
+            btnEl.style.background = '#16a34a';
+            btnEl.style.borderColor = '#16a34a';
+            btnEl.onclick = function () {
+                downloadExportFile(activeModalReq.id, btnEl);
+            };
+            if (activeModalHadWait && autoDownloadTriggeredForId !== activeModalReq.id) {
+                autoDownloadTriggeredForId = activeModalReq.id;
+                downloadExportFile(activeModalReq.id, btnEl);
+            }
+        } else {
+            var formatted = formatMMSS(remSec);
+            if (boxEl) {
+                boxEl.style.background = '#fffbeb';
+                boxEl.style.borderColor = '#fcd34d';
+            }
+            if (lblEl) {
+                lblEl.style.color = '#b45309';
+                lblEl.textContent = 'Security Lock Active';
+            }
+            cdEl.textContent = formatted;
+            btnEl.disabled = true;
+            btnEl.textContent = 'Locked (' + formatted + ')';
+            btnEl.style.background = '';
+            btnEl.style.borderColor = '';
+        }
+    }
+
+    function openTimerModal(req) {
+        ensureTimerModal();
+        activeModalReq = req;
+        activeModalDeadlineMs = Date.now() + Math.max(0, Number(req.remainingSeconds || 0)) * 1000;
+        activeModalHadWait = Number(req.remainingSeconds || 0) > 0;
+
+        document.getElementById('exsec-type').textContent = req.exportType || 'EXCEL';
+        document.getElementById('exsec-count').textContent = req.recordCount != null ? req.recordCount : 0;
+        document.getElementById('exsec-requester').textContent =
+            (req.requestedByName || req.requestedByUsername || 'User') + ' (' + (req.requestedByRole || '') + ')';
+        document.getElementById('exsec-filters').textContent = req.filterSummary || 'All Records';
+        document.getElementById('exsec-unlock-at').textContent =
+            req.availableAt ? ('Unlocks at: ' + fmtDT(req.availableAt)) : '';
+
+        if (timerInterval) clearInterval(timerInterval);
+        updateModalCountdown();
+        if (req.effectiveStatus !== 'REJECTED' && req.remainingSeconds > 0) {
+            timerInterval = setInterval(updateModalCountdown, 1000);
+        }
+        Modal.open('mod-excel-security-timer');
+    }
+
+    function submitExportRequest(exportType, exportVariant, filters, triggerBtn) {
+        var btn = triggerBtn || null;
+        var origHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = 'Requesting...';
+        }
+        return API.post('/api/admin/excel-exports/request', {
+            exportType: exportType,
+            exportVariant: exportVariant || 'DEFAULT',
+            filters: filters || {}
+        }).then(function (r) {
+            var req = r.data;
+            openTimerModal(req);
+            if (req.unlocked) {
+                Toast.ok('Excel export is unlocked and ready to download.');
+            } else {
+                Toast.info('30-minute security timer started. Superadmin has been reminded.');
+            }
+            pollSummary();
+            return req;
+        }).catch(function (err) {
+            Toast.err(err && err.message ? err.message : 'Failed to request Excel export');
+            throw err;
+        }).finally(function () {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+            }
+        });
+    }
+
+    function downloadExportFile(requestId, triggerBtn) {
+        var btn = triggerBtn || null;
+        var origHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = 'Downloading...';
+        }
+        var url = ctxPath() + '/api/admin/excel-exports/' + encodeURIComponent(requestId) + '/download';
+        var token = sessionStorage.getItem('crm_token') || '';
+
+        return fetch(url, {
+            method: 'GET',
+            headers: { 'Authorization': 'Bearer ' + token }
+        }).then(function (res) {
+            if (!res.ok) {
+                return res.json().catch(function () { return {}; }).then(function (errData) {
+                    if (res.status === 423 && errData && errData.data) {
+                        openTimerModal(errData.data);
+                    }
+                    throw new Error(errData.message || errData.error || ('Download failed (' + res.status + ')'));
+                });
+            }
+            var disp = res.headers.get('Content-Disposition') || '';
+            var match = disp.match(/filename="?([^"]+)"?/i);
+            var filename = match && match[1] ? match[1] : ('excel_export_' + requestId + '.xlsx');
+            return res.blob().then(function (blob) {
+                return { blob: blob, filename: filename };
+            });
+        }).then(function (result) {
+            var dlUrl = window.URL.createObjectURL(result.blob);
+            var a = document.createElement('a');
+            a.href = dlUrl;
+            a.download = result.filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            window.URL.revokeObjectURL(dlUrl);
+            Toast.ok('Excel downloaded! Security log updated.');
+            pollSummary();
+            return result;
+        }).catch(function (err) {
+            Toast.err(err && err.message ? err.message : 'Unable to download Excel');
+        }).finally(function () {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+            }
+        });
+    }
+
+    function renderAlertDropdown(summary) {
+        var wrap = document.getElementById('topbarExcelAlertWrap');
+        var badge = document.getElementById('excelAlertBadge');
+        var countText = document.getElementById('excelAlertCountText');
+        var listEl = document.getElementById('excelAlertList');
+        if (!wrap) return;
+
+        if (!summary || !summary.isSuperAdmin) {
+            wrap.style.display = 'none';
+            return;
+        }
+        wrap.style.display = 'inline-block';
+
+        var unreadCount = Number(summary.unreadAlertsCount || 0);
+        if (badge) {
+            if (unreadCount > 0) {
+                badge.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
+                badge.style.display = 'block';
+            } else {
+                badge.style.display = 'none';
+            }
+        }
+        if (countText) {
+            countText.textContent = unreadCount + ' unread';
+        }
+
+        var alerts = summary.latestUnreadAlerts || [];
+        var sbBadge = document.getElementById('sb-excel-sec-badge');
+        if (sbBadge) {
+            var totalBadge = unreadCount + Number(summary.totalPendingRequestsCount || 0);
+            if (totalBadge > 0) {
+                sbBadge.textContent = totalBadge;
+                sbBadge.style.display = 'inline';
+            } else {
+                sbBadge.style.display = 'none';
+            }
+        }
+
+        alerts.forEach(function (a) {
+            if (!knownAlertIds.has(a.id)) {
+                knownAlertIds.add(a.id);
+                if (!firstAlertPoll) {
+                    Toast.warn(a.title + ' — ' + (a.requestedByName || a.requestedByUsername));
+                }
+            }
+        });
+        firstAlertPoll = false;
+
+        if (!listEl) return;
+        if (alerts.length === 0) {
+            listEl.innerHTML = '<div style="padding:16px;text-align:center;color:#94a3b8;font-size:13px;">No unread security reminders</div>';
+            return;
+        }
+        listEl.innerHTML = alerts.map(function (a) {
+            return '<div style="padding:10px 14px;border-bottom:1px solid #f1f5f9;">' +
+                '  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">' +
+                '    <div style="font-size:12.5px;font-weight:700;color:#991b1b;">' + esc(a.title) + '</div>' +
+                '    <button type="button" onclick="ExcelSecurity.ackAlert(' + a.id + ', event)" style="border:1px solid #cbd5e1;background:#fff;border-radius:4px;padding:2px 7px;font-size:10.5px;cursor:pointer;color:#334155;flex-shrink:0;">Ack</button>' +
+                '  </div>' +
+                '  <div style="font-size:12px;color:#475569;margin:4px 0;line-height:1.35;">' + esc(a.message) + '</div>' +
+                '  <div style="font-size:11px;color:#94a3b8;">' + esc(fmtChatDT(a.createdAt)) + '</div>' +
+                '</div>';
+        }).join('');
+    }
+
+    var pillTick = null;
+    var pillDeadlineMs = 0;
+
+    function updateTimerPill(req) {
+        var pill = document.getElementById('topbarExcelTimerPill');
+        var textEl = document.getElementById('topbarExcelTimerText');
+        if (!pill || !textEl) return;
+
+        if (pillTick) {
+            clearInterval(pillTick);
+            pillTick = null;
+        }
+        if (!req) {
+            pill.style.display = 'none';
+            return;
+        }
+
+        pill.style.display = 'inline-flex';
+        if (req.effectiveStatus === 'READY' || req.unlocked) {
+            pill.style.background = '#f0fdf4';
+            pill.style.borderColor = '#16a34a';
+            pill.style.color = '#15803d';
+            textEl.textContent = '✓ Excel Ready #' + req.id;
+            return;
+        }
+
+        pill.style.background = '#fffbeb';
+        pill.style.borderColor = '#f59e0b';
+        pill.style.color = '#b45309';
+        pillDeadlineMs = Date.now() + Math.max(0, Number(req.remainingSeconds || 0)) * 1000;
+
+        function tick() {
+            var rem = Math.max(0, Math.ceil((pillDeadlineMs - Date.now()) / 1000));
+            if (rem <= 0) {
+                clearInterval(pillTick);
+                pillTick = null;
+                pill.style.background = '#f0fdf4';
+                pill.style.borderColor = '#16a34a';
+                pill.style.color = '#15803d';
+                textEl.textContent = '✓ Excel Ready #' + req.id;
+            } else {
+                textEl.textContent = '⏳ Excel ' + formatMMSS(rem);
+            }
+        }
+        tick();
+        pillTick = setInterval(tick, 1000);
+    }
+
+    function pollSummary() {
+        return API.get('/api/admin/excel-exports/summary').then(function (r) {
+            var d = r.data || {};
+            renderAlertDropdown(d);
+            updateTimerPill(d.latestActiveRequest || null);
+
+            if (activeModalReq && d.latestActiveRequest && activeModalReq.id === d.latestActiveRequest.id) {
+                activeModalReq = d.latestActiveRequest;
+                activeModalDeadlineMs = Date.now() + Math.max(0, Number(activeModalReq.remainingSeconds || 0)) * 1000;
+                updateModalCountdown();
+            }
+        }).catch(function () { });
+    }
+
+    function ackAlert(alertId, ev) {
+        if (ev) ev.stopPropagation();
+        return API.post('/api/admin/excel-exports/alerts/' + alertId + '/acknowledge', {}).then(function () {
+            pollSummary();
+            if (typeof window.onExcelAlertAcknowledged === 'function') {
+                window.onExcelAlertAcknowledged();
+            }
+        }).catch(function (e) {
+            Toast.err(e && e.message ? e.message : 'Failed to acknowledge reminder');
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        var icon = document.getElementById('topbarExcelAlertIcon');
+        var dd = document.getElementById('excelAlertDropdown');
+        if (icon && dd) {
+            icon.addEventListener('click', function (e) {
+                e.stopPropagation();
+                dd.style.display = (dd.style.display === 'block') ? 'none' : 'block';
+            });
+            document.addEventListener('click', function (e) {
+                if (!icon.contains(e.target) && !dd.contains(e.target)) {
+                    dd.style.display = 'none';
+                }
+            });
+        }
+        setTimeout(pollSummary, 1200);
+        setInterval(pollSummary, 15000);
+    });
+
+    return {
+        submitExportRequest: submitExportRequest,
+        downloadExportFile: downloadExportFile,
+        openTimerModal: openTimerModal,
+        formatMMSS: formatMMSS,
+        ackAlert: ackAlert,
+        pollSummary: pollSummary
+    };
+})();
+window.ExcelSecurity = ExcelSecurity;

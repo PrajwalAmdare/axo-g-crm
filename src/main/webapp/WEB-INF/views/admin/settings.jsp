@@ -389,7 +389,10 @@
                             'whatsapp_tpl_otp': { label: 'OTP Template Name', group: 'Integrations' },
 
                             'matching_radius_km': { label: 'Search Radius (Kilometers)', group: 'Business Logic' },
-                            'admin_ip_whitelist': { label: 'Admin Login IP Whitelist', group: 'Security' }
+                            'admin_ip_whitelist': { label: 'Admin Login IP Whitelist', group: 'Security' },
+                            'excel_download_delay_minutes': { label: 'Excel Download Security Timer (Minutes, Min 30)', group: 'Security' },
+                            'excel_alert_whatsapp_mobile': { label: 'Excel Security Alert WhatsApp Numbers (Comma-Separated, Optional)', group: 'Security' },
+                            'whatsapp_tpl_excel_alert': { label: 'Excel Security Alert WhatsApp Template Name', group: 'Integrations' }
                         };
 
                         Object.keys(configs).sort().forEach(key => {
