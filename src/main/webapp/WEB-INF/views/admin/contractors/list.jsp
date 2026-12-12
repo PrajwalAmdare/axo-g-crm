@@ -382,6 +382,10 @@
                                         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
                                         Export Excel
                                     </button>
+                                    <button id="btn-export-emails" class="btn btn-outline" onclick="openExportEmailsModal()" style="border-color: #6366f1 !important; color: #6366f1 !important; background: rgba(99, 102, 241, 0.03) !important;">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+                                        Export Emails
+                                    </button>
                                     <button class="btn btn-primary" onclick="Modal.open('mod-broadcast')">
                                         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0M4 17h16M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/></svg>
                                         Send Broadcast
@@ -1200,16 +1204,20 @@
                         });
                 }
 
-                function exportContractorsExcel(btnEl) {
-                    var btn = btnEl || document.getElementById('btn-export-excel');
+                function getLocalIsoDateStr() {
+                    var d = new Date();
+                    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+                }
+
+                function downloadExcelFromEndpoint(url, fallbackFilename, btn, loadingText, successMsg, onSuccess) {
                     var origHtml = btn ? btn.innerHTML : '';
                     if (btn) {
                         btn.disabled = true;
-                        btn.textContent = 'Exporting...';
+                        btn.innerHTML = '<div class="spin" style="width:14px; height:14px; display:inline-block; border-color:currentColor; border-top-color:transparent;"></div> ' + (loadingText || 'Exporting...');
                     }
-                    var url = (CTX || '') + '/api/admin/contractors/export' + buildContractorFilterQuery(false);
+
                     var token = sessionStorage.getItem('crm_token') || '';
-                    fetch(url, {
+                    return fetch(url, {
                         method: 'GET',
                         headers: { 'Authorization': 'Bearer ' + token }
                     }).then(function (res) {
@@ -1218,22 +1226,23 @@
                                 throw new Error(errData.error || errData.message || ('Export failed (' + res.status + ')'));
                             });
                         }
-                        var disp = res.headers.get('Content-Disposition') || '';
-                        var match = disp.match(/filename="?([^"]+)"?/i);
-                        var filename = match && match[1] ? match[1] : ('contractors_export_' + new Date().toISOString().slice(0, 10) + '.xlsx');
+                        var disp = res.headers && res.headers.get ? (res.headers.get('Content-Disposition') || '') : '';
+                        var match = disp.match(/filename="?([^";]+)"?/i);
+                        var filename = (match && match[1]) ? match[1] : fallbackFilename;
                         return res.blob().then(function (blob) {
                             return { blob: blob, filename: filename };
                         });
                     }).then(function (result) {
-                        var dlUrl = window.URL.createObjectURL(result.blob);
+                        var dlUrl = (window.URL || URL).createObjectURL(result.blob);
                         var a = document.createElement('a');
                         a.href = dlUrl;
-                        a.download = result.filename;
+                        a.download = result.filename || fallbackFilename;
                         document.body.appendChild(a);
                         a.click();
-                        a.remove();
-                        window.URL.revokeObjectURL(dlUrl);
-                        Toast.ok('Contractor Excel downloaded!');
+                        document.body.removeChild(a);
+                        setTimeout(function () { (window.URL || URL).revokeObjectURL(dlUrl); }, 1000);
+                        Toast.ok(successMsg || 'Excel download started!');
+                        if (typeof onSuccess === 'function') onSuccess();
                     }).catch(function (err) {
                         Toast.err(err && err.message ? err.message : 'Failed to export Excel');
                     }).finally(function () {
@@ -1243,7 +1252,100 @@
                         }
                     });
                 }
+
+                function exportContractorsExcel(btnEl) {
+                    var btn = btnEl || document.getElementById('btn-export-excel');
+                    var url = (typeof CTX !== 'undefined' && CTX ? CTX : (window.CONTEXT_PATH || ''))
+                        + '/api/admin/contractors/export' + buildContractorFilterQuery(false);
+                    var filename = 'contractors_export_' + getLocalIsoDateStr() + '.xlsx';
+                    return downloadExcelFromEndpoint(url, filename, btn, 'Exporting...', 'Contractor Excel downloaded!');
+                }
+
+                function buildEmailFilterSummaryText() {
+                    var parts = [];
+                    if (S.status) parts.push('Status: ' + S.status);
+                    if (S.state) parts.push('State: ' + S.state);
+                    if (S.district) parts.push('District: ' + S.district);
+                    if (S.work) parts.push('Category: ' + S.work);
+                    if (S.search) parts.push('Search: "' + S.search + '"');
+                    if (S.from || S.to) parts.push('Registered: ' + (S.from || '...') + ' to ' + (S.to || '...'));
+                    return parts.length > 0 ? parts.join(' • ') : 'No extra filters active — matches All Contractors';
+                }
+
+                function openExportEmailsModal() {
+                    var summaryEl = document.getElementById('exp-email-filter-summary');
+                    if (summaryEl) summaryEl.textContent = buildEmailFilterSummaryText();
+                    var allRadio = document.querySelector('input[name="exp-email-scope"][value="all"]');
+                    if (allRadio) allRadio.checked = true;
+                    var uniqueChk = document.getElementById('exp-email-unique');
+                    if (uniqueChk) uniqueChk.checked = true;
+                    Modal.open('mod-export-emails');
+                }
+
+                function submitExportEmails(btn) {
+                    var scopeEl = document.querySelector('input[name="exp-email-scope"]:checked');
+                    var scope = scopeEl ? scopeEl.value : 'all';
+                    var uniqueEl = document.getElementById('exp-email-unique');
+                    var uniqueOnly = uniqueEl ? !!uniqueEl.checked : true;
+                    var filterQs = (scope === 'filtered') ? buildContractorFilterQuery(false) : '';
+                    var base = (typeof CTX !== 'undefined' && CTX ? CTX : (window.CONTEXT_PATH || ''));
+                    var url = base + '/api/admin/contractors/export/emails'
+                        + (filterQs ? (filterQs + '&uniqueOnly=' + uniqueOnly) : ('?uniqueOnly=' + uniqueOnly));
+                    var filename = 'Contractor_Emails_' + getLocalIsoDateStr() + '.xlsx';
+                    return downloadExcelFromEndpoint(url, filename, btn, 'Generating...', 'Email Excel download started!', function () {
+                        Modal.close('mod-export-emails');
+                    });
+                }
             </script>
+
+    <!-- Export Contractor Emails Modal -->
+    <div class="modal-bg" id="mod-export-emails">
+        <div class="modal" style="max-width: 480px;">
+            <div class="modal-hd">
+                <div class="modal-title" style="display: flex; align-items: center; gap: 8px;">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+                    Export Contractor Email List
+                </div>
+                <div class="modal-x" onclick="Modal.close('mod-export-emails')">&#10005;</div>
+            </div>
+            <div class="modal-bd" style="padding: 18px 20px;">
+                <p class="muted" style="font-size: 13px; margin-top: 0; margin-bottom: 14px;">
+                    Download a dedicated Excel sheet containing Contractor Email IDs (blank email entries are automatically skipped).
+                </p>
+
+                <div class="form-row mb-3" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px;">
+                    <label class="form-label" style="font-weight: 600; font-size: 13px; color: #334155;">Export Scope</label>
+                    <div style="display: flex; flex-direction: column; gap: 8px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px;">
+                        <label style="display: flex; align-items: flex-start; gap: 8px; cursor: pointer; font-size: 13px; color: #1e293b; margin-bottom: 0;">
+                            <input type="radio" name="exp-email-scope" value="all" checked style="margin-top: 3px; cursor: pointer;">
+                            <div>
+                                <strong style="color: #0f172a;">All Contractors (All Email IDs)</strong>
+                                <div class="muted" style="font-size: 11px; margin-top: 2px;">Includes all contractors across every tab regardless of active filters.</div>
+                            </div>
+                        </label>
+                        <label style="display: flex; align-items: flex-start; gap: 8px; cursor: pointer; font-size: 13px; color: #1e293b; margin-top: 4px; border-top: 1px solid #e2e8f0; padding-top: 8px; margin-bottom: 0;">
+                            <input type="radio" name="exp-email-scope" value="filtered" style="margin-top: 3px; cursor: pointer;">
+                            <div>
+                                <strong style="color: #0f172a;">Current Filtered View Only</strong>
+                                <div id="exp-email-filter-summary" class="muted" style="font-size: 11px; margin-top: 2px;"></div>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; color: #1e293b; padding: 8px 10px; background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 8px;">
+                    <input type="checkbox" id="exp-email-unique" checked style="cursor: pointer;">
+                    <span><strong>Remove duplicate Email IDs</strong> <span class="muted" style="font-size: 11.5px;">(recommended for bulk emailing)</span></span>
+                </label>
+            </div>
+            <div class="modal-ft" style="display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid #e2e8f0; padding: 12px 20px;">
+                <button class="btn btn-outline" onclick="Modal.close('mod-export-emails')">Cancel</button>
+                <button id="btn-do-export-emails" class="btn btn-primary" onclick="submitExportEmails(this)">
+                    Download Email Sheet
+                </button>
+            </div>
+        </div>
+    </div>
 
     <!-- Broadcast Modal -->
     <div class="modal-bg" id="mod-broadcast">
