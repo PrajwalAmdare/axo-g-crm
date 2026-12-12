@@ -30,8 +30,13 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -173,12 +178,12 @@ public class ContractorService {
 
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public PagedResponse<ContractorResponse> list(
-            String search, String state, String district, String status,
+            String search, String stateName, String district, String status,
             String work, Boolean hasInterested, String fromDate, String toDate,
             int page, int size) {
 
         ContractorFilterContext ctx = buildFilterContext(
-                search, state, district, status, work, hasInterested, fromDate, toDate);
+                search, stateName, district, status, work, hasInterested, fromDate, toDate);
 
         Page<Contractor> pg = contractorRepo.findWithFilters(
                 ctx.search, ctx.state, ctx.district, ctx.statusEnum,
@@ -198,17 +203,21 @@ public class ContractorService {
 
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public byte[] exportExcel(
-            String search, String state, String district, String status,
+            String search, String stateName, String district, String status,
             String work, Boolean hasInterested, String fromDate, String toDate) {
 
         ContractorFilterContext ctx = buildFilterContext(
-                search, state, district, status, work, hasInterested, fromDate, toDate);
+                search, stateName, district, status, work, hasInterested, fromDate, toDate);
 
         Page<Contractor> pg = contractorRepo.findWithFilters(
                 ctx.search, ctx.state, ctx.district, ctx.statusEnum,
                 ContractorStatus.ACTIVE, ContractorStatus.SUBSCRIPTION_EXPIRED,
                 ctx.work, hasInterested, ctx.start, ctx.end, ctx.allDistricts, ctx.dList,
                 org.springframework.data.domain.Pageable.unpaged());
+
+        if (pg.getContent().isEmpty()) {
+            throw new BadRequestException("No contractors found for selected filters");
+        }
 
         List<ContractorResponse> responses = pg.getContent().stream()
                 .map(ContractorResponse::from)
@@ -219,7 +228,7 @@ public class ContractorService {
     }
 
     private ContractorFilterContext buildFilterContext(
-            String search, String state, String district, String status,
+            String search, String stateName, String district, String status,
             String work, Boolean hasInterested, String fromDate, String toDate) {
 
         ContractorStatus statusEnum = null;
@@ -271,7 +280,7 @@ public class ContractorService {
         }
 
         return new ContractorFilterContext(
-                blankNull(search), blankNull(state), blankNull(district),
+                blankNull(search), blankNull(stateName), blankNull(district),
                 statusEnum, blankNull(work), start, end, allDistricts, dList);
     }
 

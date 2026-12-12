@@ -12,6 +12,7 @@ import com.axog.crm.repository.ContractorRepository;
 import com.axog.crm.repository.LeadRepository;
 import com.axog.crm.repository.SubscriptionPackageRepository;
 import com.axog.crm.entity.SubscriptionPackage;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -33,6 +34,7 @@ public class DataSeederTest {
     @Autowired private PasswordEncoder encoder;
 
     @Test
+    @Disabled("Disabled to prevent seeding dummy admins into the CRM database")
     @Transactional
     @Rollback(false)
     public void seedData() {

@@ -1,0 +1,131 @@
+package com.axog.crm;
+
+import com.axog.crm.entity.Contractor;
+import com.axog.crm.enums.ContractorStatus;
+import com.axog.crm.enums.PackagePlan;
+import com.axog.crm.enums.RegistrationStatus;
+import com.axog.crm.repository.ContractorRepository;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.io.ByteArrayInputStream;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+public class ContractorExportExcelTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ContractorRepository contractorRepo;
+
+    private static final AtomicInteger SEQ = new AtomicInteger(100);
+
+    private String uniquePhone(String prefix) {
+        long base = (System.currentTimeMillis() % 100000L) * 1000L + (SEQ.incrementAndGet() % 1000L);
+        return prefix + String.format("%08d", base);
+    }
+
+    private Contractor createContractor(String name, String firm, String state, String district,
+            String workCategories, ContractorStatus status) {
+        Contractor c = new Contractor();
+        c.setContractorName(name);
+        c.setFirmName(firm);
+        c.setMobile(uniquePhone("98"));
+        c.setAltMobile(uniquePhone("97"));
+        c.setState(state);
+        c.setDistrict(district);
+        c.setPincode("390019");
+        c.setWorkCategories(workCategories);
+        c.setPackagePlan(PackagePlan.GOLDEN);
+        c.setSubscriptionStart(LocalDate.now().minusDays(2));
+        c.setSubscriptionExpiry(LocalDate.now().plusDays(90));
+        c.setStatus(status);
+        c.setRegistrationStatus(status == ContractorStatus.PENDING_APPROVAL
+                ? RegistrationStatus.PENDING
+                : RegistrationStatus.APPROVED);
+        return contractorRepo.saveAndFlush(c);
+    }
+
+    @Test
+    @WithMockUser(username = "superadmin", roles = {"SUPER_ADMIN"})
+    public void testFilteredContractorExcelExport() throws Exception {
+        String tag = "ExpTag" + System.nanoTime();
+        String stateA = "TestStateA_" + tag;
+        String stateB = "TestStateB_" + tag;
+
+        createContractor("Bhavesh " + tag, "Maruti Firm", stateA, "Botad", "Civil", ContractorStatus.PENDING_APPROVAL);
+        createContractor("Bharvad " + tag, "VG Firm", stateA, "Vadodara", "Civil,Interior", ContractorStatus.PENDING_APPROVAL);
+        createContractor("Ramesh " + tag, "Ramesh Firm", stateA, "Botad", "Civil", ContractorStatus.ACTIVE);
+        createContractor("Bhavesh Other " + tag, "Other Firm", stateB, "Surat", "Structural", ContractorStatus.PENDING_APPROVAL);
+
+        // 1. Filter by search + status + stateName -> should export exactly the 2 matching pending rows in stateA
+        MvcResult res = mockMvc.perform(get("/api/admin/contractors/export")
+                        .param("search", tag)
+                        .param("stateName", stateA)
+                        .param("status", "PENDING_APPROVAL"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString(".xlsx")))
+                .andExpect(content().contentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .andReturn();
+
+        byte[] bytes = res.getResponse().getContentAsByteArray();
+        assertTrue(bytes.length > 0);
+
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
+            Sheet sheet = wb.getSheet("Contractors");
+            assertNotNull(sheet);
+            assertEquals("ID", sheet.getRow(0).getCell(0).getStringCellValue());
+            assertEquals("Contractor Name", sheet.getRow(0).getCell(2).getStringCellValue());
+            assertEquals(2, sheet.getLastRowNum()); // header + 2 rows
+
+            List<String> names = new ArrayList<>();
+            for (int r = 1; r <= sheet.getLastRowNum(); r++) {
+                Row row = sheet.getRow(r);
+                names.add(row.getCell(2).getStringCellValue());
+                assertEquals(stateA, row.getCell(7).getStringCellValue());
+                assertEquals("PENDING_APPROVAL", row.getCell(27).getStringCellValue());
+            }
+            assertTrue(names.contains("Bhavesh " + tag));
+            assertTrue(names.contains("Bharvad " + tag));
+        }
+
+        // 2. Filter by district + work -> should export only Botad + Structural? No, Botad has Civil (2 rows across statuses)
+        MvcResult resDist = mockMvc.perform(get("/api/admin/contractors/export")
+                        .param("search", tag)
+                        .param("district", "Botad")
+                        .param("work", "Civil"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(resDist.getResponse().getContentAsByteArray()))) {
+            Sheet sheet = wb.getSheet("Contractors");
+            assertEquals(2, sheet.getLastRowNum());
+        }
+
+        // 3. No matches -> 400 with descriptive message
+        mockMvc.perform(get("/api/admin/contractors/export")
+                        .param("search", "NoSuchContractor_" + System.nanoTime()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
+    }
+}

@@ -76,9 +76,10 @@ public class LeadApiController {
 
     // ───────────── STATUS COUNTS ─────────────
     @GetMapping("/counts")
-    public ResponseEntity<ApiResponse<?>> counts() {
+    public ResponseEntity<ApiResponse<?>> counts(
+            @RequestParam(required = false) Long assignedTo) {
         return ResponseEntity.ok(
-                ApiResponse.ok("Success", leadService.getStatusCounts()));
+                ApiResponse.ok("Success", leadService.getStatusCounts(assignedTo)));
     }
 
     // ───────────── GET SINGLE LEAD ─────────────

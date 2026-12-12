@@ -153,8 +153,23 @@ public class LeadService {
             toDate = LocalDate.parse(toDateStr).atTime(23, 59, 59);
         }
 
-        // Resolve admin territory filter (filter leads by admin's assigned states &
-        // districts)
+        AdminTerritoryFilter adminFilter = resolveAdminTerritory(assignedTo);
+
+        Pageable pageable = PageRequest.of(page, size, Sort.by("id").descending());
+        Page<Lead> leads = leadRepo.findWithFilters(hasStatus, statusList, hasAssignStatus, includeUnassigned,
+                district, stateName, work, adminFilter.allAdminAreas, adminFilter.adminStates,
+                adminFilter.allAdminDistricts, adminFilter.adminDistricts,
+                fromDate, toDate, search, allDistricts, districts, pageable);
+
+        List<LeadResponse> responseList = convertToResponseList(leads.getContent());
+        return new org.springframework.data.domain.PageImpl<>(responseList, pageable, leads.getTotalElements());
+    }
+
+    /**
+     * Resolves an admin's territory filter (assigned states & districts) so lead
+     * listings and status counts share the exact same filtering conditions.
+     */
+    private AdminTerritoryFilter resolveAdminTerritory(Long assignedTo) {
         boolean allAdminAreas = true;
         List<String> adminStates = Collections.singletonList("__NONE__");
         boolean allAdminDistricts = true;
@@ -181,24 +196,47 @@ public class LeadService {
                 }
             }
         }
-
-        Pageable pageable = PageRequest.of(page, size, Sort.by("id").descending());
-        Page<Lead> leads = leadRepo.findWithFilters(hasStatus, statusList, hasAssignStatus, includeUnassigned,
-                district, stateName, work, allAdminAreas, adminStates, allAdminDistricts, adminDistricts,
-                fromDate, toDate, search, allDistricts, districts, pageable);
-
-        List<LeadResponse> responseList = convertToResponseList(leads.getContent());
-        return new org.springframework.data.domain.PageImpl<>(responseList, pageable, leads.getTotalElements());
+        return new AdminTerritoryFilter(allAdminAreas, adminStates, allAdminDistricts, adminDistricts);
     }
 
+    private static final class AdminTerritoryFilter {
+        final boolean allAdminAreas;
+        final List<String> adminStates;
+        final boolean allAdminDistricts;
+        final List<String> adminDistricts;
+
+        AdminTerritoryFilter(boolean allAdminAreas, List<String> adminStates,
+                boolean allAdminDistricts, List<String> adminDistricts) {
+            this.allAdminAreas = allAdminAreas;
+            this.adminStates = adminStates;
+            this.allAdminDistricts = allAdminDistricts;
+            this.adminDistricts = adminDistricts;
+        }
+    }
 
     public Map<String, Long> getStatusCounts() {
+        return getStatusCounts(null);
+    }
+
+    /**
+     * Returns lead counts per status plus ASSIGNED_TOTAL and UNASSIGNED,
+     * optionally filtered by the selected admin's territory.
+     */
+    public Map<String, Long> getStatusCounts(Long assignedTo) {
         Employee emp = currentEmployee();
         boolean allDistricts = isAllDistricts(emp);
         List<String> districts = districtList(emp);
+        AdminTerritoryFilter adminFilter = resolveAdminTerritory(assignedTo);
 
         Map<String, Long> counts = new HashMap<>();
-        List<Object[]> statusCounts = leadRepo.countGroupedByStatus(allDistricts, districts);
+        for (LeadStatus status : LeadStatus.values()) {
+            counts.put(status.name(), 0L);
+        }
+
+        List<Object[]> statusCounts = leadRepo.countGroupedByStatusWithAdminFilter(
+                adminFilter.allAdminAreas, adminFilter.adminStates,
+                adminFilter.allAdminDistricts, adminFilter.adminDistricts,
+                allDistricts, districts);
         long total = 0;
         for (Object[] row : statusCounts) {
             long count = (Long) row[1];
@@ -207,9 +245,14 @@ public class LeadService {
         }
         counts.put("all", total);
 
-        List<Object[]> assignCounts = leadRepo.countGroupedByAssignmentStatus(allDistricts, districts);
-        long unassigned = leadRepo.countUnassignedFilteredLeads(allDistricts, districts);
-        long assignedTotal = leadRepo.countAssignedLeads(allDistricts, districts);
+        long unassigned = leadRepo.countUnassignedFilteredLeadsWithAdminFilter(
+                adminFilter.allAdminAreas, adminFilter.adminStates,
+                adminFilter.allAdminDistricts, adminFilter.adminDistricts,
+                allDistricts, districts);
+        long assignedTotal = leadRepo.countAssignedLeadsWithAdminFilter(
+                adminFilter.allAdminAreas, adminFilter.adminStates,
+                adminFilter.allAdminDistricts, adminFilter.adminDistricts,
+                allDistricts, districts);
         counts.put("UNASSIGNED", unassigned);
         counts.put("ASSIGNED_TOTAL", assignedTotal);
 

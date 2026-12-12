@@ -158,8 +158,8 @@ public class ContractorExcelExportTest {
                 Row row = sheet.getRow(r);
                 names.add(row.getCell(2).getStringCellValue());
                 if ("ExpMulti_Unique77".equals(row.getCell(2).getStringCellValue())) {
-                    assertEquals(2.0, row.getCell(22).getNumericCellValue()); // Assigned Leads = 2 globally
-                    assertEquals(1.0, row.getCell(23).getNumericCellValue()); // Accepted Leads = 1 globally
+                    assertEquals(2.0, row.getCell(29).getNumericCellValue()); // Assigned Leads = 2 globally
+                    assertEquals(1.0, row.getCell(30).getNumericCellValue()); // Accepted Leads = 1 globally
                 }
             }
             assertTrue(names.contains("ExpMulti_Unique77"));
@@ -181,10 +181,10 @@ public class ContractorExcelExportTest {
             assertEquals(2, sheet.getPhysicalNumberOfRows());
             Row row = sheet.getRow(1);
             assertEquals("ExpMulti_Unique77", row.getCell(2).getStringCellValue());
-            assertEquals(1.0, row.getCell(22).getNumericCellValue()); // Assigned Leads in Pune only = 1
-            assertEquals(0.0, row.getCell(23).getNumericCellValue()); // Accepted in Pune only = 0
-            assertEquals(0.0, row.getCell(25).getNumericCellValue()); // Hot in Pune = 0
-            assertEquals(1.0, row.getCell(26).getNumericCellValue()); // Warm in Pune = 1
+            assertEquals(1.0, row.getCell(29).getNumericCellValue()); // Assigned Leads in Pune only = 1
+            assertEquals(0.0, row.getCell(30).getNumericCellValue()); // Accepted in Pune only = 0
+            assertEquals(0.0, row.getCell(31).getNumericCellValue()); // Hot in Pune = 0
+            assertEquals(1.0, row.getCell(32).getNumericCellValue()); // Warm in Pune = 1
         }
     }
 

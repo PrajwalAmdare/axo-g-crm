@@ -1,6 +1,7 @@
 package com.axog.crm.util;
 
 import com.axog.crm.dto.response.ContractorResponse;
+import com.axog.crm.enums.ContractorStatus;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -21,34 +22,32 @@ public final class ContractorExcelExporter {
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private static final String[] HEADERS = {
-            "ID", "Registered Date", "Contractor Name", "Firm Name",
-            "Mobile", "Alt Mobile", "Email",
-            "District", "Service Districts", "State", "Pincode", "Area",
-            "Work Categories", "Working Pattern", "Experience (Yrs)", "Grade",
-            "Status", "Subscription", "Package Plan", "Package Amount",
-            "Sub Start", "Sub Expiry",
-            "Assigned Leads", "Accepted Leads", "Interested Leads",
-            "Hot Leads", "Warm Leads", "Cold Leads", "Site Finals",
-            "Reason / Notes"
+            "ID", "Registered Date", "Contractor Name", "Firm Name", "Mobile", "Alt Mobile",
+            "Email", "State", "District", "Pincode", "Area", "Home Address", "Office Address",
+            "Work Categories", "Working Pattern", "Experience (Years)", "Grade",
+            "Service Districts", "Service Pincodes", "Subscription Plan", "Package Name",
+            "Package Amount", "Discount", "GST (%)", "Subscription Start", "Subscription Expiry",
+            "Subscription Active", "Status", "Reason", "Assigned Leads", "Accepted Leads",
+            "Hot Leads", "Warm Leads", "Interested Leads", "Cold Leads", "Site Finals",
+            "Lazy Profile", "GST Number", "Registered By"
     };
 
     private static final int[] COL_WIDTHS = {
-            2400, 4800, 6200, 6200,
-            3800, 3800, 6000,
-            4200, 5600, 4200, 2800, 4800,
-            6000, 5200, 3600, 2400,
-            5000, 3400, 4200, 3800,
-            3400, 3400,
-            3600, 3600, 3800,
-            3000, 3000, 3000, 3000,
-            6400
+            2400, 4800, 6200, 6200, 3800, 3800,
+            6000, 4200, 4200, 2800, 4800, 6800, 6800,
+            6000, 5200, 3800, 2400,
+            5600, 5200, 4200, 4800,
+            3800, 3000, 2800, 3800, 3800,
+            3800, 5000, 6400, 3600, 3600,
+            3000, 3000, 3800, 3000, 3000,
+            3000, 4600, 4600
     };
 
     private ContractorExcelExporter() {
     }
 
     public static byte[] export(List<ContractorResponse> contractors) {
-        try (Workbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+        try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Sheet sheet = wb.createSheet("Contractors");
             sheet.createFreezePane(0, 1);
 
@@ -57,7 +56,7 @@ public final class ContractorExcelExporter {
             headerFont.setBold(true);
             headerFont.setColor(IndexedColors.WHITE.getIndex());
             headerStyle.setFont(headerFont);
-            headerStyle.setFillForegroundColor(IndexedColors.DARK_BLUE.getIndex());
+            headerStyle.setFillForegroundColor(IndexedColors.INDIGO.getIndex());
             headerStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
             headerStyle.setAlignment(HorizontalAlignment.CENTER);
             headerStyle.setVerticalAlignment(VerticalAlignment.CENTER);
@@ -73,9 +72,9 @@ public final class ContractorExcelExporter {
 
             int rowIdx = 1;
             if (contractors != null) {
-                for (ContractorResponse c : contractors) {
+                for (ContractorResponse r : contractors) {
                     Row row = sheet.createRow(rowIdx++);
-                    writeContractorRow(row, c);
+                    writeContractorRow(row, r);
                 }
             }
 
@@ -89,78 +88,82 @@ public final class ContractorExcelExporter {
         }
     }
 
-    private static void writeContractorRow(Row row, ContractorResponse c) {
-        int col = 0;
-        setLongCell(row, col++, c.getId());
-        setStrCell(row, col++, fmtDateTime(c.getCreatedAt()));
-        setStrCell(row, col++, c.getContractorName());
-        setStrCell(row, col++, c.getFirmName());
-        setStrCell(row, col++, c.getMobile());
-        setStrCell(row, col++, c.getAltMobile());
-        setStrCell(row, col++, c.getEmail());
-        setStrCell(row, col++, c.getDistrict());
-        setStrCell(row, col++, c.getServiceDistricts());
-        setStrCell(row, col++, c.getState());
-        setStrCell(row, col++, c.getPincode());
-        setStrCell(row, col++, c.getArea());
-        setStrCell(row, col++, c.getWorkCategories());
-        setStrCell(row, col++, c.getWorkingPattern());
-        setNumCell(row, col++, c.getExperienceYears());
-        setNumCell(row, col++, c.getGrade());
-        setStrCell(row, col++, c.getStatus() != null ? c.getStatus().name() : "");
-        setStrCell(row, col++, c.isSubscriptionActive() ? "Active" : "Expired");
-        setStrCell(row, col++, c.getPackageName() != null && !c.getPackageName().trim().isEmpty()
-                ? c.getPackageName()
-                : (c.getPackagePlan() != null ? c.getPackagePlan().name() : ""));
-        setNumCell(row, col++, c.getPackageAmount());
-        setStrCell(row, col++, fmtDate(c.getSubscriptionStart()));
-        setStrCell(row, col++, fmtDate(c.getSubscriptionExpiry()));
+    private static void writeContractorRow(Row row, ContractorResponse r) {
+        String reason = r.getStatus() == ContractorStatus.BLOCKED
+                ? str(r.getBlockReason())
+                : str(r.getRejectionReason());
+        String pkgName = (r.getPackageName() != null && !r.getPackageName().trim().isEmpty())
+                ? r.getPackageName()
+                : (r.getPackagePlan() != null ? r.getPackagePlan().name() : "");
 
-        long assigned = c.getAssignedCount() != null ? c.getAssignedCount()
-                : (c.getTotalLeadsSent() != null ? c.getTotalLeadsSent().longValue() : 0L);
-        long accepted = c.getAcceptedCount() != null ? c.getAcceptedCount()
-                : (c.getTotalLeadsAccepted() != null ? c.getTotalLeadsAccepted().longValue() : 0L);
-        long interested = c.getTotalInterestedLeads() != null ? c.getTotalInterestedLeads().longValue() : 0L;
-        long hot = c.getHotLeadsCount() != null ? c.getHotLeadsCount()
-                : (c.getHotLeadsSent() != null ? c.getHotLeadsSent().longValue() : 0L);
-        long warm = c.getWarmLeadsCount() != null ? c.getWarmLeadsCount()
-                : (c.getWarmLeadsSent() != null ? c.getWarmLeadsSent().longValue() : 0L);
-        long cold = c.getColdLeadsCount() != null ? c.getColdLeadsCount()
-                : (c.getColdLeadsSent() != null ? c.getColdLeadsSent().longValue() : 0L);
-        long finals = c.getTotalFinals() != null ? c.getTotalFinals().longValue() : 0L;
+        long assigned = r.getAssignedCount() != null ? r.getAssignedCount()
+                : (r.getTotalLeadsSent() != null ? r.getTotalLeadsSent().longValue() : 0L);
+        long accepted = r.getAcceptedCount() != null ? r.getAcceptedCount()
+                : (r.getTotalLeadsAccepted() != null ? r.getTotalLeadsAccepted().longValue() : 0L);
+        long interested = r.getTotalInterestedLeads() != null ? r.getTotalInterestedLeads().longValue() : 0L;
+        long hot = r.getHotLeadsCount() != null ? r.getHotLeadsCount()
+                : (r.getHotLeadsSent() != null ? r.getHotLeadsSent().longValue() : 0L);
+        long warm = r.getWarmLeadsCount() != null ? r.getWarmLeadsCount()
+                : (r.getWarmLeadsSent() != null ? r.getWarmLeadsSent().longValue() : 0L);
+        long cold = r.getColdLeadsCount() != null ? r.getColdLeadsCount()
+                : (r.getColdLeadsSent() != null ? r.getColdLeadsSent().longValue() : 0L);
+        long finals = r.getTotalFinals() != null ? r.getTotalFinals().longValue() : 0L;
 
-        setLongCell(row, col++, assigned);
-        setLongCell(row, col++, accepted);
-        setLongCell(row, col++, interested);
-        setLongCell(row, col++, hot);
-        setLongCell(row, col++, warm);
-        setLongCell(row, col++, cold);
-        setLongCell(row, col++, finals);
+        Object[] vals = {
+                r.getId(),
+                fmtDateTime(r.getCreatedAt()),
+                str(r.getContractorName()),
+                str(r.getFirmName()),
+                str(r.getMobile()),
+                str(r.getAltMobile()),
+                str(r.getEmail()),
+                str(r.getState()),
+                str(r.getDistrict()),
+                str(r.getPincode()),
+                str(r.getArea()),
+                str(r.getHomeAddress()),
+                str(r.getOfficeAddress()),
+                str(r.getWorkCategories()),
+                str(r.getWorkingPattern()),
+                r.getExperienceYears() != null ? r.getExperienceYears() : 0,
+                r.getGrade() != null ? r.getGrade() : 0,
+                str(r.getServiceDistricts()),
+                str(r.getServicePincodes()),
+                r.getPackagePlan() != null ? r.getPackagePlan().name() : "",
+                pkgName,
+                r.getPackageAmount() != null ? r.getPackageAmount() : 0,
+                r.getPackageDiscount() != null ? r.getPackageDiscount() : 0.0,
+                r.getPackageGst() != null ? r.getPackageGst() : 0.0,
+                fmtDate(r.getSubscriptionStart()),
+                fmtDate(r.getSubscriptionExpiry()),
+                r.isSubscriptionActive() ? "Active" : "Inactive",
+                r.getStatus() != null ? r.getStatus().name() : "",
+                reason,
+                assigned,
+                accepted,
+                hot,
+                warm,
+                interested,
+                cold,
+                finals,
+                Boolean.TRUE.equals(r.getIsLazy()) ? "Yes" : "No",
+                str(r.getGstNumber()),
+                str(r.getRegisteredBy())
+        };
 
-        String reason = c.getBlockReason() != null && !c.getBlockReason().trim().isEmpty()
-                ? c.getBlockReason()
-                : c.getRejectionReason();
-        setStrCell(row, col, reason);
-    }
-
-    private static void setStrCell(Row row, int idx, String value) {
-        row.createCell(idx).setCellValue(value != null ? value : "");
-    }
-
-    private static void setNumCell(Row row, int idx, Integer value) {
-        if (value != null) {
-            row.createCell(idx).setCellValue(value);
-        } else {
-            row.createCell(idx).setCellValue("");
+        for (int col = 0; col < vals.length; col++) {
+            Cell cell = row.createCell(col);
+            Object v = vals[col];
+            if (v instanceof Number) {
+                cell.setCellValue(((Number) v).doubleValue());
+            } else {
+                cell.setCellValue(v != null ? String.valueOf(v) : "");
+            }
         }
     }
 
-    private static void setLongCell(Row row, int idx, Long value) {
-        if (value != null) {
-            row.createCell(idx).setCellValue(value);
-        } else {
-            row.createCell(idx).setCellValue(0);
-        }
+    private static String str(String s) {
+        return s != null ? s : "";
     }
 
     private static String fmtDateTime(LocalDateTime dt) {

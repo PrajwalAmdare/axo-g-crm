@@ -89,6 +89,48 @@ public interface LeadRepository extends JpaRepository<Lead, Long> {
                         @Param("allDistricts") boolean allDistricts,
                         @Param("districts") List<String> districts);
 
+        // ── Count per status with optional Admin territory filter ───────────
+        @Query("SELECT l.status, COUNT(l) FROM Lead l WHERE " +
+                        "(:allAdminAreas = true OR l.state IN :adminStates) AND " +
+                        "(:allAdminDistricts = true OR l.district IN :adminDistricts) AND " +
+                        "(:allDistricts = true OR l.district IN :districts) " +
+                        "GROUP BY l.status")
+        List<Object[]> countGroupedByStatusWithAdminFilter(
+                        @Param("allAdminAreas") boolean allAdminAreas,
+                        @Param("adminStates") List<String> adminStates,
+                        @Param("allAdminDistricts") boolean allAdminDistricts,
+                        @Param("adminDistricts") List<String> adminDistricts,
+                        @Param("allDistricts") boolean allDistricts,
+                        @Param("districts") List<String> districts);
+
+        @Query("SELECT COUNT(l) FROM Lead l WHERE " +
+                        "(:allAdminAreas = true OR l.state IN :adminStates) AND " +
+                        "(:allAdminDistricts = true OR l.district IN :adminDistricts) AND " +
+                        "(:allDistricts = true OR l.district IN :districts) AND " +
+                        "l.status NOT IN (com.axog.crm.enums.LeadStatus.NOT_INTERESTED, com.axog.crm.enums.LeadStatus.WORK_STARTED, com.axog.crm.enums.LeadStatus.CANCELLED, com.axog.crm.enums.LeadStatus.SITE_FINAL) AND " +
+                        "EXISTS (SELECT 1 FROM LeadAssignment la WHERE la.lead = l AND la.status = com.axog.crm.enums.AssignmentStatus.ACCEPTED)")
+        long countAssignedLeadsWithAdminFilter(
+                        @Param("allAdminAreas") boolean allAdminAreas,
+                        @Param("adminStates") List<String> adminStates,
+                        @Param("allAdminDistricts") boolean allAdminDistricts,
+                        @Param("adminDistricts") List<String> adminDistricts,
+                        @Param("allDistricts") boolean allDistricts,
+                        @Param("districts") List<String> districts);
+
+        @Query("SELECT COUNT(l) FROM Lead l WHERE " +
+                        "(:allAdminAreas = true OR l.state IN :adminStates) AND " +
+                        "(:allAdminDistricts = true OR l.district IN :adminDistricts) AND " +
+                        "(:allDistricts = true OR l.district IN :districts) AND " +
+                        "NOT EXISTS (SELECT 1 FROM LeadAssignment la WHERE la.lead = l AND la.status = com.axog.crm.enums.AssignmentStatus.ACCEPTED) AND " +
+                        "l.status IN (com.axog.crm.enums.LeadStatus.HOT, com.axog.crm.enums.LeadStatus.WARM, com.axog.crm.enums.LeadStatus.INTERESTED)")
+        long countUnassignedFilteredLeadsWithAdminFilter(
+                        @Param("allAdminAreas") boolean allAdminAreas,
+                        @Param("adminStates") List<String> adminStates,
+                        @Param("allAdminDistricts") boolean allAdminDistricts,
+                        @Param("adminDistricts") List<String> adminDistricts,
+                        @Param("allDistricts") boolean allDistricts,
+                        @Param("districts") List<String> districts);
+
         // ── Distinct districts (for filter dropdown) ─────────────────────────
         @Query("SELECT DISTINCT l.district FROM Lead l " +
                         "WHERE l.district IS NOT NULL ORDER BY l.district")
