@@ -2257,7 +2257,8 @@
 
                             function openEditModal() {
                                 if (!currentContractor) return;
-                                document.getElementById('ed-grade').value = currentContractor.grade || 1;
+                                var currentGrade = currentContractor.grade != null ? currentContractor.grade : 0;
+                                document.getElementById('ed-grade').value = String(currentGrade);
 
                                 var sel = document.getElementById('ed-package');
                                 sel.innerHTML = '<option value="">Fetching packages...</option>';
@@ -2326,7 +2327,8 @@
                                 var grade = document.getElementById('ed-grade').value;
                                 var pkgVal = document.getElementById('ed-package').value;
 
-                                var gradeChanged = parseInt(grade) !== currentContractor.grade;
+                                var currentGrade = currentContractor.grade != null ? Number(currentContractor.grade) : 0;
+                                var gradeChanged = parseInt(grade, 10) !== currentGrade;
 
                                 var amountVal = parseInt(document.getElementById('ed-amount').value) || 0;
                                 var discountVal = parseFloat(document.getElementById('ed-discount').value) || 0;
@@ -2395,7 +2397,7 @@
 
                                 if (gradeChanged) {
                                     promises.push(API.put('/api/admin/contractors/' + C_ID + '/grade', {
-                                        grade: parseInt(grade),
+                                        grade: parseInt(grade, 10),
                                         reason: 'Admin update'
                                     }));
                                 }

@@ -312,12 +312,20 @@
         // Custom avatar background colors based on initials
         var avatarColors = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#ec4899', '#8b5cf6', '#06b6d4'];
 
+        function pad2(n) {
+            return n < 10 ? '0' + n : String(n);
+        }
+
+        function formatLocalDate(d) {
+            return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+        }
+
         document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('nav-employees-perf').classList.add('active');
             document.getElementById('topbar-title').textContent = 'Employee Performance';
 
-            // Set default date range inputs (Today)
-            var todayStr = new Date().toISOString().split('T')[0];
+            // Set default date range inputs (Today in local time)
+            var todayStr = formatLocalDate(new Date());
             document.getElementById('start-date').value = todayStr;
             document.getElementById('end-date').value = todayStr;
 

@@ -10,9 +10,11 @@ import com.axog.crm.repository.LeadStatusHistoryRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.TemporalAdjusters;
 import java.util.*;
@@ -20,6 +22,8 @@ import java.util.stream.Collectors;
 
 @Service
 public class EmployeePerformanceService {
+
+    private static final ZoneId IST_ZONE = ZoneId.of("Asia/Kolkata");
 
     @Autowired
     private EmployeeRepository employeeRepo;
@@ -34,34 +38,13 @@ public class EmployeePerformanceService {
     private LeadAssignmentRepository assignmentRepo;
 
     public List<EmployeePerformanceResponse> getPerformance(String range, String startDateStr, String endDateStr) {
-        LocalDateTime start;
-        LocalDateTime end;
+        return getPerformance(range, startDateStr, endDateStr, Clock.system(IST_ZONE));
+    }
 
-        LocalDate today = LocalDate.now();
-
-        if ("day".equalsIgnoreCase(range)) {
-            start = today.atStartOfDay();
-            end = start.plusDays(1);
-        } else if ("week".equalsIgnoreCase(range)) {
-            start = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).atStartOfDay();
-            end = start.plusWeeks(1);
-        } else if ("month".equalsIgnoreCase(range)) {
-            start = today.with(TemporalAdjusters.firstDayOfMonth()).atStartOfDay();
-            end = start.plusMonths(1);
-        } else if ("custom".equalsIgnoreCase(range) && startDateStr != null && !startDateStr.isEmpty() && endDateStr != null && !endDateStr.isEmpty()) {
-            try {
-                start = LocalDate.parse(startDateStr).atStartOfDay();
-                end = LocalDate.parse(endDateStr).atStartOfDay().plusDays(1); // inclusive of end date
-            } catch (Exception e) {
-                // Fallback to month if parsing fails
-                start = today.with(TemporalAdjusters.firstDayOfMonth()).atStartOfDay();
-                end = start.plusMonths(1);
-            }
-        } else {
-            // Default to current month
-            start = today.with(TemporalAdjusters.firstDayOfMonth()).atStartOfDay();
-            end = start.plusMonths(1);
-        }
+    List<EmployeePerformanceResponse> getPerformance(String range, String startDateStr, String endDateStr, Clock clock) {
+        LocalDateTime[] window = resolveDateWindow(range, startDateStr, endDateStr, clock);
+        LocalDateTime start = window[0];
+        LocalDateTime end = window[1];
 
         // Fetch grouped metrics from repositories
         List<Object[]> createdLeads = leadRepo.countCreatedLeadsGroupedByEmployee(start, end);
@@ -100,6 +83,50 @@ public class EmployeePerformanceService {
                 })
                 .sorted(Comparator.comparingLong(EmployeePerformanceResponse::getTotalActions).reversed())
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * Resolves the half-open [start, end) query window.
+     * "week" spans Monday through today in Asia/Kolkata using the same inclusive
+     * date-pair conversion as "custom".
+     */
+    LocalDateTime[] resolveDateWindow(String range, String startDateStr, String endDateStr, Clock clock) {
+        LocalDate today = LocalDate.now();
+        LocalDateTime start;
+        LocalDateTime end;
+
+        if ("day".equalsIgnoreCase(range)) {
+            start = today.atStartOfDay();
+            end = start.plusDays(1);
+        } else if ("week".equalsIgnoreCase(range)) {
+            LocalDate kolkataToday = LocalDate.now(clock.withZone(IST_ZONE));
+            LocalDate weekStart = kolkataToday.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+            return toInclusiveDateRange(weekStart, kolkataToday);
+        } else if ("month".equalsIgnoreCase(range)) {
+            start = today.with(TemporalAdjusters.firstDayOfMonth()).atStartOfDay();
+            end = start.plusMonths(1);
+        } else if ("custom".equalsIgnoreCase(range) && startDateStr != null && !startDateStr.isEmpty() && endDateStr != null && !endDateStr.isEmpty()) {
+            try {
+                return toInclusiveDateRange(LocalDate.parse(startDateStr), LocalDate.parse(endDateStr));
+            } catch (Exception e) {
+                // Fallback to month if parsing fails
+                start = today.with(TemporalAdjusters.firstDayOfMonth()).atStartOfDay();
+                end = start.plusMonths(1);
+            }
+        } else {
+            // Default to current month
+            start = today.with(TemporalAdjusters.firstDayOfMonth()).atStartOfDay();
+            end = start.plusMonths(1);
+        }
+
+        return new LocalDateTime[] { start, end };
+    }
+
+    private LocalDateTime[] toInclusiveDateRange(LocalDate startDate, LocalDate endDate) {
+        return new LocalDateTime[] {
+                startDate.atStartOfDay(),
+                endDate.atStartOfDay().plusDays(1) // inclusive of end date
+        };
     }
 
     private Map<String, Long> toCountMap(List<Object[]> queryResult) {
