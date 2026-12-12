@@ -1,10 +1,12 @@
 package com.axog.crm;
 
 import com.axog.crm.entity.Contractor;
+import com.axog.crm.entity.ExcelExportRequest;
 import com.axog.crm.enums.ContractorStatus;
 import com.axog.crm.enums.PackagePlan;
 import com.axog.crm.enums.RegistrationStatus;
 import com.axog.crm.repository.ContractorRepository;
+import com.axog.crm.repository.ExcelExportRequestRepository;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -38,7 +40,19 @@ public class ContractorExportExcelTest {
     @Autowired
     private ContractorRepository contractorRepo;
 
+    @Autowired
+    private ExcelExportRequestRepository exportReqRepo;
+
     private static final AtomicInteger SEQ = new AtomicInteger(100);
+
+    private void unlockLatestRequestFor(String username) {
+        ExcelExportRequest req = exportReqRepo.findByRequestedByUsernameOrderByRequestedAtDesc(
+                        username, org.springframework.data.domain.PageRequest.of(0, 1))
+                .getContent().get(0);
+        req.setAvailableAt(java.time.LocalDateTime.now().minusMinutes(1));
+        req.setExpiresAt(java.time.LocalDateTime.now().plusHours(23));
+        exportReqRepo.saveAndFlush(req);
+    }
 
     private String uniquePhone(String prefix) {
         long base = (System.currentTimeMillis() % 100000L) * 1000L + (SEQ.incrementAndGet() % 1000L);
@@ -84,7 +98,17 @@ public class ContractorExportExcelTest {
         createContractor("Ramesh " + tag, "Ramesh Firm", stateA, "Botad", "Civil", ContractorStatus.ACTIVE);
         createContractor("Bhavesh Other " + tag, "Other Firm", stateB, "Surat", "Structural", ContractorStatus.PENDING_APPROVAL);
 
-        // 1. Filter by search + status + stateName -> should export exactly the 2 matching pending rows in stateA
+        // 1. Filter by search + status + stateName -> locked for 30 min first, then downloads exact 2 pending rows in stateA
+        mockMvc.perform(get("/api/admin/contractors/export")
+                        .param("search", tag)
+                        .param("stateName", stateA)
+                        .param("status", "PENDING_APPROVAL"))
+                .andExpect(status().isLocked())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.data.unlocked").value(false));
+
+        unlockLatestRequestFor("superadmin");
+
         MvcResult res = mockMvc.perform(get("/api/admin/contractors/export")
                         .param("search", tag)
                         .param("stateName", stateA)
@@ -115,7 +139,15 @@ public class ContractorExportExcelTest {
             assertTrue(names.contains("Bharvad " + tag));
         }
 
-        // 2. Filter by district + work -> should export only Botad + Structural? No, Botad has Civil (2 rows across statuses)
+        // 2. Filter by district + work -> locked first, then exports 2 rows after 30-min unlock
+        mockMvc.perform(get("/api/admin/contractors/export")
+                        .param("search", tag)
+                        .param("district", "Botad")
+                        .param("work", "Civil"))
+                .andExpect(status().isLocked());
+
+        unlockLatestRequestFor("superadmin");
+
         MvcResult resDist = mockMvc.perform(get("/api/admin/contractors/export")
                         .param("search", tag)
                         .param("district", "Botad")

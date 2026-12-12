@@ -75,9 +75,49 @@ public class LeadService {
         return d.isEmpty() ? Collections.singletonList("__NEVER_MATCH__") : d;
     }
 
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public Page<LeadResponse> getLeads(String statusStr, String assignStatusStr, String district, String stateName,
             String work, Long assignedTo, String fromDateStr, String toDateStr, String search, int page, int size) {
         Employee emp = currentEmployee();
+        Pageable pageable = PageRequest.of(page, size, Sort.by("id").descending());
+        Page<Lead> leads = queryFilteredLeads(emp, statusStr, assignStatusStr, district, stateName,
+                work, assignedTo, fromDateStr, toDateStr, search, pageable);
+
+        List<LeadResponse> responseList = convertToResponseList(leads.getContent());
+        return new org.springframework.data.domain.PageImpl<>(responseList, pageable, leads.getTotalElements());
+    }
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public int countForExport(Employee emp, String statusStr, String assignStatusStr, String district,
+            String stateName, String work, Long assignedTo, String fromDateStr, String toDateStr, String search) {
+        Employee effectiveEmp = emp != null ? emp : currentEmployee();
+        Page<Lead> leads = queryFilteredLeads(effectiveEmp, statusStr, assignStatusStr, district, stateName,
+                work, assignedTo, fromDateStr, toDateStr, search, PageRequest.of(0, 1));
+        int total = (int) Math.min(Integer.MAX_VALUE, leads.getTotalElements());
+        if (total <= 0) {
+            throw new BadRequestException("No leads found for selected filters");
+        }
+        return total;
+    }
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public byte[] exportExcelForEmployee(Employee emp, String statusStr, String assignStatusStr, String district,
+            String stateName, String work, Long assignedTo, String fromDateStr, String toDateStr,
+            String search, String density) {
+        Employee effectiveEmp = emp != null ? emp : currentEmployee();
+        Page<Lead> leads = queryFilteredLeads(effectiveEmp, statusStr, assignStatusStr, district, stateName,
+                work, assignedTo, fromDateStr, toDateStr, search,
+                PageRequest.of(0, 100000, Sort.by("id").descending()));
+        if (leads.getContent().isEmpty()) {
+            throw new BadRequestException("No leads found for selected filters");
+        }
+        List<LeadResponse> responseList = convertToResponseList(leads.getContent());
+        return com.axog.crm.util.LeadExcelExporter.export(responseList, density);
+    }
+
+    private Page<Lead> queryFilteredLeads(Employee emp, String statusStr, String assignStatusStr, String district,
+            String stateName, String work, Long assignedTo, String fromDateStr, String toDateStr,
+            String search, Pageable pageable) {
         boolean allDistricts = isAllDistricts(emp);
         List<String> districts = districtList(emp);
 
@@ -94,8 +134,6 @@ public class LeadService {
                 }
             }
         }
-        
-        
 
         boolean hasStatus = !statusList.isEmpty();
 
@@ -125,9 +163,7 @@ public class LeadService {
                 }
             }
         }
-        
-        // Also if statusStr contains UNASSIGNED, add all unassigned-related statuses to
-        // assignStatusList
+
         if (includeUnassigned) {
             if (!assignStatusList.contains(AssignmentStatus.UNASSIGNED))
                 assignStatusList.add(AssignmentStatus.UNASSIGNED);
@@ -155,14 +191,10 @@ public class LeadService {
 
         AdminTerritoryFilter adminFilter = resolveAdminTerritory(assignedTo);
 
-        Pageable pageable = PageRequest.of(page, size, Sort.by("id").descending());
-        Page<Lead> leads = leadRepo.findWithFilters(hasStatus, statusList, hasAssignStatus, includeUnassigned,
+        return leadRepo.findWithFilters(hasStatus, statusList, hasAssignStatus, includeUnassigned,
                 district, stateName, work, adminFilter.allAdminAreas, adminFilter.adminStates,
                 adminFilter.allAdminDistricts, adminFilter.adminDistricts,
                 fromDate, toDate, search, allDistricts, districts, pageable);
-
-        List<LeadResponse> responseList = convertToResponseList(leads.getContent());
-        return new org.springframework.data.domain.PageImpl<>(responseList, pageable, leads.getTotalElements());
     }
 
     /**

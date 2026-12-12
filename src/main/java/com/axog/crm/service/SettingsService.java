@@ -46,6 +46,12 @@ public class SettingsService implements ApplicationRunner {
         initDefault("matching_radius_km", "100", "Maximum distance for contractor matching");
         initDefault("admin_ip_whitelist", "",
                 "Allowed IP addresses for administrative access (comma-separated, leave blank to disable)");
+        initDefault("excel_download_delay_minutes", "30",
+                "Mandatory security wait time in minutes (minimum 30) before Excel sheets can download");
+        initDefault("excel_alert_whatsapp_mobile", "",
+                "Optional comma-separated Superadmin WhatsApp numbers for Excel security reminders (leave blank for active Superadmins)");
+        initDefault("whatsapp_tpl_excel_alert", "excel_download_alert",
+                "WhatsApp template name for Superadmin Excel download security alert");
 
         // Force enable WhatsApp in existing DB configurations on startup
         configRepo.findById("google_maps_key").ifPresent(cfg -> {
@@ -106,11 +112,31 @@ public class SettingsService implements ApplicationRunner {
 
     public void updateConfigs(Map<String, String> updates) {
         updates.forEach((key, value) -> {
+            String safeValue = value;
+            if ("excel_download_delay_minutes".equals(key)) {
+                safeValue = String.valueOf(parseDelayMinutes(value));
+            }
+            String finalVal = safeValue;
             configRepo.findById(key).ifPresent(config -> {
-                config.setConfigValue(value);
+                config.setConfigValue(finalVal);
                 configRepo.save(config);
             });
         });
+    }
+
+    public int getExcelDownloadDelayMinutes() {
+        return parseDelayMinutes(getConfig("excel_download_delay_minutes", "30"));
+    }
+
+    private int parseDelayMinutes(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return 30;
+        }
+        try {
+            return Math.max(30, Integer.parseInt(raw.trim()));
+        } catch (NumberFormatException e) {
+            return 30;
+        }
     }
 
     public String getConfig(String key, String defaultValue) {

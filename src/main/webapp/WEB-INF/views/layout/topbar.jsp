@@ -15,6 +15,33 @@
     </div>
     <div class="topbar-right">
 
+        <a href="${pageContext.request.contextPath}/admin/excel-security" id="topbarExcelTimerPill" style="display:none; align-items:center; gap:6px; padding:5px 10px; border-radius:999px; font-size:12px; font-weight:700; text-decoration:none; border:1px solid #f59e0b; background:#fffbeb; color:#b45309; margin-right:6px;" title="View Excel download countdown & requests">
+            <span id="topbarExcelTimerText">⏳ Excel 30:00</span>
+        </a>
+
+        <div class="topbar-notif" id="topbarExcelAlertWrap" style="position: relative; display: none; margin-right: 4px;">
+            <div id="topbarExcelAlertIcon" style="cursor: pointer; display: inline-flex; align-items: center; position: relative;" title="Superadmin Excel Security Reminders (Non-deletable)">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                <span class="notif-ping" id="excelAlertBadge" style="display:none; position: absolute; top: -6px; right: -7px; background: #dc2626; color: white; border-radius: 50%; font-size: 10px; min-width: 16px; height: 16px; padding: 0 3px; text-align: center; line-height: 16px; font-weight: bold;">0</span>
+            </div>
+
+            <div id="excelAlertDropdown" class="notif-dropdown" style="display: none; position: absolute; right: 0; top: 100%; margin-top: 10px; width: 350px; background: white; border-radius: 10px; box-shadow: 0 12px 30px rgba(15,23,42,0.16); border: 1px solid #fecaca; z-index: 1001; overflow: hidden;">
+                <div style="padding: 12px 16px; border-bottom: 1px solid #fee2e2; background: #fef2f2; font-weight: 700; color: #991b1b; display: flex; justify-content: space-between; align-items: center;">
+                    <span>Excel Security Reminders</span>
+                    <span id="excelAlertCountText" style="color: #b91c1c; font-size: 11px; font-weight: 600;">0 unread</span>
+                </div>
+                <div style="padding: 6px 14px; font-size: 11px; color: #64748b; background: #f8fafc; border-bottom: 1px solid #e2e8f0;">
+                    Permanent audit alerts — delete disabled for customer data safety.
+                </div>
+                <div id="excelAlertList" style="max-height: 320px; overflow-y: auto;">
+                    <div style="padding: 16px; text-align: center; color: #94a3b8; font-size: 13px;">No unread security alerts</div>
+                </div>
+                <div style="padding: 10px 14px; border-top: 1px solid #e2e8f0; background: #f8fafc; text-align: center;">
+                    <a href="${pageContext.request.contextPath}/admin/excel-security" style="font-size: 12.5px; font-weight: 700; color: var(--primary); text-decoration: none;">Open Excel Security &amp; Downloads &rarr;</a>
+                </div>
+            </div>
+        </div>
+
         <div class="topbar-notif" style="position: relative;">
             <div id="topbarBellIcon" style="cursor: pointer; display: inline-block;">
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #64748b"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>

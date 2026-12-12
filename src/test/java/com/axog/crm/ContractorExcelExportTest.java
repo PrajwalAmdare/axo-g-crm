@@ -2,11 +2,13 @@ package com.axog.crm;
 
 import com.axog.crm.entity.Contractor;
 import com.axog.crm.entity.Employee;
+import com.axog.crm.entity.ExcelExportRequest;
 import com.axog.crm.entity.Lead;
 import com.axog.crm.entity.LeadAssignment;
 import com.axog.crm.enums.*;
 import com.axog.crm.repository.ContractorRepository;
 import com.axog.crm.repository.EmployeeRepository;
+import com.axog.crm.repository.ExcelExportRequestRepository;
 import com.axog.crm.repository.LeadAssignmentRepository;
 import com.axog.crm.repository.LeadRepository;
 import org.apache.poi.ss.usermodel.Row;
@@ -55,8 +57,20 @@ public class ContractorExcelExportTest {
     @Autowired
     private LeadAssignmentRepository assignRepo;
 
+    @Autowired
+    private ExcelExportRequestRepository exportReqRepo;
+
     @PersistenceContext
     private EntityManager em;
+
+    private void unlockLatestRequestFor(String username) {
+        ExcelExportRequest req = exportReqRepo.findByRequestedByUsernameOrderByRequestedAtDesc(
+                        username, org.springframework.data.domain.PageRequest.of(0, 1))
+                .getContent().get(0);
+        req.setAvailableAt(LocalDateTime.now().minusMinutes(1));
+        req.setExpiresAt(LocalDateTime.now().plusHours(23));
+        exportReqRepo.saveAndFlush(req);
+    }
 
     private Employee createAdmin(String username, String mobile, Role role, String districts, String states) {
         Employee e = new Employee();
@@ -134,7 +148,20 @@ public class ContractorExcelExportTest {
         em.flush();
         em.clear();
 
-        // 1. Filtered SUPER_ADMIN export (Unique77 + ACTIVE + Civil + Maharashtra -> excludes BLOCKED and Interior)
+        // 1. Filtered SUPER_ADMIN export (Unique77 + ACTIVE + Civil + Maharashtra -> locked for 30 min first, then unlocked .xlsx)
+        mockMvc.perform(get("/api/admin/contractors/export")
+                        .param("search", "Unique77")
+                        .param("status", "ACTIVE")
+                        .param("state", "Maharashtra")
+                        .param("work", "Civil")
+                        .with(user("exp_super_admin").roles("SUPER_ADMIN")))
+                .andExpect(status().isLocked())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.data.unlocked").value(false))
+                .andExpect(jsonPath("$.data.delayMinutes").value(30));
+
+        unlockLatestRequestFor("exp_super_admin");
+
         MvcResult res = mockMvc.perform(get("/api/admin/contractors/export")
                         .param("search", "Unique77")
                         .param("status", "ACTIVE")
@@ -168,7 +195,15 @@ public class ContractorExcelExportTest {
             assertFalse(names.contains("ExpOtherWork_Unique77"));
         }
 
-        // 2. Pune Admin export: sees multi-district contractor with ONLY Pune-scoped assigned/warm counts (Assigned=1, Hot=0, Warm=1)
+        // 2. Pune Admin export: locked first, then sees multi-district contractor with ONLY Pune-scoped assigned/warm counts (Assigned=1, Hot=0, Warm=1)
+        mockMvc.perform(get("/api/admin/contractors/export")
+                        .param("search", "ExpMulti_Unique77")
+                        .param("status", "ACTIVE")
+                        .with(user("exp_pune_admin").roles("ADMIN")))
+                .andExpect(status().isLocked());
+
+        unlockLatestRequestFor("exp_pune_admin");
+
         MvcResult puneRes = mockMvc.perform(get("/api/admin/contractors/export")
                         .param("search", "ExpMulti_Unique77")
                         .param("status", "ACTIVE")
@@ -189,7 +224,7 @@ public class ContractorExcelExportTest {
     }
 
     @Test
-    @DisplayName("GET /api/admin/contractors/export returns all matching rows (>20) across pages")
+    @DisplayName("GET /api/admin/contractors/export returns all matching rows (>20) across pages after 30-min unlock")
     public void testUnpagedExportReturnsAllMatchingRows() throws Exception {
         createAdmin("exp_super_bulk", "9333000003", Role.SUPER_ADMIN, "ALL", "ALL");
 
@@ -200,6 +235,14 @@ public class ContractorExcelExportTest {
 
         em.flush();
         em.clear();
+
+        mockMvc.perform(get("/api/admin/contractors/export")
+                        .param("search", "BulkExport88_")
+                        .param("status", "ACTIVE")
+                        .with(user("exp_super_bulk").roles("SUPER_ADMIN")))
+                .andExpect(status().isLocked());
+
+        unlockLatestRequestFor("exp_super_bulk");
 
         MvcResult res = mockMvc.perform(get("/api/admin/contractors/export")
                         .param("search", "BulkExport88_")

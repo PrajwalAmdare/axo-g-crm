@@ -1251,6 +1251,18 @@
                             btn.innerHTML = origHtml;
                         }
                     });
+                function exportContractorsExcel(btnEl) {
+                    var btn = btnEl || document.getElementById('btn-export-excel');
+                    var filters = {};
+                    if (S.search) filters.search = S.search;
+                    if (S.state) filters.stateName = S.state;
+                    if (S.district) filters.district = S.district;
+                    if (S.status) filters.status = S.status;
+                    if (S.work) filters.work = S.work;
+                    if (S.from) filters.fromDate = S.from;
+                    if (S.to) filters.toDate = S.to;
+                    if (S.hasInterested) filters.hasInterested = 'true';
+                    ExcelSecurity.submitExportRequest('CONTRACTORS', 'DEFAULT', filters, btn);
                 }
 
                 function exportContractorsExcel(btnEl) {

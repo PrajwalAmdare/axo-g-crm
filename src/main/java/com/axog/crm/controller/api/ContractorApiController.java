@@ -70,6 +70,9 @@ public class ContractorApiController {
         return ok("Note created", noteService.createNote(name, description));
     }
 
+    @Autowired
+    private com.axog.crm.service.ExcelExportSecurityService excelExportSecurityService;
+
     @GetMapping
     public ResponseEntity<ApiResponse<PagedResponse<ContractorResponse>>> list(
             @RequestParam(required = false) String search,
@@ -83,8 +86,9 @@ public class ContractorApiController {
             @RequestParam(required = false) String toDate,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
+        int safeSize = Math.min(Math.max(1, size), 100);
         String resolvedState = (stateName != null && !stateName.trim().isEmpty()) ? stateName : state;
-        return ok(contractorService.list(search, resolvedState, district, status, work, hasInterested, fromDate, toDate, page, size));
+        return ok(contractorService.list(search, resolvedState, district, status, work, hasInterested, fromDate, toDate, page, safeSize));
     }
 
     @GetMapping("/export")
@@ -97,7 +101,8 @@ public class ContractorApiController {
             @RequestParam(required = false) String work,
             @RequestParam(required = false) Boolean hasInterested,
             @RequestParam(required = false) String fromDate,
-            @RequestParam(required = false) String toDate) {
+            @RequestParam(required = false) String toDate,
+            @RequestParam(required = false) Long requestId) {
         String resolvedState = (stateName != null && !stateName.trim().isEmpty()) ? stateName : state;
         byte[] bytes = contractorService.exportExcel(search, resolvedState, district, status, work, hasInterested, fromDate, toDate);
         String statusSlug = (status != null && !status.trim().isEmpty())
@@ -123,14 +128,17 @@ public class ContractorApiController {
                 search, resolvedState, district, status, work, hasInterested, fromDate, toDate, uniqueOnly);
         return xlsxDownloadResponse(bytes, "Contractor_Emails_" + java.time.LocalDate.now() + ".xlsx");
     }
+        com.axog.crm.service.ExcelExportSecurityService.ExportDownloadResult result =
+                excelExportSecurityService.handleDirectContractorExport(
+                        search, resolvedState, district, status, work, hasInterested, fromDate, toDate, requestId);
 
     private ResponseEntity<byte[]> xlsxDownloadResponse(byte[] bytes, String filename) {
         org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
         headers.setContentType(org.springframework.http.MediaType.parseMediaType(
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
-        headers.setContentDispositionFormData("attachment", filename);
+        headers.setContentDispositionFormData("attachment", result.getFilename());
         headers.setCacheControl("no-store");
-        return ResponseEntity.ok().headers(headers).body(bytes);
+        return ResponseEntity.ok().headers(headers).body(result.getBytes());
     }
 
     @GetMapping("/stats")

@@ -76,12 +76,16 @@
                                     <option value="PAYMENT_SUCCESS">Payment</option>
                                     <option value="SITE_FINAL">Site Final</option>
                                     <option value="CONTRACTOR_REGISTERED">Registration</option>
+                                    <option value="EXCEL_EXPORT_REQUESTED">Excel Export Requested</option>
+                                    <option value="EXCEL_EXPORT_DOWNLOADED">Excel Export Downloaded</option>
+                                    <option value="EXCEL_EXPORT_REJECTED">Excel Export Blocked</option>
                                 </select>
                                 <select id="f-entity" class="f-select">
                                     <option value="">All Types</option>
                                     <option value="CONTRACTOR">Contractor</option>
                                     <option value="LEAD">Lead</option>
                                     <option value="EMPLOYEE">Employee</option>
+                                    <option value="EXCEL_EXPORT">Excel Export</option>
                                 </select>
                                 <input type="date" id="f-from" class="f-select" title="From date">
                                 <input type="date" id="f-to" class="f-select" title="To date">
@@ -194,7 +198,10 @@
                     PAYMENT_SUCCESS: 'background:#d1fae5;color:#065f46',
                     SITE_FINAL: 'background:#bbf7d0;color:#14532d',
                     CONTRACTOR_REGISTERED: 'background:#f0fdf4;color:#166534',
-                    STATUS_CHANGE: 'background:#f1f5f9;color:#475569'
+                    STATUS_CHANGE: 'background:#f1f5f9;color:#475569',
+                    EXCEL_EXPORT_REQUESTED: 'background:#fef3c7;color:#92400e',
+                    EXCEL_EXPORT_DOWNLOADED: 'background:#dbeafe;color:#1e40af',
+                    EXCEL_EXPORT_REJECTED: 'background:#fee2e2;color:#991b1b'
                 };
 
                 function renderTable(list) {
@@ -212,12 +219,17 @@
                         var newVal = a.newValue
                             ? '<span class="fw" style="color:var(--primary)">' + esc(a.newValue) + '</span>'
                             : '<span class="muted small">—</span>';
+                        var entityUrl = a.entityType === 'CONTRACTOR'
+                            ? ((window.CONTEXT_PATH || '') + '/admin/contractors/' + a.entityId)
+                            : (a.entityType === 'EXCEL_EXPORT'
+                                ? ((window.CONTEXT_PATH || '') + '/admin/excel-security')
+                                : ((window.CONTEXT_PATH || '') + '/admin/leads/' + a.entityId));
                         return '<tr>'
                             + '<td class="muted small">#' + a.id + '</td>'
                             + '<td><span class="badge" style="' + style + '">' + esc(a.action.replace(/_/g, ' ')) + '</span></td>'
                             + '<td class="muted small">' + esc(a.entityType) + '</td>'
                             + '<td>'
-                            + '  <a href="/admin/' + (a.entityType === 'CONTRACTOR' ? 'contractors' : 'leads') + '/' + a.entityId + '" '
+                            + '  <a href="' + entityUrl + '" '
                             + '     style="color:var(--primary);font-weight:600">#' + a.entityId + '</a>'
                             + '</td>'
                             + '<td>' + oldVal + '</td>'
