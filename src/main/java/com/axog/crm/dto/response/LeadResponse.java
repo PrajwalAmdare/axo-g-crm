@@ -47,11 +47,15 @@ public class LeadResponse {
     private ContractorStatus lastContractorStatus;
     private String lastContractorStatusReason;
     private Boolean lastContractorIsNew;
+    private String lastContractorDistrict;
+    private Boolean lastContractorOtherDistrict;
     private LocalDateTime lastSentAt;
     private String finalizedContractorName;
     private ContractorStatus finalizedContractorStatus;
     private String finalizedContractorStatusReason;
     private Boolean finalizedContractorIsNew;
+    private String finalizedContractorDistrict;
+    private Boolean finalizedContractorOtherDistrict;
     private Long assignmentId;
     private Double distanceKm;
     private String distanceText;

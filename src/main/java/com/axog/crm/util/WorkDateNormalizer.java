@@ -23,21 +23,21 @@ public final class WorkDateNormalizer {
             "jul", "aug", "sep", "oct", "nov", "dec"
     };
 
-    // M/YYYY, MM/YYYY, M-YYYY, MM.YYYY, M YYYY, or 2-digit year variants (05/24, 5/24, 05-24)
+    // M/YYYY, MM/YYYY, M-YYYY, MM.YYYY, M YYYY, 05\24, 5,24, or 2-digit year variants (05/24, 5/24, 05-24)
     private static final Pattern MONTH_YEAR_PATTERN = Pattern.compile(
-            "^(\\d{1,2})\\s*[/\\-.\\s]\\s*(\\d{2}|\\d{4})$");
+            "^(\\d{1,2})\\s*[/\\-.,\\\\\\s]\\s*(\\d{2}|\\d{4})$");
 
-    // YYYY-MM, YYYY/M, YYYY.MM
+    // YYYY-MM, YYYY/M, YYYY.MM, YYYY\MM
     private static final Pattern YEAR_FIRST_PATTERN = Pattern.compile(
-            "^(\\d{4})\\s*[/\\-.\\s]\\s*(\\d{1,2})$");
+            "^(\\d{4})\\s*[/\\-.,\\\\\\s]\\s*(\\d{1,2})$");
 
     // DD/MM/YYYY, DD-MM-YYYY, DD/MM/YY, DD-MM-YY
     private static final Pattern DAY_MONTH_YEAR_PATTERN = Pattern.compile(
-            "^(\\d{1,2})\\s*[/\\-.]\\s*(\\d{1,2})\\s*[/\\-.]\\s*(\\d{2}|\\d{4})$");
+            "^(\\d{1,2})\\s*[/\\-.\\\\]\\s*(\\d{1,2})\\s*[/\\-.\\\\]\\s*(\\d{2}|\\d{4})$");
 
     // YYYY-MM-DD, YYYY/MM/DD
     private static final Pattern ISO_DATE_PATTERN = Pattern.compile(
-            "^(\\d{4})\\s*[/\\-.]\\s*(\\d{1,2})\\s*[/\\-.]\\s*(\\d{1,2})$");
+            "^(\\d{4})\\s*[/\\-.\\\\]\\s*(\\d{1,2})\\s*[/\\-.\\\\]\\s*(\\d{1,2})$");
 
     private WorkDateNormalizer() {
     }
@@ -50,7 +50,10 @@ public final class WorkDateNormalizer {
         if (rawDate == null) {
             return null;
         }
-        String clean = rawDate.trim();
+        String clean = rawDate.replace('\u00A0', ' ')
+                .replace("\u200B", "")
+                .replace("\uFEFF", "")
+                .trim();
         if (clean.isEmpty()) {
             return null;
         }
@@ -75,8 +78,21 @@ public final class WorkDateNormalizer {
             return toValidYearMonth(Integer.parseInt(m.group(2)), expandYear(m.group(3)));
         }
 
-        // Match month names (e.g. "June 2026", "May 24", "Sept, 2025", "Jun-24")
-        String lower = clean.toLowerCase(Locale.ENGLISH);
+        // Compact numeric forms without separator: MMYYYY (052024), MYYYY (52024), MMYY (0524)
+        if (clean.matches("^\\d{6}$")) {
+            return toValidYearMonth(Integer.parseInt(clean.substring(0, 2)), Integer.parseInt(clean.substring(2)));
+        }
+        if (clean.matches("^\\d{5}$")) {
+            return toValidYearMonth(Integer.parseInt(clean.substring(0, 1)), Integer.parseInt(clean.substring(1)));
+        }
+        if (clean.matches("^\\d{4}$") && !clean.startsWith("19") && !clean.startsWith("20")) {
+            return toValidYearMonth(Integer.parseInt(clean.substring(0, 2)), expandYear(clean.substring(2)));
+        }
+
+        // Match month names (e.g. "June 2026", "May 24", "May '24", "15-May-2024", "Sept, 2025", "Jun-24")
+        String lower = clean.toLowerCase(Locale.ENGLISH)
+                .replaceFirst("^\\d{1,2}[\\s,/\\-.]+", "")
+                .trim();
         for (int i = 0; i < 12; i++) {
             String rest = stripMonthPrefix(lower, FULL_MONTHS[i]);
             if (rest == null && i == 8) {
@@ -85,8 +101,11 @@ public final class WorkDateNormalizer {
             if (rest == null) {
                 rest = stripMonthPrefix(lower, SHORT_MONTHS[i]);
             }
-            if (rest != null && rest.matches("^\\d{2}|\\d{4}$")) {
-                return toValidYearMonth(i + 1, expandYear(rest));
+            if (rest != null) {
+                String yrPart = rest.replaceFirst("^'+", "").trim();
+                if (yrPart.matches("^(\\d{2}|\\d{4})$")) {
+                    return toValidYearMonth(i + 1, expandYear(yrPart));
+                }
             }
         }
 
@@ -144,13 +163,15 @@ public final class WorkDateNormalizer {
         java.util.LinkedHashSet<String> variants = new java.util.LinkedHashSet<>();
         String[] monthNums = m < 10 ? new String[]{mm, m1} : new String[]{mm};
         String[] years = new String[]{yyyy, yy};
-        char[] seps = new char[]{'/', '-', '.', ' '};
+        char[] seps = new char[]{'/', '-', '.', ' ', '\\', ','};
 
         for (String mn : monthNums) {
             for (String yr : years) {
                 for (char sep : seps) {
                     variants.add(mn + sep + yr);
                 }
+                variants.add(mn + " / " + yr);
+                variants.add(mn + yr);
             }
             for (char sep : seps) {
                 variants.add(yyyy + sep + mn);
@@ -159,7 +180,16 @@ public final class WorkDateNormalizer {
 
         String fullName = FULL_MONTHS[m - 1];
         String shortName = SHORT_MONTHS[m - 1];
-        for (String name : (m == 9 ? new String[]{fullName, shortName, "sept"} : new String[]{fullName, shortName})) {
+        java.util.List<String> nameTokens = new java.util.ArrayList<>();
+        nameTokens.add(fullName);
+        nameTokens.add(capitalizeToken(fullName));
+        nameTokens.add(shortName);
+        nameTokens.add(capitalizeToken(shortName));
+        if (m == 9) {
+            nameTokens.add("sept");
+            nameTokens.add("Sept");
+        }
+        for (String name : nameTokens) {
             for (String yr : years) {
                 variants.add(name + " " + yr);
                 variants.add(name + "-" + yr);
@@ -168,6 +198,13 @@ public final class WorkDateNormalizer {
             }
         }
         return new java.util.ArrayList<>(variants);
+    }
+
+    private static String capitalizeToken(String token) {
+        if (token == null || token.isEmpty()) {
+            return token;
+        }
+        return Character.toUpperCase(token.charAt(0)) + token.substring(1);
     }
 
     private static int expandYear(String yearToken) {

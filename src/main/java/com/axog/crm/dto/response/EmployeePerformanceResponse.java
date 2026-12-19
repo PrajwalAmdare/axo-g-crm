@@ -11,5 +11,11 @@ public class EmployeePerformanceResponse {
     private long leadsCreated;
     private long statusUpdates;
     private long leadsAssigned;
+    private long remindersCleared;
+    private long notInterestedCount;
+    private long notInterestedOnlyCount;
+    private long workStartedCount;
+    private long siteWorkStartCount;
+    private long siteFinalCount;
     private long totalActions;
 }

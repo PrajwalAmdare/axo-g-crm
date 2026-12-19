@@ -378,8 +378,8 @@ public class LeadService {
             lead.setStatus(req.getStatus());
         if (req.getFollowUpDate() != null)
             lead.setFollowUpDate(req.getFollowUpDate());
-        if (req.getNote() != null)
-            lead.setNote(req.getNote());
+        if (req.getNote() != null && !req.getNote().trim().isEmpty())
+            lead.setNote(req.getNote().trim());
         if (req.getSource() != null)
             lead.setSource(req.getSource());
         if (req.getArea() != null)
@@ -420,12 +420,23 @@ public class LeadService {
 
         LeadStatus oldStatus = lead.getStatus();
         lead.setStatus(req.getStatus());
-        if (req.getNote() != null)
-            lead.setNote(req.getNote());
-        if (req.isClearFollowUpDate())
+
+        String normalizedNote = (req.getNote() != null && !req.getNote().trim().isEmpty())
+                ? req.getNote().trim()
+                : null;
+        if (normalizedNote != null)
+            lead.setNote(normalizedNote);
+
+        boolean hadFollowUp = lead.getFollowUpDate() != null;
+        boolean reminderCleared = false;
+        if (req.isClearFollowUpDate()) {
+            if (hadFollowUp) {
+                reminderCleared = true;
+            }
             lead.setFollowUpDate(null);
-        else if (req.getFollowUpDate() != null)
+        } else if (req.getFollowUpDate() != null) {
             lead.setFollowUpDate(req.getFollowUpDate());
+        }
         if (req.getAssignmentStatus() != null)
             lead.setAssignmentStatus(req.getAssignmentStatus());
         if (req.getWorkArea() != null)
@@ -450,16 +461,18 @@ public class LeadService {
         history.setLead(saved);
         history.setFromStatus(oldStatus);
         history.setToStatus(req.getStatus());
-        history.setNote(req.getNote());
+        history.setNote(normalizedNote);
         history.setChangedBy(currentUser());
         history.setChangedAt(LocalDateTime.now());
+        history.setReminderCleared(reminderCleared);
         historyRepo.save(history);
 
         return convertToResponse(saved);
     }
 
-    public List<LeadStatusHistory> getLeadHistory(Long id) {
-        return historyRepo.findByLeadIdOrderByChangedAtDesc(id);
+    @Transactional(readOnly = true)
+    public List<com.axog.crm.dto.response.LeadStatusHistoryResponse> getLeadHistory(Long id) {
+        return historyRepo.findHistoryResponsesByLeadId(id);
     }
 
     public List<LeadResponse> getFollowUps(String dateStr, Long adminId) {
@@ -507,36 +520,57 @@ public class LeadService {
         return convertToResponseList(leads);
     }
 
+    private static final class WorkTrackingFilter {
+        final boolean filterOld;
+        final java.time.YearMonth targetYm;
+        final boolean unparseable;
+        final java.time.YearMonth currentYm;
+
+        WorkTrackingFilter(boolean filterOld, java.time.YearMonth targetYm, boolean unparseable, java.time.YearMonth currentYm) {
+            this.filterOld = filterOld;
+            this.targetYm = targetYm;
+            this.unparseable = unparseable;
+            this.currentYm = currentYm;
+        }
+    }
+
+    private WorkTrackingFilter resolveWorkTrackingFilter(String date) {
+        java.time.YearMonth currentYm = java.time.YearMonth.now();
+        boolean filterOld = "old".equalsIgnoreCase(date);
+        boolean hasFilter = date != null && !date.trim().isEmpty() && !"all".equalsIgnoreCase(date) && !filterOld;
+        java.time.YearMonth targetYm = hasFilter
+                ? com.axog.crm.util.WorkDateNormalizer.parseYearMonth(date)
+                : null;
+        return new WorkTrackingFilter(filterOld, targetYm, hasFilter && targetYm == null, currentYm);
+    }
+
+    @Transactional(readOnly = true)
     public List<LeadResponse> getWorkTracking(String date) {
+        WorkTrackingFilter filter = resolveWorkTrackingFilter(date);
+        if (filter.unparseable) {
+            return Collections.emptyList();
+        }
+
         Employee emp = currentEmployee();
         boolean allDistricts = isAllDistricts(emp);
         List<String> districts = districtList(emp);
 
-        java.time.YearMonth currentYm = java.time.YearMonth.now();
-        boolean filterOld = "old".equalsIgnoreCase(date);
-        java.time.YearMonth targetYm = (date != null && !date.trim().isEmpty()
-                && !"all".equalsIgnoreCase(date) && !filterOld)
-                ? com.axog.crm.util.WorkDateNormalizer.parseYearMonth(date)
-                : null;
-        boolean hasUnparseableFilter = (date != null && !date.trim().isEmpty()
-                && !"all".equalsIgnoreCase(date) && !filterOld && targetYm == null);
-
-        if (hasUnparseableFilter) {
-            return Collections.emptyList();
+        if (filter.targetYm != null) {
+            List<String> variants = com.axog.crm.util.WorkDateNormalizer.buildDbLookupVariants(filter.targetYm);
+            return leadRepo.findWorkTrackingRowsByWorkDateIn(variants, allDistricts, districts)
+                    .stream()
+                    .map(com.axog.crm.dto.response.WorkTrackingLeadDto::toLeadResponse)
+                    .collect(Collectors.toList());
         }
 
-        if (targetYm != null) {
-            List<String> variants = com.axog.crm.util.WorkDateNormalizer.buildDbLookupVariants(targetYm);
-            List<Lead> monthLeads = leadRepo.findByWorkDateIn(variants, allDistricts, districts);
-            return convertToResponseList(monthLeads);
-        }
+        List<com.axog.crm.dto.response.WorkTrackingLeadDto> allScheduled =
+                leadRepo.findWorkTrackingRowsNotNull(allDistricts, districts);
 
-        List<Lead> allScheduled = leadRepo.findByWorkDateNotNull(allDistricts, districts);
-        List<Lead> matching = allScheduled.stream()
-                .filter(l -> {
-                    if (!filterOld) return true;
-                    java.time.YearMonth ym = com.axog.crm.util.WorkDateNormalizer.parseYearMonth(l.getWorkDate());
-                    return ym != null && ym.isBefore(currentYm);
+        return allScheduled.stream()
+                .filter(row -> {
+                    if (!filter.filterOld) return true;
+                    java.time.YearMonth ym = com.axog.crm.util.WorkDateNormalizer.parseYearMonth(row.getWorkDate());
+                    return ym != null && ym.isBefore(filter.currentYm);
                 })
                 .sorted((a, b) -> {
                     java.time.YearMonth ymA = com.axog.crm.util.WorkDateNormalizer.parseYearMonth(a.getWorkDate());
@@ -551,9 +585,34 @@ public class LeadService {
                     }
                     return Long.compare(b.getId() != null ? b.getId() : 0L, a.getId() != null ? a.getId() : 0L);
                 })
+                .map(com.axog.crm.dto.response.WorkTrackingLeadDto::toLeadResponse)
                 .collect(Collectors.toList());
+    }
 
-        return convertToResponseList(matching);
+    @Transactional(readOnly = true)
+    public long countWorkTracking(String date) {
+        WorkTrackingFilter filter = resolveWorkTrackingFilter(date);
+        if (filter.unparseable) {
+            return 0L;
+        }
+
+        Employee emp = currentEmployee();
+        boolean allDistricts = isAllDistricts(emp);
+        List<String> districts = districtList(emp);
+
+        if (filter.targetYm != null) {
+            List<String> variants = com.axog.crm.util.WorkDateNormalizer.buildDbLookupVariants(filter.targetYm);
+            return leadRepo.countByWorkDateIn(variants, allDistricts, districts);
+        }
+
+        if (!filter.filterOld) {
+            return leadRepo.countByWorkDateNotNull(allDistricts, districts);
+        }
+
+        return leadRepo.findScheduledWorkDateStrings(allDistricts, districts).stream()
+                .map(com.axog.crm.util.WorkDateNormalizer::parseYearMonth)
+                .filter(ym -> ym != null && ym.isBefore(filter.currentYm))
+                .count();
     }
 
     private LeadResponse convertToResponse(Lead l) {
@@ -583,11 +642,19 @@ public class LeadService {
         }).collect(Collectors.toList());
     }
 
+    private boolean isContractorOtherDistrict(Lead l, com.axog.crm.entity.Contractor c) {
+        return l != null && c != null
+                && l.getDistrict() != null && !l.getDistrict().trim().isEmpty()
+                && !com.axog.crm.util.AddressSanitizer.isSameDistrict(c.getDistrict(), l.getDistrict());
+    }
+
     private void populateAssignmentSummary(Lead l, LeadResponse r, List<LeadAssignment> assignments) {
         String finalizedContractorName = "—";
         com.axog.crm.enums.ContractorStatus finalizedStatus = null;
         String finalizedStatusReason = null;
         Boolean finalizedIsNew = false;
+        String finalizedDistrict = null;
+        Boolean finalizedOtherDistrict = false;
 
         for (LeadAssignment a : assignments) {
             if (a.getContractorAction() == com.axog.crm.enums.ContractorAction.SITE_FINAL) {
@@ -597,6 +664,8 @@ public class LeadService {
                     finalizedStatus = fc.getEffectiveStatus();
                     finalizedStatusReason = fc.getInactiveStatusReason();
                     finalizedIsNew = fc.isNewContractor();
+                    finalizedDistrict = com.axog.crm.util.AddressSanitizer.cleanDistrictName(fc.getDistrict());
+                    finalizedOtherDistrict = isContractorOtherDistrict(l, fc);
                 }
                 break;
             }
@@ -605,6 +674,8 @@ public class LeadService {
         r.setFinalizedContractorStatus(finalizedStatus);
         r.setFinalizedContractorStatusReason(finalizedStatusReason);
         r.setFinalizedContractorIsNew(finalizedIsNew);
+        r.setFinalizedContractorDistrict(finalizedDistrict);
+        r.setFinalizedContractorOtherDistrict(finalizedOtherDistrict);
 
         if (!assignments.isEmpty()) {
             LeadAssignment primary = assignments.stream()
@@ -618,9 +689,13 @@ public class LeadService {
                 r.setLastContractorStatus(pc.getEffectiveStatus());
                 r.setLastContractorStatusReason(pc.getInactiveStatusReason());
                 r.setLastContractorIsNew(pc.isNewContractor());
+                r.setLastContractorDistrict(com.axog.crm.util.AddressSanitizer.cleanDistrictName(pc.getDistrict()));
+                r.setLastContractorOtherDistrict(isContractorOtherDistrict(l, pc));
             } else {
                 r.setLastContractorName("—");
                 r.setLastContractorIsNew(false);
+                r.setLastContractorDistrict(null);
+                r.setLastContractorOtherDistrict(false);
             }
             r.setLastSentAt(primary.getCreatedAt());
             r.setAssignmentId(primary.getId());

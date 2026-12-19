@@ -781,10 +781,6 @@
                                         <div class="section-box-title">
                                             <span>📋</span> Edit Lead Information
                                         </div>
-                                        <button type="button" class="btn btn-action-save" id="btn-save-lead" onclick="submitEdit()">
-                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
-                                            Save Lead Details
-                                        </button>
                                     </div>
 
                                     <!-- Row 1: Name, Mobile, Alt Mobile (3-col) -->
@@ -881,10 +877,6 @@
                                             <div class="section-box-title">
                                                 <span>⚡</span> Change Lead Status
                                             </div>
-                                            <button type="button" class="btn btn-action-status" id="btn-update-status" onclick="submitStatusChange()">
-                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
-                                                Update Status
-                                            </button>
                                         </div>
 
                                         <!-- Row 1: Lead Status & Follow-up Date -->
@@ -946,6 +938,9 @@
                                         <!-- Row 4: Status Note -->
                                         <div class="form-row" style="margin-bottom: 0 !important;">
                                             <label class="form-label">Status Note / Remarks</label>
+                                            <div id="sp-existing-note-wrap" style="display:none; font-size:11px; color:#475569; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:4px 8px; margin-bottom:4px; line-height:1.35;">
+                                                <strong>Current Note:</strong> <span id="sp-existing-note-text"></span>
+                                            </div>
                                             <textarea id="sp-note" class="form-input" rows="2" placeholder="Enter reason, progress notes, customer feedback..."></textarea>
                                         </div>
                                     </div>
@@ -954,12 +949,18 @@
                             </div>
                         </div>
 
-                        <!-- Modal Footer with Close Button -->
-                        <div class="modal-ft" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 5px 14px; border-bottom-left-radius: 12px; border-bottom-right-radius: 12px;">
+                        <!-- Modal Footer with Single Save & Close Buttons -->
+                        <div class="modal-ft" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 7px 14px; border-bottom-left-radius: 12px; border-bottom-right-radius: 12px;">
                             <div style="font-size: 11px; color: #64748b; display: flex; align-items: center; gap: 6px;">
                                 <span>🔒 Edit details &amp; status side-by-side without scrolling</span>
                             </div>
-                            <button type="button" class="btn btn-outline" style="padding: 3px 12px; font-size: 12px;" onclick="Modal.close('mod-unified-lead')">Close</button>
+                            <div style="display: flex; align-items: center; gap: 8px;">
+                                <button type="button" class="btn btn-outline" style="padding: 5px 14px; font-size: 12px;" onclick="Modal.close('mod-unified-lead')">Close</button>
+                                <button type="button" class="btn btn-primary" id="btn-unified-save" onclick="submitUnifiedSave()" style="padding: 6px 18px; font-size: 12.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px;">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
+                                    Save
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1119,12 +1120,20 @@
                     smartBack(e);
                 }
 
+                var lastLoadedHistoryItems = null;
+
                 function loadLead() {
-                    API.get('/api/admin/leads/' + LEAD_ID).then(function (r) {
+                    // Fetch lead, history, and assignments in parallel to eliminate request waterfall
+                    var leadPromise = API.get('/api/admin/leads/' + LEAD_ID);
+                    loadHistory();
+                    loadAssignments();
+
+                    leadPromise.then(function (r) {
                         currentLead = r.data;
                         renderLead(r.data);
-                        loadHistory();
-                        loadAssignments();
+                        if (lastLoadedHistoryItems) {
+                            renderHistoryItems(lastLoadedHistoryItems);
+                        }
                         document.getElementById('loading').style.display = 'none';
                         document.getElementById('content').style.display = 'block';
                         try {
@@ -1218,10 +1227,13 @@
 
                                         var inactiveReason = resolveContractorInactiveReason(a);
                                         var newTagHtml = renderNewContractorTagHtml(a);
-                                        var rowStyle = inactiveReason ? ' style="background:#fef2f2;"' : '';
+                                        var otherDistTagHtml = (typeof renderOtherDistrictTagHtml === 'function') ? renderOtherDistrictTagHtml(a) : '';
+                                        var rowStyle = inactiveReason
+                                            ? ' style="background:#fef2f2;"'
+                                            : (a.otherDistrict ? ' style="background:#fffbeb;"' : '');
                                         var contractorCellHtml = inactiveReason
-                                            ? '<a href="' + (window.CONTEXT_PATH || '') + '/admin/contractors/' + a.contractorId + '" style="text-decoration:none; color:#dc2626; font-weight:700;">' + esc(a.contractorName || '???') + ' <span style="font-weight:700;">[' + esc(inactiveReason) + ']</span></a>'
-                                            : '<a href="' + (window.CONTEXT_PATH || '') + '/admin/contractors/' + a.contractorId + '" style="text-decoration:none; color:inherit;" class="fw-semibold text-primary">' + esc(a.contractorName || '???') + '</a>' + (newTagHtml ? ' ' + newTagHtml : '');
+                                            ? '<a href="' + (window.CONTEXT_PATH || '') + '/admin/contractors/' + a.contractorId + '" style="text-decoration:none; color:#dc2626; font-weight:700;">' + esc(a.contractorName || '???') + ' <span style="font-weight:700;">[' + esc(inactiveReason) + ']</span></a>' + (otherDistTagHtml ? ' ' + otherDistTagHtml : '')
+                                            : '<a href="' + (window.CONTEXT_PATH || '') + '/admin/contractors/' + a.contractorId + '" style="text-decoration:none; color:inherit;" class="fw-semibold text-primary">' + esc(a.contractorName || '???') + '</a>' + (newTagHtml ? ' ' + newTagHtml : '') + (otherDistTagHtml ? ' ' + otherDistTagHtml : '');
 
                                         return '<tr' + rowStyle + '>'
                                             + '<td style="text-align: center;">' + arrowBtn + '</td>'
@@ -1334,26 +1346,33 @@
                     populateUnifiedForm(l);
                 }
 
+                function renderHistoryItems(items) {
+                    var tl = document.getElementById('timeline');
+                    if (!items || items.length === 0) {
+                        tl.innerHTML = '<div class="muted small">No history yet</div>';
+                        return;
+                    }
+                    tl.innerHTML = items.map(function (h, i) {
+                        var showFollowup = (i === 0 && currentLead && currentLead.followUpDate);
+                        return '<div class="timeline-item">'
+                            + '<div class="timeline-dot"></div>'
+                            + '<div class="timeline-date">' + fmtDT(h.changedAt) + ' &middot; ' + esc(h.changedBy || '') + '</div>'
+                            + '<div class="timeline-content">'
+                            + '  <strong>Changed to ' + badgeHtml(h.toStatus) + '</strong>'
+                            + (showFollowup ? '<div class="small mt-1"><span style="color: #6366f1; font-weight: 600;">📅 Follow-up: ' + esc(currentLead.followUpDate) + '</span></div>' : '')
+                            + (h.note ? '<div class="muted small mt-1">📝 ' + esc(h.note) + '</div>' : '')
+                            + '</div>'
+                            + '</div>';
+                    }).join('');
+                }
+
                 function loadHistory() {
                     API.get('/api/admin/leads/' + LEAD_ID + '/history').then(function (r) {
-                        var items = r.data;
+                        lastLoadedHistoryItems = r.data || [];
+                        renderHistoryItems(lastLoadedHistoryItems);
+                    }).catch(function () {
                         var tl = document.getElementById('timeline');
-                        if (!items || items.length === 0) {
-                            tl.innerHTML = '<div class="muted small">No history yet</div>';
-                            return;
-                        }
-                        tl.innerHTML = items.map(function (h, i) {
-                            var showFollowup = (i === 0 && currentLead && currentLead.followUpDate);
-                            return '<div class="timeline-item">'
-                                + '<div class="timeline-dot"></div>'
-                                + '<div class="timeline-date">' + fmtDT(h.changedAt) + ' &middot; ' + esc(h.changedBy || '') + '</div>'
-                                + '<div class="timeline-content">'
-                                + '  <strong>Changed to ' + badgeHtml(h.toStatus) + '</strong>'
-                                + (showFollowup ? '<div class="small mt-1"><span style="color: #6366f1; font-weight: 600;">📅 Follow-up: ' + esc(currentLead.followUpDate) + '</span></div>' : '')
-                                + (h.note ? '<div class="muted small mt-1">📝 ' + esc(h.note) + '</div>' : '')
-                                + '</div>'
-                                + '</div>';
-                        }).join('');
+                        if (tl) tl.innerHTML = '<div class="muted small">Failed to load history</div>';
                     });
                 }
 
@@ -1464,6 +1483,9 @@
 
                     if (query) {
                         filtered = matchCurrentContractors.filter(function (c) {
+                            if (typeof matchesContractorSearchQuery === 'function') {
+                                return matchesContractorSearchQuery(c, query);
+                            }
                             return (c.contractorName && c.contractorName.toLowerCase().includes(query)) ||
                                    (c.firmName && c.firmName.toLowerCase().includes(query)) ||
                                    (c.packageName && c.packageName.toLowerCase().includes(query)) ||
@@ -1506,21 +1528,25 @@
                         var inactiveReason = resolveContractorInactiveReason(c, assignment);
                         var isUnavailable = (c.contractorAvailable === false) || !!inactiveReason;
                         var newTagHtml = renderNewContractorTagHtml(c, assignment);
+                        var otherDistTagHtml = (typeof renderOtherDistrictTagHtml === 'function') ? renderOtherDistrictTagHtml(c) : '';
                         var statusBadge = getMatchAssignmentStatusBadge(assignment, false);
                         var origIndex = matchCurrentContractors.findIndex(function(item) { return item.id === c.id; });
                         var displayNum = origIndex !== -1 ? (origIndex + 1) : (i + 1);
-                        var cardStyle = inactiveReason ? ' style="background:#fef2f2; border-color:#fca5a5;"' : '';
-                        var nameColor = inactiveReason ? '#dc2626' : '#1e293b';
-                        var nameWeight = inactiveReason ? '700' : '600';
+                        var cardStyle = inactiveReason
+                            ? ' style="background:#fef2f2; border-color:#fca5a5;"'
+                            : (c.otherDistrict ? ' style="background:#fffbeb; border-color:#fcd34d;"' : '');
+                        var nameColor = inactiveReason ? '#dc2626' : (c.otherDistrict ? '#92400e' : '#1e293b');
+                        var nameWeight = (inactiveReason || c.otherDistrict) ? '700' : '600';
                         var titleTxt = formatContractorDisplayText(c.contractorName, inactiveReason);
 
                         return '<div class="match-grid-card"' + cardStyle + '>'
                             + '<div class="flex-between" style="align-items: flex-start; width: 100%;">'
                               + '<div style="width: 100%;">'
                                 + '<div class="fw" style="font-size: 12.5px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">'
-                                  + '<span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:' + (inactiveReason ? '#dc2626' : (c.packageColor || '#cbd5e1')) + '; flex-shrink:0;"></span>'
+                                  + '<span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:' + (inactiveReason ? '#dc2626' : (c.otherDistrict ? '#f59e0b' : (c.packageColor || '#cbd5e1'))) + '; flex-shrink:0;"></span>'
                                   + '<span style="word-break: break-word; color:' + nameColor + '; font-weight:' + nameWeight + ';" title="' + esc(titleTxt) + '">' + displayNum + '. ' + esc(c.contractorName || 'Unknown') + (inactiveReason ? ' [' + esc(inactiveReason) + ']' : '') + '</span>'
                                   + newTagHtml
+                                  + otherDistTagHtml
                                   + statusBadge
                                 + '</div>'
                                 + '<div class="muted small" style="font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px;" title="' + esc(c.firmName) + '">' + esc(c.firmName || '—') + '</div>'
@@ -1587,20 +1613,22 @@
                         var inactiveReason = resolveContractorInactiveReason(c, assignment);
                         var isUnavailable = (c.contractorAvailable === false) || !!inactiveReason;
                         var newTagHtml = renderNewContractorTagHtml(c, assignment);
+                        var otherDistTagHtml = (typeof renderOtherDistrictTagHtml === 'function') ? renderOtherDistrictTagHtml(c) : '';
                         var statusCol = getMatchAssignmentStatusBadge(assignment, true);
                         var origIndex = matchCurrentContractors.findIndex(function(item) { return item.id === c.id; });
                         var displayNum = origIndex !== -1 ? (origIndex + 1) : (i + 1);
-                        var rowBg = inactiveReason ? '#fef2f2' : (isSent ? 'rgba(239, 246, 255, 0.25)' : '#ffffff');
-                        var nameColor = inactiveReason ? '#dc2626' : '#1e293b';
-                        var nameWeight = inactiveReason ? '700' : '600';
+                        var rowBg = inactiveReason ? '#fef2f2' : (c.otherDistrict ? '#fffbeb' : (isSent ? 'rgba(239, 246, 255, 0.25)' : '#ffffff'));
+                        var nameColor = inactiveReason ? '#dc2626' : (c.otherDistrict ? '#92400e' : '#1e293b');
+                        var nameWeight = (inactiveReason || c.otherDistrict) ? '700' : '600';
 
                         html += '<tr style="background:' + rowBg + ';">'
                             + '<td style="padding:6px 8px; font-weight:600; color:#64748b;">' + displayNum + '</td>'
                             + '<td style="padding:6px 8px;">'
                                 + '<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-weight:' + nameWeight + '; color:' + nameColor + ';">'
-                                    + '<span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:' + (inactiveReason ? '#dc2626' : (c.packageColor || '#cbd5e1')) + '; flex-shrink:0;"></span>'
+                                    + '<span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:' + (inactiveReason ? '#dc2626' : (c.otherDistrict ? '#f59e0b' : (c.packageColor || '#cbd5e1'))) + '; flex-shrink:0;"></span>'
                                     + '<span>' + esc(c.contractorName || 'Unknown') + (inactiveReason ? ' [' + esc(inactiveReason) + ']' : '') + '</span>'
                                     + newTagHtml
+                                    + otherDistTagHtml
                                 + '</div>'
                                 + (c.firmName ? '<div class="muted" style="font-size:10.5px; padding-left:13px; color:#64748b;">' + esc(c.firmName) + '</div>' : '')
                             + '</td>'
@@ -1717,6 +1745,17 @@
                             document.getElementById('sp-work-date').value = l.workDate || '';
                         }
                         document.getElementById('sp-note').value = '';
+                        var notePreviewWrap = document.getElementById('sp-existing-note-wrap');
+                        var notePreviewTxt = document.getElementById('sp-existing-note-text');
+                        if (notePreviewWrap && notePreviewTxt) {
+                            if (l.note && String(l.note).trim()) {
+                                notePreviewTxt.textContent = String(l.note).trim();
+                                notePreviewWrap.style.display = 'block';
+                            } else {
+                                notePreviewTxt.textContent = '';
+                                notePreviewWrap.style.display = 'none';
+                            }
+                        }
 
                         var numEl = document.getElementById('unified-lead-num');
                         if (numEl) numEl.textContent = l.id;
@@ -1787,10 +1826,53 @@
                         openEditModal('status');
                     }
 
-                    function submitStatusChange() {
+                    var unifiedSaveInFlight = false;
+                    var SAVE_BTN_DEFAULT_HTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg> Save';
+
+                    function submitUnifiedSave() {
+                        if (unifiedSaveInFlight) return;
+
+                        var name = (document.getElementById('el-name').value || '').trim();
+                        var mobile = (document.getElementById('el-mobile').value || '').trim();
+                        var work = (document.getElementById('el-work').value || '').trim();
+                        var state = document.getElementById('el-state').value;
+                        var district = document.getElementById('el-district').value;
+                        var address = (document.getElementById('el-address').value || '').trim();
                         var status = document.getElementById('sp-status').value;
+
+                        if (!name) {
+                            Toast.err('Customer name is required');
+                            document.getElementById('el-name').focus();
+                            return;
+                        }
+                        if (!mobile || mobile.length !== 10 || !/^\d+$/.test(mobile)) {
+                            Toast.err('Valid 10-digit mobile number is required');
+                            document.getElementById('el-mobile').focus();
+                            return;
+                        }
+                        if (!work) {
+                            Toast.err('Construction work type is required');
+                            document.getElementById('el-work').focus();
+                            return;
+                        }
+                        if (!state) {
+                            Toast.err('Please select a state');
+                            document.getElementById('el-state').focus();
+                            return;
+                        }
+                        if (!district) {
+                            Toast.err('Please select a district');
+                            document.getElementById('el-district').focus();
+                            return;
+                        }
+                        if (!address) {
+                            Toast.err('Address is required');
+                            document.getElementById('el-address').focus();
+                            return;
+                        }
                         if (!status) {
                             Toast.err('Please select a status');
+                            document.getElementById('sp-status').focus();
                             return;
                         }
                         if (typeof isWorkMonthPickerHalfSelected === 'function' && isWorkMonthPickerHalfSelected('sp-work-date')) {
@@ -1798,34 +1880,86 @@
                             return;
                         }
 
-                        var statusBtns = document.querySelectorAll('.btn-action-status');
-                        statusBtns.forEach(function(b) { b.disabled = true; b.innerHTML = 'Updating...'; });
+                        var noteVal = (document.getElementById('sp-note').value || '').trim();
+                        var followUpRaw = document.getElementById('sp-followup').value || '';
+                        var assignStatusVal = document.getElementById('sp-assign-status').value || null;
+                        var workAreaVal = (document.getElementById('sp-work-area').value || '').trim() || null;
+                        var rawWorkDateVal = (document.getElementById('sp-work-date').value || '').trim();
+                        var workDateVal = (rawWorkDateVal && typeof normalizeWorkDateStr === 'function'
+                            ? normalizeWorkDateStr(rawWorkDateVal)
+                            : rawWorkDateVal) || null;
 
-                        API.put('/api/admin/leads/' + LEAD_ID + '/status', {
+                        var reqData = {
+                            customerName: name,
+                            mobile: mobile,
+                            alternativeMobile: (document.getElementById('el-alt-mobile').value || '').trim(),
+                            constructionWork: work,
+                            budget: (document.getElementById('el-budget').value || '').trim(),
+                            state: state,
+                            district: district,
+                            pincode: (document.getElementById('el-pincode').value || '').trim(),
+                            address: address,
+                            area: (document.getElementById('el-area').value || '').trim(),
+                            source: (document.getElementById('el-source').value || '').trim(),
+                            latitude: document.getElementById('el-lat').value || null,
+                            longitude: document.getElementById('el-lng').value || null
+                        };
+
+                        var origStatus = (currentLead && currentLead.status) ? currentLead.status : '';
+                        var origFollowUp = (currentLead && currentLead.followUpDate) ? formatToYYYYMMDD(currentLead.followUpDate) : '';
+                        var origAssignStatus = (currentLead && currentLead.assignmentStatus) ? currentLead.assignmentStatus : '';
+                        var origWorkArea = (currentLead && currentLead.workArea) ? String(currentLead.workArea).trim() : '';
+                        var origWorkDate = (currentLead && currentLead.workDate) ? String(currentLead.workDate).trim() : '';
+
+                        var hasStatusChanges = !!noteVal
+                            || status !== origStatus
+                            || followUpRaw !== origFollowUp
+                            || (assignStatusVal || '') !== origAssignStatus
+                            || (workAreaVal || '') !== origWorkArea
+                            || (workDateVal || '') !== origWorkDate;
+
+                        var statusData = {
                             status: status,
-                            note: (document.getElementById('sp-note').value || '').trim(),
-                            followUpDate: formatToDDMMYYYY(document.getElementById('sp-followup').value),
-                            clearFollowUpDate: !document.getElementById('sp-followup').value,
-                            assignmentStatus: document.getElementById('sp-assign-status').value || null,
-                            workArea: (document.getElementById('sp-work-area').value || '').trim() || null,
-                            workDate: (document.getElementById('sp-work-date').value || '').trim() || null
-                        }).then(function () {
-                            Toast.ok('Status updated successfully!');
-                            statusBtns.forEach(function(b) {
-                                b.disabled = false;
-                                b.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg> Update Status';
-                            });
-                            document.getElementById('sp-note').value = '';
+                            note: noteVal || null,
+                            followUpDate: formatToDDMMYYYY(followUpRaw),
+                            clearFollowUpDate: !followUpRaw,
+                            assignmentStatus: assignStatusVal,
+                            workArea: workAreaVal,
+                            workDate: workDateVal
+                        };
+
+                        unifiedSaveInFlight = true;
+                        var saveBtn = document.getElementById('btn-unified-save');
+                        if (saveBtn) {
+                            saveBtn.disabled = true;
+                            saveBtn.innerHTML = 'Saving...';
+                        }
+
+                        var opPromise = API.put('/api/admin/leads/' + LEAD_ID, reqData).then(function () {
+                            if (hasStatusChanges) {
+                                return API.put('/api/admin/leads/' + LEAD_ID + '/status', statusData);
+                            }
+                        });
+
+                        opPromise.then(function () {
+                            Toast.ok('Lead details & status saved successfully!');
                             var timeEl = document.getElementById('unified-lead-time');
-                            if (timeEl) timeEl.textContent = 'Status updated just now';
+                            if (timeEl) timeEl.textContent = 'Saved just now';
+                            Modal.close('mod-unified-lead');
                             loadLead();
                         }).catch(function (e) {
-                            Toast.err(e.message || 'Failed to update status');
-                            statusBtns.forEach(function(b) {
-                                b.disabled = false;
-                                b.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg> Update Status';
-                            });
+                            Toast.err((e && e.message) ? e.message : 'Failed to save changes');
+                        }).finally(function () {
+                            unifiedSaveInFlight = false;
+                            if (saveBtn) {
+                                saveBtn.disabled = false;
+                                saveBtn.innerHTML = SAVE_BTN_DEFAULT_HTML;
+                            }
                         });
+                    }
+
+                    function submitStatusChange() {
+                        submitUnifiedSave();
                     }
 
                     // ── Duplicate-mobile popup helpers ──
@@ -1860,81 +1994,7 @@
                     });
 
                     function submitEdit() {
-                        var name = (document.getElementById('el-name').value || '').trim();
-                        var mobile = (document.getElementById('el-mobile').value || '').trim();
-                        var work = (document.getElementById('el-work').value || '').trim();
-                        var state = document.getElementById('el-state').value;
-                        var district = document.getElementById('el-district').value;
-                        var address = (document.getElementById('el-address').value || '').trim();
-
-                        if (!name) {
-                            Toast.err('Customer name is required');
-                            document.getElementById('el-name').focus();
-                            return;
-                        }
-                        if (!mobile || mobile.length !== 10 || !/^\d+$/.test(mobile)) {
-                            Toast.err('Valid 10-digit mobile number is required');
-                            document.getElementById('el-mobile').focus();
-                            return;
-                        }
-                        if (!work) {
-                            Toast.err('Construction work type is required');
-                            document.getElementById('el-work').focus();
-                            return;
-                        }
-                        if (!state) {
-                            Toast.err('Please select a state');
-                            document.getElementById('el-state').focus();
-                            return;
-                        }
-                        if (!district) {
-                            Toast.err('Please select a district');
-                            document.getElementById('el-district').focus();
-                            return;
-                        }
-                        if (!address) {
-                            Toast.err('Address is required');
-                            document.getElementById('el-address').focus();
-                            return;
-                        }
-
-                        var reqData = {
-                            customerName: name,
-                            mobile: mobile,
-                            alternativeMobile: (document.getElementById('el-alt-mobile').value || '').trim(),
-                            constructionWork: work,
-                            budget: (document.getElementById('el-budget').value || '').trim(),
-                            state: state,
-                            district: district,
-                            pincode: (document.getElementById('el-pincode').value || '').trim(),
-                            address: address,
-                            area: (document.getElementById('el-area').value || '').trim(),
-                            source: (document.getElementById('el-source').value || '').trim(),
-                            latitude: document.getElementById('el-lat').value || null,
-                            longitude: document.getElementById('el-lng').value || null
-                        };
-
-                        var saveBtns = document.querySelectorAll('.btn-action-save');
-                        saveBtns.forEach(function(b) { b.disabled = true; b.innerHTML = 'Saving...'; });
-
-                        API.put('/api/admin/leads/' + LEAD_ID, reqData)
-                            .then(function (r) {
-                                Toast.ok('Lead details updated successfully!');
-                                saveBtns.forEach(function(b) {
-                                    b.disabled = false;
-                                    b.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg> Save Lead Details';
-                                });
-                                var timeEl = document.getElementById('unified-lead-time');
-                                if (timeEl) timeEl.textContent = 'Updated just now';
-                                loadLead();
-                            })
-                            .catch(function (e) {
-                                Toast.err(e.message || 'Failed to update lead');
-                                saveBtns.forEach(function(b) {
-                                    b.disabled = false;
-                                    b.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg> Save Lead Details';
-                                });
-                            });
+                        submitUnifiedSave();
                     }
 
                     // Map Logic for On-Page Edit

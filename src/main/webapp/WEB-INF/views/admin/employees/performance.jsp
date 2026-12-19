@@ -75,8 +75,8 @@
 
         .stats-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-            gap: 20px;
+            grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+            gap: 14px;
             margin-bottom: 24px;
         }
 
@@ -251,6 +251,34 @@
                         </div>
                     </div>
                     <div class="perf-card">
+                        <div class="perf-card-icon" style="background:#e0f2fe;color:#0284c7">&#9989;</div>
+                        <div class="perf-card-info">
+                            <div class="perf-card-value" id="card-reminders-cleared">0</div>
+                            <div class="perf-card-label">Reminders Cleared</div>
+                        </div>
+                    </div>
+                    <div class="perf-card">
+                        <div class="perf-card-icon" style="background:#fee2e2;color:#dc2626">&#128683;</div>
+                        <div class="perf-card-info">
+                            <div class="perf-card-value" id="card-not-interested">0</div>
+                            <div class="perf-card-label">Not Interested</div>
+                        </div>
+                    </div>
+                    <div class="perf-card">
+                        <div class="perf-card-icon" style="background:#f3e8ff;color:#7c3aed">&#128119;</div>
+                        <div class="perf-card-info">
+                            <div class="perf-card-value" id="card-work-started">0</div>
+                            <div class="perf-card-label">Work Started</div>
+                        </div>
+                    </div>
+                    <div class="perf-card">
+                        <div class="perf-card-icon" style="background:#ecfdf5;color:#059669">&#127959;</div>
+                        <div class="perf-card-info">
+                            <div class="perf-card-value" id="card-site-final">0</div>
+                            <div class="perf-card-label">Site Final</div>
+                        </div>
+                    </div>
+                    <div class="perf-card">
                         <div class="perf-card-icon" style="background:#fce7f3;color:#db2777">&#127919;</div>
                         <div class="perf-card-info">
                             <div class="perf-card-value" id="card-total-actions">0</div>
@@ -276,12 +304,16 @@
                                         <th>Created</th>
                                         <th>Updates</th>
                                         <th>Assigned</th>
+                                        <th>Reminders Cleared</th>
+                                        <th>Not Interested</th>
+                                        <th>Work Started</th>
+                                        <th>Site Final</th>
                                         <th style="text-align:right">Total</th>
                                     </tr>
                                 </thead>
                                 <tbody id="performance-tbody">
                                     <tr>
-                                        <td colspan="7" class="spin-wrap">
+                                        <td colspan="11" class="spin-wrap">
                                             <div class="spin"></div>&nbsp; Loading metrics...
                                         </td>
                                     </tr>
@@ -362,7 +394,7 @@
 
         function loadPerformanceData() {
             var tbody = document.getElementById('performance-tbody');
-            tbody.innerHTML = '<tr><td colspan="7" class="spin-wrap"><div class="spin"></div>&nbsp; Loading metrics...</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="9" class="spin-wrap"><div class="spin"></div>&nbsp; Loading metrics...</td></tr>';
 
             var url = (window.CONTEXT_PATH || '') + '/api/admin/employees/performance?range=' + currentRange;
             if (currentRange === 'custom') {
@@ -375,7 +407,7 @@
                 allData = r.data || [];
                 renderDashboard();
             }).catch(function (e) {
-                tbody.innerHTML = '<tr><td colspan="7" class="empty">Error loading data: ' + esc(e.message) + '</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="9" class="empty">Error loading data: ' + esc(e.message) + '</td></tr>';
             });
         }
 
@@ -389,18 +421,30 @@
             var cumulativeLeadsCreated = 0;
             var cumulativeStatusUpdates = 0;
             var cumulativeLeadsAssigned = 0;
+            var cumulativeRemindersCleared = 0;
+            var cumulativeNotInterested = 0;
+            var cumulativeWorkStarted = 0;
+            var cumulativeSiteFinal = 0;
             var cumulativeTotalActions = 0;
 
             allData.forEach(function (e) {
-                cumulativeLeadsCreated += e.leadsCreated;
-                cumulativeStatusUpdates += e.statusUpdates;
-                cumulativeLeadsAssigned += e.leadsAssigned;
-                cumulativeTotalActions += e.totalActions;
+                cumulativeLeadsCreated += e.leadsCreated || 0;
+                cumulativeStatusUpdates += e.statusUpdates || 0;
+                cumulativeLeadsAssigned += e.leadsAssigned || 0;
+                cumulativeRemindersCleared += e.remindersCleared || 0;
+                cumulativeNotInterested += e.notInterestedCount || 0;
+                cumulativeWorkStarted += (e.workStartedCount != null ? e.workStartedCount : e.siteWorkStartCount) || 0;
+                cumulativeSiteFinal += e.siteFinalCount || 0;
+                cumulativeTotalActions += e.totalActions || 0;
             });
 
             document.getElementById('card-leads-created').textContent = cumulativeLeadsCreated;
             document.getElementById('card-status-updates').textContent = cumulativeStatusUpdates;
             document.getElementById('card-leads-assigned').textContent = cumulativeLeadsAssigned;
+            document.getElementById('card-reminders-cleared').textContent = cumulativeRemindersCleared;
+            document.getElementById('card-not-interested').textContent = cumulativeNotInterested;
+            document.getElementById('card-work-started').textContent = cumulativeWorkStarted;
+            document.getElementById('card-site-final').textContent = cumulativeSiteFinal;
             document.getElementById('card-total-actions').textContent = cumulativeTotalActions;
         }
 
@@ -409,7 +453,7 @@
             document.getElementById('employee-count-badge').textContent = dataList.length;
 
             if (dataList.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="7" class="empty">No employee actions found in this range.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="11" class="empty">No employee actions found in this range.</td></tr>';
                 return;
             }
 
@@ -430,6 +474,10 @@
                 else if (idx === 1) { rankStr = '🥈'; rankColor = '#94a3b8'; }
                 else if (idx === 2) { rankStr = '🥉'; rankColor = '#b45309'; }
 
+                var niCount = e.notInterestedCount || 0;
+                var wsCount = (e.workStartedCount != null ? e.workStartedCount : e.siteWorkStartCount) || 0;
+                var sfCount = e.siteFinalCount || 0;
+
                 html += '<tr>'
                     + '<td style="font-weight:700;font-size:14px;color:' + rankColor + '">' + rankStr + '</td>'
                     + '<td>'
@@ -442,11 +490,15 @@
                     + '  </div>'
                     + '</td>'
                     + '<td>' + badgeHtml(e.role) + '</td>'
-                    + '<td>' + e.leadsCreated + '</td>'
-                    + '<td>' + e.statusUpdates + '</td>'
-                    + '<td>' + e.leadsAssigned + '</td>'
+                    + '<td>' + (e.leadsCreated || 0) + '</td>'
+                    + '<td>' + (e.statusUpdates || 0) + '</td>'
+                    + '<td>' + (e.leadsAssigned || 0) + '</td>'
+                    + '<td><span style="font-weight:600;color:#0284c7;">' + (e.remindersCleared || 0) + '</span></td>'
+                    + '<td><strong style="color:#dc2626;">' + niCount + '</strong></td>'
+                    + '<td><strong style="color:#7c3aed;">' + wsCount + '</strong></td>'
+                    + '<td><strong style="color:#059669;">' + sfCount + '</strong></td>'
                     + '<td style="text-align:right; font-weight:700">'
-                    + '  <div>' + e.totalActions + '</div>'
+                    + '  <div>' + (e.totalActions || 0) + '</div>'
                     + '  <div class="rank-bar-wrap">'
                     + '    <div class="rank-bar" style="width:' + widthPercent + '%; background:' + color + '"></div>'
                     + '  </div>'

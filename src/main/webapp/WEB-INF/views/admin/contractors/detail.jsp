@@ -1226,7 +1226,7 @@
                 </div>
                 <div class="modal-ft">
                     <button class="btn btn-outline" onclick="Modal.close('mod-edit')">Cancel</button>
-                    <button class="btn btn-primary" onclick="submitEdit()">Save Changes</button>
+                    <button class="btn btn-primary" id="btn-save-edit" onclick="submitEdit()">Save Changes</button>
                     </div>
                     </div>
                     </div>
@@ -1371,7 +1371,7 @@
                             </div>
                             <div class="modal-ft">
                                 <button class="btn btn-outline" onclick="Modal.close('mod-contractor-info')">Cancel</button>
-                                <button class="btn btn-primary" onclick="submitContractorInfoEdit()">Save Changes</button>
+                                <button class="btn btn-primary" id="btn-save-contractor-info" onclick="submitContractorInfoEdit()">Save Changes</button>
                             </div>
                         </div>
                     </div>
@@ -2180,8 +2180,8 @@
                                 document.getElementById('ed-assign').value = todayStr;
 
                                 if (isUserAction) {
-                                    var startDateStr = todayStr;
-                                    if (currentContractor && currentContractor.subscriptionActive && currentContractor.subscriptionExpiry) {
+                                    var startDateStr = (document.getElementById('ed-start').value || '').trim() || todayStr;
+                                    if (currentContractor && currentContractor.subscriptionActive && currentContractor.subscriptionExpiry && !document.getElementById('ed-start').value) {
                                         startDateStr = currentContractor.subscriptionExpiry;
                                     }
 
@@ -2255,15 +2255,17 @@
                                 document.getElementById('ed-amount').value = finalAmt;
                             }
 
+                            var editModalInFlight = false;
                             function openEditModal() {
                                 if (!currentContractor) return;
-                                document.getElementById('ed-grade').value = currentContractor.grade || 1;
+                                var currGrade = (currentContractor.grade != null && currentContractor.grade !== '') ? Number(currentContractor.grade) : 0;
+                                document.getElementById('ed-grade').value = String(isNaN(currGrade) ? 0 : currGrade);
 
                                 var sel = document.getElementById('ed-package');
                                 sel.innerHTML = '<option value="">Fetching packages...</option>';
 
-                                getPackages(currentContractor.state, currentContractor.district, function (packages) {
-                                    availablePackages = packages;
+                                getPackages(currentContractor.state || '', currentContractor.district || '', function (packages) {
+                                    availablePackages = packages || [];
                                     sel.innerHTML = '<option value="">Select Package</option>';
 
                                     var oFree = document.createElement('option');
@@ -2282,13 +2284,14 @@
 
                                     var datesRow = document.getElementById('ed-dates-row');
                                     var detailsRow = document.getElementById('ed-pkg-details-row');
-                                    datesRow.style.display = 'grid';
-                                    detailsRow.style.display = 'grid';
+                                    var hasExistingPlan = !!(currentContractor.packagePlan || currentContractor.subscriptionExpiry || currentContractor.subscriptionStart);
+                                    datesRow.style.display = hasExistingPlan ? 'grid' : 'none';
+                                    detailsRow.style.display = hasExistingPlan ? 'grid' : 'none';
 
                                     var todayStr = new Date().toISOString().split('T')[0];
                                     document.getElementById('ed-assign').value = todayStr;
-                                    document.getElementById('ed-start').value = currentContractor.subscriptionStart || todayStr;
-                                    document.getElementById('ed-expiry').value = currentContractor.subscriptionExpiry || todayStr;
+                                    document.getElementById('ed-start').value = currentContractor.subscriptionStart || '';
+                                    document.getElementById('ed-expiry').value = currentContractor.subscriptionExpiry || '';
 
                                     var matchedPkg = null;
                                     if (currentContractor.packageId) {
@@ -2300,50 +2303,73 @@
 
                                     if (matchedPkg) {
                                         sel.value = matchedPkg.id;
-                                        document.getElementById('ed-base-price').value = matchedPkg.price || 0;
+                                        document.getElementById('ed-base-price').value = matchedPkg.price != null ? matchedPkg.price : (currentContractor.packageAmount || 0);
                                         document.getElementById('ed-discount').value = currentContractor.packageDiscount != null ? currentContractor.packageDiscount : (matchedPkg.discount || 0);
                                         document.getElementById('ed-gst').value = currentContractor.packageGst != null ? currentContractor.packageGst : (matchedPkg.gst || 0);
                                         document.getElementById('ed-amount').value = currentContractor.packageAmount != null ? currentContractor.packageAmount : (matchedPkg.price || 0);
                                     } else if (currentContractor.packagePlan === 'FREE_5YEAR') {
                                         sel.value = 'FREE_5YEAR_MANUAL';
                                         document.getElementById('ed-base-price').value = 0;
-                                        document.getElementById('ed-discount').value = 0;
-                                        document.getElementById('ed-gst').value = 0;
-                                        document.getElementById('ed-amount').value = 0;
+                                        document.getElementById('ed-discount').value = currentContractor.packageDiscount != null ? currentContractor.packageDiscount : 0;
+                                        document.getElementById('ed-gst').value = currentContractor.packageGst != null ? currentContractor.packageGst : 0;
+                                        document.getElementById('ed-amount').value = currentContractor.packageAmount != null ? currentContractor.packageAmount : 0;
+                                    } else if (currentContractor.packagePlan) {
+                                        var oExisting = document.createElement('option');
+                                        oExisting.value = '__EXISTING__';
+                                        oExisting.textContent = (currentContractor.packageName || currentContractor.packagePlan) + ' (Current)';
+                                        sel.appendChild(oExisting);
+                                        sel.value = '__EXISTING__';
+                                        document.getElementById('ed-base-price').value = currentContractor.packageAmount != null ? currentContractor.packageAmount : 0;
+                                        document.getElementById('ed-discount').value = currentContractor.packageDiscount != null ? currentContractor.packageDiscount : 0;
+                                        document.getElementById('ed-gst').value = currentContractor.packageGst != null ? currentContractor.packageGst : 0;
+                                        document.getElementById('ed-amount').value = currentContractor.packageAmount != null ? currentContractor.packageAmount : 0;
                                     } else {
                                         sel.value = '';
                                         document.getElementById('ed-base-price').value = 0;
-                                        document.getElementById('ed-discount').value = 0;
-                                        document.getElementById('ed-gst').value = 0;
-                                        document.getElementById('ed-amount').value = currentContractor.packageAmount || 0;
+                                        document.getElementById('ed-discount').value = currentContractor.packageDiscount != null ? currentContractor.packageDiscount : 0;
+                                        document.getElementById('ed-gst').value = currentContractor.packageGst != null ? currentContractor.packageGst : 0;
+                                        document.getElementById('ed-amount').value = currentContractor.packageAmount != null ? currentContractor.packageAmount : 0;
                                     }
+
+                                    window._origEditState = {
+                                        grade: isNaN(currGrade) ? 0 : currGrade,
+                                        pkgVal: sel.value || '',
+                                        amount: parseInt(document.getElementById('ed-amount').value, 10) || 0,
+                                        discount: parseFloat(document.getElementById('ed-discount').value) || 0,
+                                        gst: parseFloat(document.getElementById('ed-gst').value) || 0,
+                                        start: document.getElementById('ed-start').value || '',
+                                        expiry: document.getElementById('ed-expiry').value || ''
+                                    };
 
                                     Modal.open('mod-edit');
                                 });
                             }
 
                             function submitEdit() {
-                                var grade = document.getElementById('ed-grade').value;
-                                var pkgVal = document.getElementById('ed-package').value;
+                                if (editModalInFlight) return;
 
-                                var gradeChanged = parseInt(grade) !== currentContractor.grade;
+                                var gradeRaw = document.getElementById('ed-grade').value;
+                                var parsedGrade = parseInt(gradeRaw, 10);
+                                var origGrade = (window._origEditState && window._origEditState.grade != null)
+                                    ? window._origEditState.grade
+                                    : (currentContractor.grade != null ? Number(currentContractor.grade) : 0);
+                                var gradeChanged = !isNaN(parsedGrade) && parsedGrade !== origGrade;
 
-                                var amountVal = parseInt(document.getElementById('ed-amount').value) || 0;
+                                var pkgVal = document.getElementById('ed-package').value || '';
+                                var amountVal = parseInt(document.getElementById('ed-amount').value, 10) || 0;
                                 var discountVal = parseFloat(document.getElementById('ed-discount').value) || 0;
                                 var gstVal = parseFloat(document.getElementById('ed-gst').value) || 0;
 
-                                var origAmount = currentContractor.packageAmount || 0;
-                                var origDiscount = currentContractor.packageDiscount || 0;
-                                var origGst = currentContractor.packageGst || 0;
+                                var origAmount = (window._origEditState ? window._origEditState.amount : (currentContractor.packageAmount || 0));
+                                var origDiscount = (window._origEditState ? window._origEditState.discount : (currentContractor.packageDiscount || 0));
+                                var origGst = (window._origEditState ? window._origEditState.gst : (currentContractor.packageGst || 0));
 
-                                var planDetailsChanged = origAmount !== amountVal ||
-                                    origDiscount !== discountVal ||
-                                    origGst !== gstVal;
+                                var planDetailsChanged = (origAmount !== amountVal) || (origDiscount !== discountVal) || (origGst !== gstVal);
 
-                                var inputStart = document.getElementById('ed-start').value;
-                                var inputExpiry = document.getElementById('ed-expiry').value;
-                                var origStart = currentContractor.subscriptionStart || '';
-                                var origExpiry = currentContractor.subscriptionExpiry || '';
+                                var inputStart = document.getElementById('ed-start').value || '';
+                                var inputExpiry = document.getElementById('ed-expiry').value || '';
+                                var origStart = (window._origEditState ? window._origEditState.start : (currentContractor.subscriptionStart || ''));
+                                var origExpiry = (window._origEditState ? window._origEditState.expiry : (currentContractor.subscriptionExpiry || ''));
 
                                 var datesChanged = (inputStart !== origStart) || (inputExpiry !== origExpiry);
 
@@ -2357,6 +2383,9 @@
                                 if (pkgVal === 'FREE_5YEAR_MANUAL') {
                                     plan = 'FREE_5YEAR';
                                     pkgId = null;
+                                } else if (pkgVal === '__EXISTING__') {
+                                    pkgId = currentContractor.packageId || null;
+                                    plan = currentContractor.packagePlan || null;
                                 } else if (p) {
                                     pkgId = p.id;
                                     plan = p.planType;
@@ -2364,19 +2393,16 @@
                                     pkgId = currentContractor.packageId;
                                 }
 
-                                var planChanged = false;
-                                if (pkgVal === 'FREE_5YEAR_MANUAL') {
-                                    planChanged = (currentContractor.packagePlan !== 'FREE_5YEAR');
-                                } else if (p) {
-                                    planChanged = (currentContractor.packageId != pkgId) || (currentContractor.packagePlan !== p.planType);
-                                }
+                                var origPkgVal = window._origEditState ? window._origEditState.pkgVal : '';
+                                var planChanged = (pkgVal !== origPkgVal);
 
                                 if (!gradeChanged && !planChanged && !planDetailsChanged && !datesChanged) {
                                     Modal.close('mod-edit');
                                     return;
                                 }
 
-                                if (datesChanged || planChanged || planDetailsChanged) {
+                                var subChanged = datesChanged || planChanged || planDetailsChanged;
+                                if (subChanged) {
                                     if (!inputStart || !inputExpiry) {
                                         Toast.warn('Please provide valid Start and Expiry dates');
                                         return;
@@ -2395,12 +2421,12 @@
 
                                 if (gradeChanged) {
                                     promises.push(API.put('/api/admin/contractors/' + C_ID + '/grade', {
-                                        grade: parseInt(grade),
+                                        grade: parsedGrade,
                                         reason: 'Admin update'
                                     }));
                                 }
 
-                                if (datesChanged || planChanged || planDetailsChanged) {
+                                if (subChanged) {
                                     var body = {
                                         plan: plan,
                                         amount: amountVal,
@@ -2408,16 +2434,17 @@
                                         gst: gstVal,
                                         startDate: inputStart,
                                         expiryDate: inputExpiry,
-                                        paymentReference: 'Admin update'
+                                        paymentReference: 'Admin update',
+                                        packageId: pkgId || null
                                     };
-
-                                    if (pkgId) {
-                                        body.packageId = pkgId;
-                                    } else {
-                                        body.packageId = null;
-                                    }
-
                                     promises.push(API.put('/api/admin/contractors/' + C_ID + '/subscription', body));
+                                }
+
+                                editModalInFlight = true;
+                                var saveBtn = document.getElementById('btn-save-edit');
+                                if (saveBtn) {
+                                    saveBtn.disabled = true;
+                                    saveBtn.textContent = 'Saving...';
                                 }
 
                                 Promise.all(promises).then(function () {
@@ -2429,6 +2456,12 @@
                                     }
                                 }).catch(function (e) {
                                     Toast.err(e.message || 'Failed to update profile');
+                                }).finally(function () {
+                                    editModalInFlight = false;
+                                    if (saveBtn) {
+                                        saveBtn.disabled = false;
+                                        saveBtn.textContent = 'Save Changes';
+                                    }
                                 });
                             }
 
@@ -2438,6 +2471,7 @@
                                     .catch(function () { callback([]); });
                             }
 
+                            var _ecLocationSyncInProgress = false;
                             function openContractorInfoModal() {
                                 if (!currentContractor) return;
                                 isManualCoords = false;
@@ -2447,14 +2481,21 @@
                                 document.getElementById('ec-altmobile').value = currentContractor.altMobile || '';
                                 document.getElementById('ec-email').value = currentContractor.email || '';
                                 document.getElementById('ec-gst').value = currentContractor.gstNumber || '';
-                                document.getElementById('ec-exp').value = currentContractor.experienceYears || 0;
+                                document.getElementById('ec-exp').value = (currentContractor.experienceYears != null) ? currentContractor.experienceYears : '';
                                 document.getElementById('ec-cats').value = currentContractor.workCategories || '';
-                                document.getElementById('ec-pattern').value = currentContractor.workingPattern || '';
+                                setSelectOptionSafe(document.getElementById('ec-pattern'), currentContractor.workingPattern || '');
                                 document.getElementById('ec-pin').value = currentContractor.pincode || '';
                                 document.getElementById('ec-area').value = currentContractor.area || '';
+                                // Set immediate state/district fallback before async lookup finishes so quick Save never blanks them
+                                if (currentContractor.state) {
+                                    setSelectOptionSafe(document.getElementById('ec-state'), currentContractor.state);
+                                }
+                                if (currentContractor.district) {
+                                    setSelectOptionSafe(document.getElementById('ec-district'), currentContractor.district);
+                                }
                                 setSelectedStateAndDistrict(currentContractor.state || '', currentContractor.district || '');
-                                document.getElementById('ec-lat').value = currentContractor.latitude || '';
-                                document.getElementById('ec-lng').value = currentContractor.longitude || '';
+                                document.getElementById('ec-lat').value = currentContractor.latitude != null ? currentContractor.latitude : '';
+                                document.getElementById('ec-lng').value = currentContractor.longitude != null ? currentContractor.longitude : '';
                                 document.getElementById('ec-spins').value = currentContractor.servicePincodes || '';
                                 // Populate service districts chip-picker
                                 var sdVal = currentContractor.serviceDistricts || '';
@@ -2487,6 +2528,20 @@
                                 var district = document.getElementById('ec-district').value.trim();
                                 var state = document.getElementById('ec-state').value.trim();
                                 var pincode = document.getElementById('ec-pin').value.trim();
+
+                                // Preserve existing GPS coordinates if neither address nor location changed
+                                var hasExistingCoords = !!(document.getElementById('ec-lat').value && document.getElementById('ec-lng').value);
+                                if (hasExistingCoords && currentContractor) {
+                                    var sameAddr = (office === (currentContractor.officeAddress || '').trim())
+                                        && (home === (currentContractor.homeAddress || '').trim())
+                                        && (landmark === (currentContractor.landmark || '').trim())
+                                        && (district === (currentContractor.district || '').trim())
+                                        && (state === (currentContractor.state || '').trim())
+                                        && (pincode === (currentContractor.pincode || '').trim());
+                                    if (sameAddr) {
+                                        return;
+                                    }
+                                }
 
                                 var mainAddr = '';
                                 if (office) {
@@ -2619,60 +2674,69 @@
                             }
 
                             function setSelectedStateAndDistrict(stateName, districtName) {
-                                var stateSel = document.getElementById('ec-state');
-                                var foundState = false;
-                                for (var i = 0; i < stateSel.options.length; i++) {
-                                    var opt = stateSel.options[i];
-                                    if (opt.value && opt.value.toLowerCase().trim() === stateName.toLowerCase().trim()) {
-                                        stateSel.selectedIndex = i;
-                                        foundState = true;
-                                        break;
-                                    }
-                                }
-
-                                if (!foundState && stateName) {
-                                    var o = document.createElement('option');
-                                    o.value = stateName;
-                                    o.textContent = stateName;
-                                    stateSel.appendChild(o);
-                                    stateSel.value = stateName;
-                                }
-
-                                onStateChange(function () {
-                                    if (districtName) {
-                                        var distSel = document.getElementById('ec-district');
-                                        var cleanTarget = districtName.replace(/\s+(division|urban|rural|tahsil|tehsil|taluka|district)$/i, '').trim().toLowerCase();
-                                        var foundDist = false;
-                                        // 1. Exact match
-                                        for (var j = 0; j < distSel.options.length; j++) {
-                                            var opt = distSel.options[j];
-                                            if (opt.value && opt.value.toLowerCase().trim() === cleanTarget) {
-                                                distSel.selectedIndex = j;
-                                                foundDist = true;
-                                                break;
-                                            }
+                                var applySelection = function () {
+                                    var stateSel = document.getElementById('ec-state');
+                                    var foundState = false;
+                                    for (var i = 0; i < stateSel.options.length; i++) {
+                                        var opt = stateSel.options[i];
+                                        if (opt.value && stateName && opt.value.toLowerCase().trim() === stateName.toLowerCase().trim()) {
+                                            stateSel.selectedIndex = i;
+                                            foundState = true;
+                                            break;
                                         }
-                                        // 2. Partial match fallback (e.g. "Nagpur" in "Nagpur Urban")
-                                        if (!foundDist) {
-                                            for (var k = 0; k < distSel.options.length; k++) {
-                                                var optVal = (distSel.options[k].value || '').toLowerCase().trim();
-                                                if (optVal && (optVal.includes(cleanTarget) || cleanTarget.includes(optVal))) {
-                                                    distSel.selectedIndex = k;
+                                    }
+
+                                    if (!foundState && stateName) {
+                                        var o = document.createElement('option');
+                                        o.value = stateName;
+                                        o.textContent = stateName;
+                                        stateSel.appendChild(o);
+                                        stateSel.value = stateName;
+                                    }
+
+                                    var distSelPrev = document.getElementById('ec-district');
+                                    var fallbackDist = districtName || (distSelPrev ? distSelPrev.value : '');
+                                    _ecLocationSyncInProgress = true;
+                                    onStateChange(function () {
+                                        _ecLocationSyncInProgress = false;
+                                        if (fallbackDist) {
+                                            var distSel = document.getElementById('ec-district');
+                                            var cleanTarget = fallbackDist.replace(/\s+(division|urban|rural|tahsil|tehsil|taluka|district)$/i, '').trim().toLowerCase();
+                                            var foundDist = false;
+                                            for (var j = 0; j < distSel.options.length; j++) {
+                                                var opt = distSel.options[j];
+                                                if (opt.value && opt.value.toLowerCase().trim() === cleanTarget) {
+                                                    distSel.selectedIndex = j;
                                                     foundDist = true;
                                                     break;
                                                 }
                                             }
+                                            if (!foundDist) {
+                                                for (var k = 0; k < distSel.options.length; k++) {
+                                                    var optVal = (distSel.options[k].value || '').toLowerCase().trim();
+                                                    if (optVal && (optVal.includes(cleanTarget) || cleanTarget.includes(optVal))) {
+                                                        distSel.selectedIndex = k;
+                                                        foundDist = true;
+                                                        break;
+                                                    }
+                                                }
+                                            }
+                                            if (!foundDist && fallbackDist) {
+                                                var o = document.createElement('option');
+                                                o.value = fallbackDist;
+                                                o.textContent = fallbackDist;
+                                                distSel.appendChild(o);
+                                                distSel.value = fallbackDist;
+                                            }
                                         }
-                                        // 3. Fallback only if no matching district exists in the state
-                                        if (!foundDist && districtName) {
-                                            var o = document.createElement('option');
-                                            o.value = districtName;
-                                            o.textContent = districtName;
-                                            distSel.appendChild(o);
-                                            distSel.value = districtName;
-                                        }
-                                    }
-                                });
+                                    });
+                                };
+
+                                if (allStates && allStates.length > 0) {
+                                    applySelection();
+                                } else {
+                                    loadStatesList(applySelection);
+                                }
                             }
 
                             function setupAddressAutocomplete(inputId, suggestionsId, fieldType) {
@@ -2684,9 +2748,13 @@
                                     clearTimeout(debounceTimer);
                                     var query = this.value.trim();
 
-                                    // Clear coordinates since address was modified manually
-                                    document.getElementById('ec-lat').value = '';
-                                    document.getElementById('ec-lng').value = '';
+                                    // Clear coordinates only if both addresses become empty (do not wipe GPS on minor typos)
+                                    var hVal = (document.getElementById('ec-home').value || '').trim();
+                                    var oVal = (document.getElementById('ec-office').value || '').trim();
+                                    if (!hVal && !oVal) {
+                                        document.getElementById('ec-lat').value = '';
+                                        document.getElementById('ec-lng').value = '';
+                                    }
 
                                     if (query.length < 3) {
                                         suggestionsBox.style.display = 'none';
@@ -2903,7 +2971,10 @@
                                 return /^[\x00-\x7F]*$/.test(str);
                             }
 
+                            var contractorInfoInFlight = false;
                             function submitContractorInfoEdit() {
+                                if (contractorInfoInFlight) return;
+                                var expRaw = (document.getElementById('ec-exp').value || '').trim();
                                 var payload = {
                                     contractorName: document.getElementById('ec-name').value.trim(),
                                     firmName: document.getElementById('ec-firm').value.trim(),
@@ -2911,7 +2982,7 @@
                                     altMobile: document.getElementById('ec-altmobile').value.trim(),
                                     email: document.getElementById('ec-email').value.trim(),
                                     gstNumber: document.getElementById('ec-gst').value.trim(),
-                                    experienceYears: parseInt(document.getElementById('ec-exp').value) || 0,
+                                    experienceYears: expRaw !== '' ? (parseInt(expRaw, 10) || 0) : null,
                                     workCategories: document.getElementById('ec-cats').value.trim(),
                                     workingPattern: document.getElementById('ec-pattern').value,
                                     pincode: document.getElementById('ec-pin').value.trim(),
@@ -3033,6 +3104,12 @@
                             }
 
                             function saveContractorPayload(payload) {
+                                contractorInfoInFlight = true;
+                                var saveBtn = document.getElementById('btn-save-contractor-info');
+                                if (saveBtn) {
+                                    saveBtn.disabled = true;
+                                    saveBtn.textContent = 'Saving...';
+                                }
                                 API.put('/api/admin/contractors/' + C_ID, payload)
                                     .then(function () {
                                         uploadContractorDocuments(function () {
@@ -3041,7 +3118,14 @@
                                             setTimeout(function () { location.reload(); }, 800);
                                         });
                                     })
-                                    .catch(function (e) { Toast.err(e.message); });
+                                    .catch(function (e) { Toast.err(e.message); })
+                                    .finally(function () {
+                                        contractorInfoInFlight = false;
+                                        if (saveBtn) {
+                                            saveBtn.disabled = false;
+                                            saveBtn.textContent = 'Save Changes';
+                                        }
+                                    });
                             }
 
                             // ── Service Districts Chip-Picker for Edit Modal (max 2) ────────────

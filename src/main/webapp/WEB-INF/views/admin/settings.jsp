@@ -246,6 +246,38 @@
                                     </div>
                                     <div
                                         style="background: #f8fafc; padding: 24px; border-radius: 12px; border: 1px solid #f1f5f9; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.02);">
+                                        <div style="font-size: 32px; font-weight: 850; color: #0284c7;"
+                                            id="my-p-reminders-cleared">0</div>
+                                        <div class="muted xsmall"
+                                            style="font-weight: 600; text-transform: uppercase; margin-top: 6px; color: var(--text-light); font-size: 11px;">
+                                            Reminders Cleared</div>
+                                    </div>
+                                    <div
+                                        style="background: #f8fafc; padding: 24px; border-radius: 12px; border: 1px solid #f1f5f9; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.02);">
+                                        <div style="font-size: 32px; font-weight: 850; color: #dc2626;"
+                                            id="my-p-not-interested">0</div>
+                                        <div class="muted xsmall"
+                                            style="font-weight: 600; text-transform: uppercase; margin-top: 6px; color: var(--text-light); font-size: 11px;">
+                                            Not Interested</div>
+                                    </div>
+                                    <div
+                                        style="background: #f8fafc; padding: 24px; border-radius: 12px; border: 1px solid #f1f5f9; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.02);">
+                                        <div style="font-size: 32px; font-weight: 850; color: #7c3aed;"
+                                            id="my-p-work-started">0</div>
+                                        <div class="muted xsmall"
+                                            style="font-weight: 600; text-transform: uppercase; margin-top: 6px; color: var(--text-light); font-size: 11px;">
+                                            Work Started</div>
+                                    </div>
+                                    <div
+                                        style="background: #f8fafc; padding: 24px; border-radius: 12px; border: 1px solid #f1f5f9; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.02);">
+                                        <div style="font-size: 32px; font-weight: 850; color: #059669;"
+                                            id="my-p-site-final">0</div>
+                                        <div class="muted xsmall"
+                                            style="font-weight: 600; text-transform: uppercase; margin-top: 6px; color: var(--text-light); font-size: 11px;">
+                                            Site Final</div>
+                                    </div>
+                                    <div
+                                        style="background: #f8fafc; padding: 24px; border-radius: 12px; border: 1px solid #f1f5f9; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.02);">
                                         <div style="font-size: 32px; font-weight: 850; color: #db2777;" id="my-p-total">
                                             0</div>
                                         <div class="muted xsmall"
@@ -466,6 +498,10 @@
                         document.getElementById('my-p-created').textContent = p.leadsCreated || 0;
                         document.getElementById('my-p-updates').textContent = p.statusUpdates || 0;
                         document.getElementById('my-p-assigned').textContent = p.leadsAssigned || 0;
+                        document.getElementById('my-p-reminders-cleared').textContent = p.remindersCleared || 0;
+                        document.getElementById('my-p-not-interested').textContent = p.notInterestedCount || 0;
+                        document.getElementById('my-p-work-started').textContent = (p.workStartedCount != null ? p.workStartedCount : p.siteWorkStartCount) || 0;
+                        document.getElementById('my-p-site-final').textContent = p.siteFinalCount || 0;
                         document.getElementById('my-p-total').textContent = p.totalActions || 0;
 
                         // Optionally load team ranks to find standing

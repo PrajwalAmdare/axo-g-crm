@@ -126,7 +126,7 @@ public final class LeadExcelExporter {
                     dashIfBlank(l.getAddress()),
                     dashIfBlank(l.getConstructionWork()),
                     dashIfBlank(l.getWorkArea()),
-                    dashIfBlank(l.getWorkDate()),
+                    dashIfBlank(WorkDateNormalizer.normalizeLenient(l.getWorkDate())),
                     dashIfBlank(l.getBudget()),
                     dashIfBlank(l.getAssignedEmployeeName()),
                     l.getTotalContractorsSent() != null ? l.getTotalContractorsSent() : 0L,
