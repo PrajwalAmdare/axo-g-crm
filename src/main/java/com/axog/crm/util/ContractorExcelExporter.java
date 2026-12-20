@@ -43,32 +43,21 @@ public final class ContractorExcelExporter {
             3000, 4600, 4600
     };
 
+    private static final String[] EMAIL_HEADERS = {
+            "Sr. No.", "Email ID", "Contractor Name", "Firm Name",
+            "Mobile", "State", "District", "Status"
+    };
+
+    private static final int[] EMAIL_COL_WIDTHS = {
+            2600, 7600, 6200, 6200, 3800, 4200, 4200, 4800
+    };
+
     private ContractorExcelExporter() {
     }
 
     public static byte[] export(List<ContractorResponse> contractors) {
         try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            Sheet sheet = wb.createSheet("Contractors");
-            sheet.createFreezePane(0, 1);
-
-            CellStyle headerStyle = wb.createCellStyle();
-            Font headerFont = wb.createFont();
-            headerFont.setBold(true);
-            headerFont.setColor(IndexedColors.WHITE.getIndex());
-            headerStyle.setFont(headerFont);
-            headerStyle.setFillForegroundColor(IndexedColors.INDIGO.getIndex());
-            headerStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-            headerStyle.setAlignment(HorizontalAlignment.CENTER);
-            headerStyle.setVerticalAlignment(VerticalAlignment.CENTER);
-
-            Row headerRow = sheet.createRow(0);
-            headerRow.setHeightInPoints(24);
-            for (int i = 0; i < HEADERS.length; i++) {
-                Cell cell = headerRow.createCell(i);
-                cell.setCellValue(HEADERS[i]);
-                cell.setCellStyle(headerStyle);
-                sheet.setColumnWidth(i, COL_WIDTHS[i]);
-            }
+            Sheet sheet = createStyledSheet(wb, "Contractors", HEADERS, COL_WIDTHS);
 
             int rowIdx = 1;
             if (contractors != null) {
@@ -86,6 +75,65 @@ public final class ContractorExcelExporter {
         } catch (IOException e) {
             throw new IllegalStateException("Failed to generate contractor Excel export", e);
         }
+    }
+
+    /** Generates a dedicated Excel sheet listing contractor email IDs with summary details. */
+    public static byte[] exportEmails(List<ContractorResponse> contractors) {
+        try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Sheet sheet = createStyledSheet(wb, "Contractor Emails", EMAIL_HEADERS, EMAIL_COL_WIDTHS);
+
+            int rowIdx = 1;
+            if (contractors != null) {
+                for (ContractorResponse r : contractors) {
+                    Row row = sheet.createRow(rowIdx);
+                    Object[] vals = {
+                            rowIdx,
+                            str(r.getEmail()),
+                            str(r.getContractorName()),
+                            str(r.getFirmName()),
+                            str(r.getMobile()),
+                            str(r.getState()),
+                            str(r.getDistrict()),
+                            r.getStatus() != null ? r.getStatus().name() : ""
+                    };
+                    writeRowCells(row, vals);
+                    rowIdx++;
+                }
+            }
+
+            int lastRow = Math.max(0, rowIdx - 1);
+            sheet.setAutoFilter(new CellRangeAddress(0, lastRow, 0, EMAIL_HEADERS.length - 1));
+
+            wb.write(out);
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to generate contractor email Excel export", e);
+        }
+    }
+
+    private static Sheet createStyledSheet(XSSFWorkbook wb, String sheetName, String[] headers, int[] colWidths) {
+        Sheet sheet = wb.createSheet(sheetName);
+        sheet.createFreezePane(0, 1);
+
+        CellStyle headerStyle = wb.createCellStyle();
+        Font headerFont = wb.createFont();
+        headerFont.setBold(true);
+        headerFont.setColor(IndexedColors.WHITE.getIndex());
+        headerStyle.setFont(headerFont);
+        headerStyle.setFillForegroundColor(IndexedColors.INDIGO.getIndex());
+        headerStyle.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        headerStyle.setAlignment(HorizontalAlignment.CENTER);
+        headerStyle.setVerticalAlignment(VerticalAlignment.CENTER);
+
+        Row headerRow = sheet.createRow(0);
+        headerRow.setHeightInPoints(24);
+        for (int i = 0; i < headers.length; i++) {
+            Cell cell = headerRow.createCell(i);
+            cell.setCellValue(headers[i]);
+            cell.setCellStyle(headerStyle);
+            sheet.setColumnWidth(i, colWidths[i]);
+        }
+        return sheet;
     }
 
     private static void writeContractorRow(Row row, ContractorResponse r) {
@@ -151,6 +199,10 @@ public final class ContractorExcelExporter {
                 str(r.getRegisteredBy())
         };
 
+        writeRowCells(row, vals);
+    }
+
+    private static void writeRowCells(Row row, Object[] vals) {
         for (int col = 0; col < vals.length; col++) {
             Cell cell = row.createCell(col);
             Object v = vals[col];

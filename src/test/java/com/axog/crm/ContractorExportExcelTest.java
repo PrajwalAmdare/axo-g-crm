@@ -61,11 +61,17 @@ public class ContractorExportExcelTest {
 
     private Contractor createContractor(String name, String firm, String state, String district,
             String workCategories, ContractorStatus status) {
+        return createContractor(name, firm, state, district, workCategories, status, null);
+    }
+
+    private Contractor createContractor(String name, String firm, String state, String district,
+            String workCategories, ContractorStatus status, String email) {
         Contractor c = new Contractor();
         c.setContractorName(name);
         c.setFirmName(firm);
         c.setMobile(uniquePhone("98"));
         c.setAltMobile(uniquePhone("97"));
+        c.setEmail(email);
         c.setState(state);
         c.setDistrict(district);
         c.setPincode("390019");
@@ -157,6 +163,85 @@ public class ContractorExportExcelTest {
         // 3. No matches -> 400 with descriptive message
         mockMvc.perform(get("/api/admin/contractors/export")
                         .param("search", "NoSuchContractor_" + System.nanoTime()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
+    @WithMockUser(username = "superadmin", roles = {"SUPER_ADMIN"})
+    public void testContractorEmailListExport() throws Exception {
+        String tag = "EmailTag" + System.nanoTime();
+        String stateA = "EmailStateA_" + tag;
+        String stateB = "EmailStateB_" + tag;
+
+        createContractor("Alice " + tag, "Alice Firm", stateA, "Nagpur", "Civil", ContractorStatus.ACTIVE, "alice@example.com");
+        createContractor("Bob " + tag, "Bob Firm", stateA, "Pune", "Interior", ContractorStatus.PENDING_APPROVAL, "  Bob@Example.com  ");
+        createContractor("DupAlice " + tag, "Dup Firm", stateB, "Surat", "Civil", ContractorStatus.BLOCKED, "ALICE@EXAMPLE.COM");
+        createContractor("NoEmail " + tag, "Null Firm", stateA, "Nagpur", "Civil", ContractorStatus.ACTIVE, null);
+        createContractor("BlankEmail " + tag, "Blank Firm", stateA, "Nagpur", "Civil", ContractorStatus.ACTIVE, "   ");
+
+        // 1. Default email export (uniqueOnly=true): skips blank/null emails and deduplicates case-insensitively across all statuses
+        MvcResult uniqueRes = mockMvc.perform(get("/api/admin/contractors/export/emails")
+                        .param("search", tag))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("Contractor_Emails_")))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString(".xlsx")))
+                .andExpect(content().contentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .andReturn();
+
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(uniqueRes.getResponse().getContentAsByteArray()))) {
+            Sheet sheet = wb.getSheet("Contractor Emails");
+            assertNotNull(sheet);
+            assertEquals("Sr. No.", sheet.getRow(0).getCell(0).getStringCellValue());
+            assertEquals("Email ID", sheet.getRow(0).getCell(1).getStringCellValue());
+            assertEquals("Contractor Name", sheet.getRow(0).getCell(2).getStringCellValue());
+            assertEquals(2, sheet.getLastRowNum()); // 2 unique emails
+
+            List<String> emailsLower = new ArrayList<>();
+            for (int r = 1; r <= sheet.getLastRowNum(); r++) {
+                Row row = sheet.getRow(r);
+                assertEquals((double) r, row.getCell(0).getNumericCellValue());
+                String emailVal = row.getCell(1).getStringCellValue();
+                assertFalse(emailVal.trim().isEmpty());
+                assertEquals(emailVal.trim(), emailVal);
+                emailsLower.add(emailVal.toLowerCase());
+            }
+            assertTrue(emailsLower.contains("alice@example.com"));
+            assertTrue(emailsLower.contains("bob@example.com"));
+        }
+
+        // 2. uniqueOnly=false keeps duplicate email rows
+        MvcResult allRes = mockMvc.perform(get("/api/admin/contractors/export/emails")
+                        .param("search", tag)
+                        .param("uniqueOnly", "false"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(allRes.getResponse().getContentAsByteArray()))) {
+            Sheet sheet = wb.getSheet("Contractor Emails");
+            assertEquals(3, sheet.getLastRowNum());
+        }
+
+        // 3. Filtered email export by state + status
+        MvcResult filteredRes = mockMvc.perform(get("/api/admin/contractors/export-emails")
+                        .param("search", tag)
+                        .param("stateName", stateA)
+                        .param("status", "ACTIVE"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(filteredRes.getResponse().getContentAsByteArray()))) {
+            Sheet sheet = wb.getSheet("Contractor Emails");
+            assertEquals(1, sheet.getLastRowNum());
+            assertEquals("alice@example.com", sheet.getRow(1).getCell(1).getStringCellValue());
+            assertEquals("ACTIVE", sheet.getRow(1).getCell(7).getStringCellValue());
+        }
+
+        // 4. Only blank emails matching -> 400 Bad Request
+        String noEmailTag = "OnlyBlank_" + System.nanoTime();
+        createContractor("OnlyBlank " + noEmailTag, "Blank Firm", stateA, "Nagpur", "Civil", ContractorStatus.ACTIVE, "   ");
+        mockMvc.perform(get("/api/admin/contractors/export/emails")
+                        .param("search", noEmailTag))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false));
     }

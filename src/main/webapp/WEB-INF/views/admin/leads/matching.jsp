@@ -136,6 +136,10 @@
                 <div style="display:flex; align-items:center; gap:8px;">
                     <button type="button" id="btn-mod-lead-inline-edit" class="btn btn-primary" style="display:none;" onclick="openMatchingEditFromDetail()">&#9998; Edit Lead</button>
                     <button type="button" id="btn-mod-lead-full" class="btn btn-outline" style="display:none;" onclick="goToMatchingFullDetail()">Open Full Lead Page</button>
+            <div class="modal-ft" style="display:flex; justify-content: space-between; align-items:center; gap:10px;">
+                <div style="display:flex; gap:8px; align-items:center;">
+                    <button type="button" id="btn-mod-lead-edit" class="btn btn-primary" style="display:none;" onclick="openLeadEditFromDetail()">Lead Edit</button>
+                    <button type="button" id="btn-mod-lead-full" class="btn btn-outline" style="display:none;" onclick="goToMatchingFullDetail()">Open Full Page</button>
                 </div>
                 <button class="btn btn-outline" onclick="Modal.close('mod-lead-detail')" style="margin-left:auto;">Close</button>
             </div>
@@ -320,6 +324,132 @@
                 <div class="modal-ft" style="display: flex; justify-content: flex-end; gap: 10px;">
                     <button type="button" class="btn btn-outline" onclick="closeMatchingEditModal()">Cancel</button>
                     <button type="submit" id="btn-me-save" class="btn btn-primary">&#10003; Save Changes</button>
+    <!-- Inline Lead Edit Modal (stay on Smart Matching while calling / assigning) -->
+    <div class="modal-bg" id="mod-lead-edit" style="z-index: 250;">
+        <div class="modal" style="width: 94%; max-width: 820px;">
+            <div class="modal-hd" style="padding: 14px 20px;">
+                <div>
+                    <div class="modal-title" style="font-size: 15px; font-weight: 700;">Lead Edit</div>
+                    <div style="font-size: 11px; color: #64748b; margin-top: 2px;">
+                        Lead #<span id="me-lead-num">—</span> &bull; <span id="me-last-updated">Ready to edit</span>
+                    </div>
+                </div>
+                <div class="modal-x" onclick="Modal.close('mod-lead-edit')">&#10005;</div>
+            </div>
+            <form id="matching-lead-edit-form" onsubmit="saveMatchingLeadEdit(event)">
+                <div class="modal-bd" style="max-height: 75vh; overflow-y: auto; padding: 16px 20px;">
+                    <input type="hidden" id="me-lead-id">
+                    <input type="hidden" id="me-lat">
+                    <input type="hidden" id="me-lng">
+
+                    <div id="me-dup-warn" style="display:none; margin-bottom:10px; padding:8px 12px; border-radius:8px; background:#fef3c7; border:1px solid #f59e0b; color:#92400e; font-size:12px;"></div>
+
+                    <div class="me-grid-3">
+                        <div class="form-row">
+                            <label class="form-label req">Customer Name</label>
+                            <input type="text" id="me-name" class="form-input" placeholder="Customer name">
+                        </div>
+                        <div class="form-row">
+                            <label class="form-label req">Mobile</label>
+                            <input type="text" id="me-mobile" class="form-input" maxlength="10" placeholder="10-digit mobile" onblur="checkMatchingMobileDuplicate()">
+                        </div>
+                        <div class="form-row">
+                            <label class="form-label">Alt Mobile</label>
+                            <input type="text" id="me-alt-mobile" class="form-input" maxlength="10" placeholder="Alternative mobile">
+                        </div>
+                    </div>
+
+                    <div class="me-grid-3">
+                        <div class="form-row">
+                            <label class="form-label req">Construction Work</label>
+                            <input type="text" id="me-work" class="form-input" placeholder="e.g. Residential">
+                        </div>
+                        <div class="form-row">
+                            <label class="form-label">Budget</label>
+                            <input type="text" id="me-budget" class="form-input" placeholder="e.g. 20 Lakhs">
+                        </div>
+                        <div class="form-row">
+                            <label class="form-label">Source</label>
+                            <input type="text" id="me-source" class="form-input" placeholder="e.g. MANUAL">
+                        </div>
+                    </div>
+
+                    <div class="me-grid-3">
+                        <div class="form-row">
+                            <label class="form-label req">State</label>
+                            <select id="me-state" class="form-input" onchange="onMatchingEditStateChange()">
+                                <option value="">Select state</option>
+                            </select>
+                        </div>
+                        <div class="form-row">
+                            <label class="form-label req">District</label>
+                            <select id="me-district" class="form-input">
+                                <option value="">Select state first</option>
+                            </select>
+                        </div>
+                        <div class="form-row">
+                            <label class="form-label">Pincode</label>
+                            <input type="text" id="me-pincode" class="form-input" maxlength="6" placeholder="6-digit pincode">
+                        </div>
+                    </div>
+
+                    <div class="me-grid-2">
+                        <div class="form-row">
+                            <label class="form-label req">Address</label>
+                            <input type="text" id="me-address" class="form-input" placeholder="House/plot no, street...">
+                        </div>
+                        <div class="form-row">
+                            <label class="form-label">Local Area (Search)</label>
+                            <div style="position: relative;">
+                                <input type="text" id="me-area" class="form-input" placeholder="Search area or locality..." autocomplete="off">
+                                <div id="me-area-suggestions" class="suggestions-box"></div>
+                            </div>
+                            <div id="me-coords-info" style="font-size:10.5px; color:#64748b; margin-top:3px; display:none;"></div>
+                        </div>
+                    </div>
+
+                    <div style="margin-top: 8px; padding-top: 10px; border-top: 1px dashed #cbd5e1;">
+                        <div class="me-grid-4">
+                            <div class="form-row">
+                                <label class="form-label req">Lead Status</label>
+                                <select id="me-status" class="form-input" style="font-weight: 600;">
+                                    <option value="HOT">&#128293; Hot</option>
+                                    <option value="WARM">&#127777; Warm</option>
+                                    <option value="INTERESTED">&#128077; Interested</option>
+                                    <option value="COLD">&#10052; Cold</option>
+                                    <option value="PENDING">&#9203; Pending</option>
+                                    <option value="POSTPONED">&#9208; Postponed</option>
+                                    <option value="NOT_INTERESTED">&#128683; Not Interested</option>
+                                    <option value="CANCELLED">&#128683; Cancelled</option>
+                                    <option value="WORK_STARTED">&#128119; Work Started</option>
+                                    <option value="SITE_FINAL">&#127959; Site Final</option>
+                                </select>
+                            </div>
+                            <div class="form-row">
+                                <label class="form-label">Follow-up Date</label>
+                                <input type="date" id="me-followup" class="form-input">
+                            </div>
+                            <div class="form-row">
+                                <label class="form-label">Work Area (Sq. ft)</label>
+                                <input type="text" id="me-work-area" class="form-input" placeholder="e.g. 1500">
+                            </div>
+                            <div class="form-row">
+                                <label class="form-label">Work Month/Year</label>
+                                <input type="text" id="me-work-date" class="form-input" placeholder="MM/YYYY">
+                            </div>
+                        </div>
+                        <div class="form-row" style="margin-bottom: 0;">
+                            <label class="form-label">Status Note / Remarks</label>
+                            <textarea id="me-note" class="form-input" rows="2" placeholder="Enter call remarks, customer requirements, or status note..."></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-ft" style="display:flex; justify-content: space-between; align-items:center; gap:10px;">
+                    <span class="muted xsmall" style="font-size:11px;">Saves directly without leaving Smart Matching</span>
+                    <div style="display:flex; gap:8px;">
+                        <button type="button" class="btn btn-outline" onclick="Modal.close('mod-lead-edit')">Cancel</button>
+                        <button type="submit" id="btn-me-save" class="btn btn-primary">Save Changes</button>
+                    </div>
                 </div>
             </form>
         </div>
@@ -546,6 +676,10 @@
             
             // Fetch states for filter dropdown (will restore state & district once loaded)
             loadStatesForFilter();
+            if (typeof initWorkMonthPicker === 'function') {
+                initWorkMonthPicker('me-work-date');
+            }
+            setupMatchingEditAreaAutocomplete();
             
             // Wire up debounced search input
             const searchInput = document.getElementById('filter-search');
@@ -804,6 +938,13 @@
                             '<button type="button" class="btn btn-outline btn-xs" onclick="openMatchingLeadEdit(' + l.id + ')" title="Edit Lead Details &amp; Status" style="border-color:#cbd5e1; color:#334155;">' +
                                 'Edit' +
                             '</button>' +
+                        '<div style="display:inline-flex; gap:5px; align-items:center; justify-content:center;">' +
+                            '<button type="button" class="btn btn-outline btn-xs" onclick="openLeadEditModal(' + l.id + ')" title="Lead Edit" style="padding: 5px 8px !important;">' +
+                                'Edit' +
+                            '</button>' +
+                            '<button class="btn btn-primary btn-xs" onclick="runMatching(' + l.id + ')">' +
+                                'Match' +
+                            '</button>' +
                         '</div>' +
                     '</td>' +
                 '</tr>';
@@ -850,9 +991,17 @@
             selectedDetailLeadId = id;
             const inlineEditBtn = document.getElementById('btn-mod-lead-inline-edit');
             if (inlineEditBtn) inlineEditBtn.style.display = 'inline-flex';
+            const editBtn = document.getElementById('btn-mod-lead-edit');
+            if (editBtn) editBtn.style.display = 'inline-flex';
             const fullBtn = document.getElementById('btn-mod-lead-full');
             if (fullBtn) fullBtn.style.display = 'inline-flex';
             Modal.open('mod-lead-detail');
+        }
+
+        function openLeadEditFromDetail() {
+            if (!selectedDetailLeadId) return;
+            Modal.close('mod-lead-detail');
+            openLeadEditModal(selectedDetailLeadId, false);
         }
 
         function goToMatchingFullDetail() {
@@ -970,6 +1119,7 @@
                 currentAssignedIds = assignments.filter(a => a.assignmentStatus !== 'RECALLED').map(a => a.contractorId);
 
                 renderMatchingModalHeader(currentLead, currentContractors.length);
+                renderMatchModalHeader(currentLead, currentContractors.length);
 
                 if (currentContractors.length === 0) {
                     body.innerHTML = '<div style="padding:60px;text-align:center" class="muted">No matching contractors in ' + esc(currentLead.district || 'this area') + '</div>';
@@ -1543,12 +1693,84 @@
             var badgeEl = document.getElementById('me-last-edit-badge');
             if (badgeEl) badgeEl.textContent = 'Lead #' + l.id + ' \u2022 Last Edit: ' + formatLastEditDisplay(l);
 
+        function renderMatchModalHeader(lead, count) {
+            const headerDetails = document.getElementById('modal-header-details');
+            if (!headerDetails || !lead) return;
+            headerDetails.innerHTML =
+                '<div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-left: 8px; border-left: 1px solid #e2e8f0; padding-left: 8px;">' +
+                    '<span style="font-size: 11.5px; color: #64748b; font-weight: 500;">Lead:</span>' +
+                    '<strong style="font-size: 12.5px; color: #0f172a;">' + esc(lead.customerName) + '</strong>' +
+                    '<span class="badge b-HOT" style="font-size: 9.5px; font-weight: 600; padding: 1.5px 5px; border-radius: 4px; line-height: 1;">' + esc(lead.district) + '</span>' +
+                '</div>' +
+                '<div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 10.5px; color: #475569; margin-left: 4px;">' +
+                    '<span style="display: inline-flex; align-items: center; gap: 3px; background: #f1f5f9; padding: 1.5px 5px; border-radius: 4px;" title="Mobile">📞 <strong>' + esc(lead.mobile || '—') + '</strong></span>' +
+                    '<span style="display: inline-flex; align-items: center; gap: 3px; background: #f1f5f9; padding: 1.5px 5px; border-radius: 4px;" title="Work">🏗️ <span>' + esc(lead.constructionWork || '—') + '</span></span>' +
+                    '<span style="display: inline-flex; align-items: center; gap: 3px; background: #f1f5f9; padding: 1.5px 5px; border-radius: 4px;" title="Area">📐 <span>' + esc(lead.workArea ? lead.workArea + ' Sq. ft' : '— Sq. ft') + '</span></span>' +
+                    '<span style="display: inline-flex; align-items: center; gap: 3px; background: #f1f5f9; padding: 1.5px 5px; border-radius: 4px;" title="Month">📅 <span>' + esc(lead.workDate || '—') + '</span></span>' +
+                    '<span style="display: inline-flex; align-items: center; gap: 3px; background: #f1f5f9; padding: 1.5px 5px; border-radius: 4px;" title="Budget">💰 <strong>' + esc(lead.budget || '—') + '</strong></span>' +
+                    '<span style="display: inline-flex; align-items: center; gap: 3px; background: #f1f5f9; padding: 1.5px 5px; border-radius: 4px;" title="' + esc(lead.address || '—') + '">📍 <span>' + esc(lead.address || '—') + '</span></span>' +
+                '</div>' +
+                '<div class="badge b-WARM" id="contractor-count-badge" style="font-weight: 600; padding: 2px 6px; border-radius: 4px; font-size: 10px; line-height: 1; margin-left: 6px;">' + count + ' Found</div>' +
+                '<button type="button" class="btn btn-outline btn-xs" onclick="openLeadEditModal(' + lead.id + ', true)" style="height: 24px; padding: 2px 8px !important; font-size: 11px !important; margin-bottom: 0; margin-left: 4px; display: inline-flex; align-items: center; gap: 4px;" title="Lead Edit">&#9998; Lead Edit</button>';
+        }
+
+        let _matchingEditLead = null;
+        let _matchingEditOriginal = null;
+        let _matchingEditFromMatch = false;
+
+        function formatToYYYYMMDD(d) {
+            if (!d) return '';
+            const str = String(d).trim();
+            if (str.includes('/')) {
+                const p = str.split('/');
+                if (p.length === 3) {
+                    const dd = p[0].length === 1 ? '0' + p[0] : p[0];
+                    const mm = p[1].length === 1 ? '0' + p[1] : p[1];
+                    return p[2] + '-' + mm + '-' + dd;
+                }
+            }
+            return str;
+        }
+
+        function openLeadEditModal(leadId, fromMatch) {
+            _matchingEditFromMatch = !!fromMatch;
+            document.getElementById('me-dup-warn').style.display = 'none';
+            API.get((window.CONTEXT_PATH || '') + '/api/admin/leads/' + leadId).then(function (r) {
+                const l = r.data;
+                if (!l) {
+                    Toast.err('Lead not found');
+                    return;
+                }
+                populateMatchingEditModal(l);
+                Modal.open('mod-lead-edit');
+            }).catch(function (e) {
+                Toast.err('Failed to load lead: ' + e.message);
+            });
+        }
+
+        function populateMatchingEditModal(l) {
+            _matchingEditLead = l;
+            const followUpYmd = formatToYYYYMMDD(l.followUpDate);
+            const normalizedWorkDate = (typeof normalizeWorkDateStr === 'function')
+                ? normalizeWorkDateStr(l.workDate || '')
+                : (l.workDate || '');
+
+            _matchingEditOriginal = {
+                status: l.status || 'HOT',
+                followUpVal: followUpYmd,
+                note: l.note || ''
+            };
+
+            document.getElementById('me-lead-id').value = l.id;
+            document.getElementById('me-lead-num').textContent = l.id;
+            document.getElementById('me-last-updated').textContent = l.updatedAt ? ('Last edited: ' + fmtDT(l.updatedAt)) : 'Ready to edit';
             document.getElementById('me-name').value = l.customerName || '';
             document.getElementById('me-mobile').value = l.mobile || '';
             document.getElementById('me-alt-mobile').value = l.alternativeMobile || '';
             document.getElementById('me-work').value = l.constructionWork || '';
             document.getElementById('me-budget').value = l.budget || '';
             document.getElementById('me-source').value = l.source || 'MANUAL';
+            document.getElementById('me-source').value = l.source || '';
             document.getElementById('me-pincode').value = l.pincode || '';
             document.getElementById('me-address').value = l.address || '';
             document.getElementById('me-area').value = l.area || '';
@@ -1796,6 +2018,339 @@
                         saveBtn.textContent = '\u2713 Save Changes';
                     }
                 });
+            updateMatchingEditCoordsInfo(l.latitude, l.longitude);
+
+            if (typeof setSelectOptionSafe === 'function') {
+                setSelectOptionSafe(document.getElementById('me-status'), l.status);
+            } else {
+                document.getElementById('me-status').value = l.status || 'HOT';
+            }
+            document.getElementById('me-followup').value = followUpYmd;
+            document.getElementById('me-work-area').value = l.workArea || '';
+            if (typeof setWorkMonthPickerValue === 'function') {
+                setWorkMonthPickerValue('me-work-date', normalizedWorkDate);
+            } else {
+                document.getElementById('me-work-date').value = normalizedWorkDate;
+            }
+            document.getElementById('me-note').value = l.note || '';
+
+            loadMatchingEditStates(function () {
+                if (l.state) {
+                    autoSelectMatchingEditStateAndDistrict(l.state, l.district);
+                }
+            });
+        }
+
+        function updateMatchingEditCoordsInfo(lat, lng) {
+            const infoEl = document.getElementById('me-coords-info');
+            if (!infoEl) return;
+            const latNum = parseFloat(lat);
+            const lngNum = parseFloat(lng);
+            if (!isNaN(latNum) && !isNaN(lngNum)) {
+                infoEl.textContent = 'Pinned: ' + latNum.toFixed(5) + ', ' + lngNum.toFixed(5);
+                infoEl.style.display = 'block';
+            } else {
+                infoEl.style.display = 'none';
+            }
+        }
+
+        function loadMatchingEditStates(callback) {
+            API.get((window.CONTEXT_PATH || '') + '/api/location/states').then(function (r) {
+                const sel = document.getElementById('me-state');
+                sel.innerHTML = '<option value="">Select state</option>';
+                (r.data || []).forEach(function (s) {
+                    const opt = document.createElement('option');
+                    opt.value = s.stateName;
+                    opt.textContent = s.stateName;
+                    opt.setAttribute('data-id', s.stateId);
+                    sel.appendChild(opt);
+                });
+                if (callback) callback();
+            });
+        }
+
+        function onMatchingEditStateChange(callback) {
+            const sel = document.getElementById('me-state');
+            const opt = sel.options[sel.selectedIndex];
+            const stateId = opt ? opt.getAttribute('data-id') : null;
+            const dSel = document.getElementById('me-district');
+
+            if (!stateId) {
+                dSel.innerHTML = '<option value="">Select state first</option>';
+                if (callback) callback();
+                return;
+            }
+
+            dSel.innerHTML = '<option value="">Loading districts...</option>';
+            API.get((window.CONTEXT_PATH || '') + '/api/location/districts/' + stateId).then(function (r) {
+                dSel.innerHTML = '<option value="">Select district</option>';
+                (r.data || []).forEach(function (d) {
+                    const dOpt = document.createElement('option');
+                    dOpt.value = d.districtName;
+                    dOpt.textContent = d.districtName;
+                    dSel.appendChild(dOpt);
+                });
+                if (callback) callback();
+            });
+        }
+
+        function findBestOptionIndex(selectEl, targetName) {
+            if (!selectEl || !targetName) return -1;
+            const target = targetName.trim().toLowerCase();
+            for (let i = 0; i < selectEl.options.length; i++) {
+                if (selectEl.options[i].value && selectEl.options[i].text.trim().toLowerCase() === target) {
+                    return i;
+                }
+            }
+            for (let i = 0; i < selectEl.options.length; i++) {
+                const txt = selectEl.options[i].text.trim().toLowerCase();
+                if (selectEl.options[i].value && (txt.indexOf(target) !== -1 || target.indexOf(txt) !== -1)) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        function selectOrAppendOption(selectEl, targetName) {
+            if (!selectEl || !targetName) return;
+            const idx = findBestOptionIndex(selectEl, targetName);
+            if (idx > -1) {
+                selectEl.selectedIndex = idx;
+            } else {
+                const opt = document.createElement('option');
+                opt.value = targetName;
+                opt.textContent = targetName;
+                selectEl.appendChild(opt);
+                selectEl.value = targetName;
+            }
+        }
+
+        function autoSelectMatchingEditStateAndDistrict(stateName, districtName) {
+            const stateSel = document.getElementById('me-state');
+            if (!stateName) return;
+            selectOrAppendOption(stateSel, stateName);
+            onMatchingEditStateChange(function () {
+                if (districtName) {
+                    const distSel = document.getElementById('me-district');
+                    selectOrAppendOption(distSel, districtName);
+                }
+            });
+        }
+
+        function checkMatchingMobileDuplicate() {
+            const warnEl = document.getElementById('me-dup-warn');
+            const mob = (document.getElementById('me-mobile').value || '').trim();
+            const leadId = document.getElementById('me-lead-id').value;
+            if (!mob || mob.length !== 10 || !/^\d+$/.test(mob)) {
+                warnEl.style.display = 'none';
+                return;
+            }
+            const url = (window.CONTEXT_PATH || '') + '/api/admin/leads/check-mobile?mobile=' + encodeURIComponent(mob)
+                + (leadId ? '&excludeId=' + encodeURIComponent(leadId) : '');
+            API.get(url).then(function (res) {
+                if (res && res.message === 'duplicate' && res.data) {
+                    const d = res.data;
+                    warnEl.textContent = 'Warning: Mobile ' + d.mobile + ' is already linked to Lead #' + d.id + ' (' + (d.name || '—') + ', ' + (d.district || '—') + ').';
+                    warnEl.style.display = 'block';
+                } else {
+                    warnEl.style.display = 'none';
+                }
+            }).catch(function () {
+                warnEl.style.display = 'none';
+            });
+        }
+
+        function setupMatchingEditAreaAutocomplete() {
+            let debounceTimer;
+            const areaInput = document.getElementById('me-area');
+            const suggestionsBox = document.getElementById('me-area-suggestions');
+            if (!areaInput || !suggestionsBox) return;
+
+            areaInput.addEventListener('input', function () {
+                clearTimeout(debounceTimer);
+                const query = this.value.trim();
+                if (query.length < 2) {
+                    suggestionsBox.style.display = 'none';
+                    return;
+                }
+
+                debounceTimer = setTimeout(function () {
+                    const url = (window.CONTEXT_PATH || '') + '/api/location/places/autocomplete?q=' + encodeURIComponent(query);
+                    fetch(url)
+                        .then(function (res) { return res.json(); })
+                        .then(function (response) {
+                            const data = (response && response.data) ? response.data : (Array.isArray(response) ? response : []);
+                            suggestionsBox.innerHTML = '';
+                            if (data && data.length > 0) {
+                                data.forEach(function (item) {
+                                    const div = document.createElement('div');
+                                    div.className = 'suggestion-item';
+                                    div.style.display = 'flex';
+                                    div.style.alignItems = 'flex-start';
+                                    div.style.gap = '8px';
+
+                                    const icon = document.createElement('span');
+                                    icon.style.fontSize = '13px';
+                                    icon.textContent = '📍';
+
+                                    const textWrap = document.createElement('div');
+                                    const mainEl = document.createElement('div');
+                                    mainEl.style.fontWeight = '600';
+                                    mainEl.style.fontSize = '12.5px';
+                                    mainEl.textContent = item.mainText || item.description || '';
+                                    textWrap.appendChild(mainEl);
+
+                                    if (item.secondaryText) {
+                                        const secEl = document.createElement('div');
+                                        secEl.style.fontSize = '11px';
+                                        secEl.style.color = '#64748b';
+                                        secEl.textContent = item.secondaryText;
+                                        textWrap.appendChild(secEl);
+                                    }
+
+                                    div.appendChild(icon);
+                                    div.appendChild(textWrap);
+
+                                    div.onclick = function () {
+                                        areaInput.value = item.mainText || item.description || '';
+                                        suggestionsBox.style.display = 'none';
+
+                                        if (item.placeId && !item.placeId.startsWith('osm_')) {
+                                            const detailUrl = (window.CONTEXT_PATH || '') + '/api/location/places/details?placeId=' + encodeURIComponent(item.placeId);
+                                            fetch(detailUrl)
+                                                .then(function (r) { return r.json(); })
+                                                .then(function (detResp) {
+                                                    const det = detResp.data || detResp;
+                                                    if (det) {
+                                                        if (det.latitude && det.longitude) {
+                                                            document.getElementById('me-lat').value = det.latitude;
+                                                            document.getElementById('me-lng').value = det.longitude;
+                                                            updateMatchingEditCoordsInfo(det.latitude, det.longitude);
+                                                        }
+                                                        if (det.pincode) {
+                                                            document.getElementById('me-pincode').value = det.pincode;
+                                                        }
+                                                        if (det.state) {
+                                                            autoSelectMatchingEditStateAndDistrict(det.state, det.district);
+                                                        }
+                                                    }
+                                                }).catch(function () {});
+                                        }
+                                    };
+                                    suggestionsBox.appendChild(div);
+                                });
+                                suggestionsBox.style.display = 'block';
+                            } else {
+                                suggestionsBox.style.display = 'none';
+                            }
+                        }).catch(function () {
+                            suggestionsBox.style.display = 'none';
+                        });
+                }, 350);
+            });
+
+            document.addEventListener('click', function (e) {
+                if (!areaInput.contains(e.target) && !suggestionsBox.contains(e.target)) {
+                    suggestionsBox.style.display = 'none';
+                }
+            });
+        }
+
+        function saveMatchingLeadEdit(e) {
+            e.preventDefault();
+            const leadId = parseInt(document.getElementById('me-lead-id').value, 10);
+            if (!leadId) return;
+
+            const name = (document.getElementById('me-name').value || '').trim();
+            const mobile = (document.getElementById('me-mobile').value || '').trim();
+            const work = (document.getElementById('me-work').value || '').trim();
+            const state = document.getElementById('me-state').value;
+            const district = document.getElementById('me-district').value;
+            const address = (document.getElementById('me-address').value || '').trim();
+
+            if (!name) { Toast.err('Customer name is required'); document.getElementById('me-name').focus(); return; }
+            if (!mobile || mobile.length !== 10 || !/^\d+$/.test(mobile)) { Toast.err('Valid 10-digit mobile number is required'); document.getElementById('me-mobile').focus(); return; }
+            if (!work) { Toast.err('Construction work type is required'); document.getElementById('me-work').focus(); return; }
+            if (!state) { Toast.err('Please select a state'); document.getElementById('me-state').focus(); return; }
+            if (!district) { Toast.err('Please select a district'); document.getElementById('me-district').focus(); return; }
+            if (!address) { Toast.err('Address is required'); document.getElementById('me-address').focus(); return; }
+            if (typeof isWorkMonthPickerHalfSelected === 'function' && isWorkMonthPickerHalfSelected('me-work-date')) {
+                Toast.warn('Please select both Work Month and Work Year');
+                return;
+            }
+
+            const workAreaVal = (document.getElementById('me-work-area').value || '').trim();
+            const workDateVal = (document.getElementById('me-work-date').value || '').trim();
+            const rawLat = document.getElementById('me-lat').value;
+            const rawLng = document.getElementById('me-lng').value;
+            const latVal = rawLat != null ? String(rawLat).trim() : '';
+            const lngVal = rawLng != null ? String(rawLng).trim() : '';
+
+            const leadPayload = {
+                customerName: name,
+                mobile: mobile,
+                alternativeMobile: (document.getElementById('me-alt-mobile').value || '').trim(),
+                constructionWork: work,
+                budget: (document.getElementById('me-budget').value || '').trim(),
+                state: state,
+                district: district,
+                pincode: (document.getElementById('me-pincode').value || '').trim(),
+                address: address,
+                area: (document.getElementById('me-area').value || '').trim(),
+                source: (document.getElementById('me-source').value || '').trim() || (_matchingEditLead && _matchingEditLead.source) || 'MANUAL',
+                workArea: workAreaVal,
+                workDate: workDateVal,
+                latitude: latVal || null,
+                longitude: lngVal || null
+            };
+
+            const statusVal = document.getElementById('me-status').value;
+            const followUpVal = document.getElementById('me-followup').value;
+            const noteVal = document.getElementById('me-note').value;
+            const orig = _matchingEditOriginal || {};
+            const statusSectionChanged = (statusVal !== orig.status)
+                || (followUpVal !== orig.followUpVal)
+                || (noteVal !== orig.note);
+
+            const saveBtn = document.getElementById('btn-me-save');
+            if (saveBtn) {
+                saveBtn.disabled = true;
+                saveBtn.textContent = 'Saving...';
+            }
+
+            const baseUrl = (window.CONTEXT_PATH || '') + '/api/admin/leads/' + leadId;
+            let chain = API.put(baseUrl, leadPayload);
+            if (statusSectionChanged) {
+                chain = chain.then(function () {
+                    return API.put(baseUrl + '/status', {
+                        status: statusVal,
+                        note: noteVal,
+                        followUpDate: formatToDDMMYYYY(followUpVal),
+                        clearFollowUpDate: !followUpVal,
+                        assignmentStatus: (_matchingEditLead && _matchingEditLead.assignmentStatus) ? _matchingEditLead.assignmentStatus : null,
+                        workArea: workAreaVal || null,
+                        workDate: workDateVal || null,
+                        clearWorkDate: !workDateVal
+                    });
+                });
+            }
+
+            chain.then(function () {
+                Toast.ok('Lead updated successfully!');
+                Modal.close('mod-lead-edit');
+                loadLeadQueue();
+                const resultsModal = document.getElementById('mod-results');
+                if (_matchingEditFromMatch || (resultsModal && resultsModal.classList.contains('show'))) {
+                    runMatching(leadId);
+                }
+            }).catch(function (err) {
+                Toast.err('Failed to update lead: ' + err.message);
+            }).finally(function () {
+                if (saveBtn) {
+                    saveBtn.disabled = false;
+                    saveBtn.textContent = 'Save Changes';
+                }
+            });
         }
     </script>
     <style>
@@ -2015,6 +2570,41 @@
         #lead-queue .tbl-wrap td:nth-child(6) { width: 85px; text-align: center; } /* Status */
         #lead-queue .tbl-wrap th:nth-child(7),
         #lead-queue .tbl-wrap td:nth-child(7) { width: 112px; text-align: center; } /* Action */
+        #lead-queue .tbl-wrap td:nth-child(4) { width: 22%; } /* Work Details */
+        #lead-queue .tbl-wrap th:nth-child(5),
+        #lead-queue .tbl-wrap td:nth-child(5) { width: 22%; } /* Reminder and Contractor */
+        #lead-queue .tbl-wrap th:nth-child(6),
+        #lead-queue .tbl-wrap td:nth-child(6) { width: 85px; text-align: center; } /* Status */
+        #lead-queue .tbl-wrap th:nth-child(7),
+        #lead-queue .tbl-wrap td:nth-child(7) { width: 120px; text-align: center; } /* Action */
+
+        .me-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .me-grid-2 { display: grid; grid-template-columns: 1.2fr 1fr; gap: 10px; }
+        .me-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+        @media (max-width: 720px) {
+            .me-grid-3, .me-grid-2, .me-grid-4 { grid-template-columns: 1fr; }
+        }
+        .suggestions-box {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            background: #ffffff;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            z-index: 1000;
+            max-height: 190px;
+            overflow-y: auto;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
+            display: none;
+        }
+        .suggestion-item {
+            padding: 8px 10px;
+            cursor: pointer;
+            border-bottom: 1px solid #f1f5f9;
+        }
+        .suggestion-item:last-child { border-bottom: none; }
+        .suggestion-item:hover { background: #f8fafc; }
 
         /* Centered status and action columns */
         #lead-queue .tbl-wrap td:nth-child(6),

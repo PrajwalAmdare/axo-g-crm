@@ -32,10 +32,14 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -250,6 +254,52 @@ public class ContractorService {
         populatePerformanceMetricsBatch(responses, ctx.allDistricts, ctx.dList);
 
         return com.axog.crm.util.ContractorExcelExporter.export(responses);
+    }
+
+    /**
+     * Generates a dedicated Excel (.xlsx) sheet containing contractor email IDs
+     * matching the optional filters, skipping blank emails and optionally deduplicating.
+     */
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public byte[] exportEmailsExcel(
+            String search, String stateName, String district, String status,
+            String work, Boolean hasInterested, String fromDate, String toDate,
+            boolean uniqueOnly) {
+
+        ContractorFilterContext ctx = buildFilterContext(
+                search, stateName, district, status, work, hasInterested, fromDate, toDate);
+
+        Page<Contractor> pg = contractorRepo.findWithFilters(
+                ctx.search, ctx.state, ctx.district, ctx.statusEnum,
+                ContractorStatus.ACTIVE, ContractorStatus.SUBSCRIPTION_EXPIRED,
+                ctx.work, hasInterested, ctx.start, ctx.end, ctx.allDistricts, ctx.dList,
+                org.springframework.data.domain.Pageable.unpaged());
+
+        List<ContractorResponse> emailRows = new ArrayList<>();
+        Set<String> seenEmails = new HashSet<>();
+
+        for (Contractor c : pg.getContent()) {
+            String rawEmail = c.getEmail();
+            if (rawEmail == null) {
+                continue;
+            }
+            String trimmedEmail = rawEmail.trim();
+            if (trimmedEmail.isEmpty()) {
+                continue;
+            }
+            if (uniqueOnly && !seenEmails.add(trimmedEmail.toLowerCase(Locale.ENGLISH))) {
+                continue;
+            }
+            ContractorResponse res = ContractorResponse.from(c);
+            res.setEmail(trimmedEmail);
+            emailRows.add(res);
+        }
+
+        if (emailRows.isEmpty()) {
+            throw new BadRequestException("No contractor email IDs found for selected filters");
+        }
+
+        return com.axog.crm.util.ContractorExcelExporter.exportEmails(emailRows);
     }
 
     private ContractorFilterContext buildFilterContext(

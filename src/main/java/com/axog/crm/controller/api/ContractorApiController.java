@@ -104,10 +104,35 @@ public class ContractorApiController {
             @RequestParam(required = false) String toDate,
             @RequestParam(required = false) Long requestId) {
         String resolvedState = (stateName != null && !stateName.trim().isEmpty()) ? stateName : state;
+        byte[] bytes = contractorService.exportExcel(search, resolvedState, district, status, work, hasInterested, fromDate, toDate);
+        String statusSlug = (status != null && !status.trim().isEmpty())
+                ? status.trim().replaceAll("[^A-Za-z0-9_-]", "_")
+                : "ALL";
+        return xlsxDownloadResponse(bytes, "contractors_" + statusSlug + "_" + java.time.LocalDate.now() + ".xlsx");
+    }
+
+    @GetMapping({"/export/emails", "/export-emails"})
+    public ResponseEntity<byte[]> exportEmailsExcel(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String stateName,
+            @RequestParam(required = false) String state,
+            @RequestParam(required = false) String district,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String work,
+            @RequestParam(required = false) Boolean hasInterested,
+            @RequestParam(required = false) String fromDate,
+            @RequestParam(required = false) String toDate,
+            @RequestParam(defaultValue = "true") boolean uniqueOnly) {
+        String resolvedState = (stateName != null && !stateName.trim().isEmpty()) ? stateName : state;
+        byte[] bytes = contractorService.exportEmailsExcel(
+                search, resolvedState, district, status, work, hasInterested, fromDate, toDate, uniqueOnly);
+        return xlsxDownloadResponse(bytes, "Contractor_Emails_" + java.time.LocalDate.now() + ".xlsx");
+    }
         com.axog.crm.service.ExcelExportSecurityService.ExportDownloadResult result =
                 excelExportSecurityService.handleDirectContractorExport(
                         search, resolvedState, district, status, work, hasInterested, fromDate, toDate, requestId);
 
+    private ResponseEntity<byte[]> xlsxDownloadResponse(byte[] bytes, String filename) {
         org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
         headers.setContentType(org.springframework.http.MediaType.parseMediaType(
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
