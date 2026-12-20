@@ -146,7 +146,7 @@
                                             </thead>
                                             <tbody id="tracking-tbody">
                                                 <tr>
-                                                    <td colspan="8" class="spin-wrap">
+                                                    <td colspan="7" class="spin-wrap">
                                                         <div class="spin"></div>&nbsp; Loading leads...
                                                     </td>
                                                 </tr>
@@ -160,18 +160,29 @@
                 </div><!-- /shell-main -->
         </div><!-- /shell -->
 
-        <!-- Update Work & Month Modal -->
+        <!-- Update Status & Month Modal -->
         <div class="modal-bg" id="mod-work-edit" data-static-backdrop="true">
             <div class="modal" style="max-width: 440px;">
                 <div class="modal-hd">
-                    <div class="modal-title">Update Work &amp; Work Month</div>
+                    <div class="modal-title">Change Status &amp; Work Month</div>
                     <div class="modal-x" onclick="Modal.close('mod-work-edit')">&#10005;</div>
                 </div>
                 <div class="modal-bd">
                     <div class="muted small mb-2" id="wt-edit-customer" style="font-weight: 600;">—</div>
                     <div class="form-row mb-2">
-                        <label class="form-label req">Construction Work</label>
-                        <input type="text" id="wt-edit-work" class="form-input" placeholder="e.g. Civil, Painting, Renovation">
+                        <label class="form-label req">Change Status</label>
+                        <select id="wt-edit-status" class="form-input">
+                            <option value="HOT">&#128293; Hot</option>
+                            <option value="WARM">&#127777; Warm</option>
+                            <option value="INTERESTED">&#128077; Interested</option>
+                            <option value="COLD">&#10052; Cold</option>
+                            <option value="PENDING">&#9203; Pending</option>
+                            <option value="POSTPONED">&#9208; Postponed</option>
+                            <option value="NOT_INTERESTED">&#128683; Not Interested</option>
+                            <option value="CANCELLED">&#128683; Cancelled</option>
+                            <option value="WORK_STARTED">&#128119; Work Started</option>
+                            <option value="SITE_FINAL">&#127959; Site Final</option>
+                        </select>
                     </div>
                     <div class="form-row">
                         <label class="form-label req">Work Month / Year</label>
@@ -180,7 +191,7 @@
                 </div>
                 <div class="modal-ft">
                     <button type="button" class="btn btn-outline" onclick="Modal.close('mod-work-edit')">Cancel</button>
-                    <button type="button" class="btn btn-primary" id="wt-edit-save-btn" onclick="saveWorkAndMonth()">Update Work &amp; Month</button>
+                    <button type="button" class="btn btn-primary" id="wt-edit-save-btn" onclick="saveWorkAndMonth()">Update Status &amp; Month</button>
                 </div>
             </div>
         </div>
@@ -206,8 +217,21 @@
                     // Load user first to set dropdown restrictions
                     var urlParams = new URLSearchParams(window.location.search);
                     if (urlParams.get('month')) {
-                        S.month = urlParams.get('month');
-                        document.getElementById('tracking-month').value = S.month === 'all' || S.month === 'old' ? '' : S.month;
+                        var rawParamMonth = urlParams.get('month').trim();
+                        if (rawParamMonth === 'all' || rawParamMonth === 'old') {
+                            S.month = rawParamMonth;
+                            document.getElementById('tracking-month').value = '';
+                        } else {
+                            var parsedParam = parseWorkMonthYear(rawParamMonth);
+                            if (parsedParam) {
+                                var isoMonth = parsedParam.year + '-' + String(parsedParam.month).padStart(2, '0');
+                                S.month = isoMonth;
+                                document.getElementById('tracking-month').value = isoMonth;
+                            } else {
+                                S.month = rawParamMonth;
+                                document.getElementById('tracking-month').value = rawParamMonth;
+                            }
+                        }
                     }
                     API.get((window.CONTEXT_PATH || '') + '/api/auth/me').then(function (r) {
                         currentUser = r.data;
@@ -217,8 +241,23 @@
                         loadWorkTracking();
                     });
 
-                    document.getElementById('tracking-month').addEventListener('change', function () {
-                        S.month = this.value || 'all';
+                    var trackingMonthInput = document.getElementById('tracking-month');
+                    trackingMonthInput.addEventListener('change', function () {
+                        var rawVal = (this.value || '').trim();
+                        if (!rawVal) {
+                            S.month = 'all';
+                        } else {
+                            var parsedInput = parseWorkMonthYear(rawVal);
+                            if (parsedInput) {
+                                var isoVal = parsedInput.year + '-' + String(parsedInput.month).padStart(2, '0');
+                                S.month = isoVal;
+                                this.value = isoVal;
+                            } else {
+                                Toast.warn('Please select a valid month (MM/YYYY)');
+                                this.value = '';
+                                return;
+                            }
+                        }
                         document.getElementById('btn-old-inquiries').style.background = '';
                         document.getElementById('btn-old-inquiries').style.color = 'var(--danger)';
                         try {
@@ -348,8 +387,10 @@
                         displayDate = 'Old Inquiries';
                         document.getElementById('table-title').textContent = 'Old Customer Inquiries';
                     } else if (S.month && S.month !== 'all') {
-                        var parts = S.month.split('-');
-                        displayDate = parts[1] + '/' + parts[0];
+                        var parsedTitleMonth = parseWorkMonthYear(S.month);
+                        displayDate = parsedTitleMonth
+                            ? (String(parsedTitleMonth.month).padStart(2, '0') + '/' + parsedTitleMonth.year)
+                            : S.month;
                         document.getElementById('table-title').textContent = 'Scheduled for ' + displayDate;
                     } else {
                         document.getElementById('table-title').textContent = 'All Scheduled Leads';
@@ -376,8 +417,7 @@
                     if (S.month === 'old') {
                         isOldInquiry = true;
                     } else if (S.month && S.month !== 'all') {
-                        var parts = S.month.split('-'); // ["YYYY", "MM"]
-                        filterMonth = { month: parseInt(parts[1], 10), year: parseInt(parts[0], 10) };
+                        filterMonth = parseWorkMonthYear(S.month);
                     }
 
                     var filtered = allRows.filter(function (l) {
@@ -428,7 +468,7 @@
                             + '<td onclick="event.stopPropagation()">'
                             + '  <div class="act" style="display:flex;align-items:center;gap:6px;flex-wrap:nowrap;">'
                             + '    <a href="' + (window.CONTEXT_PATH || '') + '/admin/leads/' + l.id + '" class="act-btn act-view">View</a>'
-                            + '    <button type="button" class="act-btn" onclick="openWorkEditModal(' + l.id + ')" title="Edit Work &amp; Month" style="background:#eef2ff;color:#4338ca;border:1px solid #c7d2fe;">Edit</button>'
+                            + '    <button type="button" class="act-btn" onclick="openWorkEditModal(' + l.id + ')" title="Change Status &amp; Month" style="background:#eef2ff;color:#4338ca;border:1px solid #c7d2fe;">Edit</button>'
                             + dismissBtnHtml
                             + '  </div>'
                             + '</td></tr>';
@@ -469,6 +509,7 @@
                 }
 
                 var editingWorkLeadId = null;
+                var workEditInFlight = false;
 
                 function openWorkEditModal(leadId) {
                     var lead = allRows.find(function (r) { return r.id === leadId; });
@@ -476,7 +517,7 @@
                     editingWorkLeadId = leadId;
                     var custEl = document.getElementById('wt-edit-customer');
                     if (custEl) custEl.textContent = '#' + lead.id + ' — ' + (lead.customerName || '');
-                    document.getElementById('wt-edit-work').value = lead.constructionWork || '';
+                    setSelectOptionSafe(document.getElementById('wt-edit-status'), lead.status);
                     if (typeof setWorkMonthPickerValue === 'function') {
                         setWorkMonthPickerValue('wt-edit-month', lead.workDate || '');
                     } else {
@@ -486,42 +527,45 @@
                 }
 
                 function saveWorkAndMonth() {
-                    if (!editingWorkLeadId) return;
-                    var workVal = (document.getElementById('wt-edit-work').value || '').trim();
-                    if (!workVal) {
-                        Toast.err('Construction Work is required');
+                    if (!editingWorkLeadId || workEditInFlight) return;
+                    var statusVal = document.getElementById('wt-edit-status').value;
+                    if (!statusVal) {
+                        Toast.err('Please select Status');
                         return;
                     }
                     if (typeof isWorkMonthPickerHalfSelected === 'function' && isWorkMonthPickerHalfSelected('wt-edit-month')) {
                         Toast.warn('Please select both Work Month and Work Year');
                         return;
                     }
-                    var monthVal = (document.getElementById('wt-edit-month').value || '').trim();
+                    var rawMonthVal = (document.getElementById('wt-edit-month').value || '').trim();
+                    var monthVal = (typeof normalizeWorkDateStr === 'function' ? normalizeWorkDateStr(rawMonthVal) : rawMonthVal);
                     if (!monthVal) {
                         Toast.err('Please select Work Month and Year');
                         return;
                     }
 
+                    workEditInFlight = true;
                     var saveBtn = document.getElementById('wt-edit-save-btn');
                     if (saveBtn) {
                         saveBtn.disabled = true;
                         saveBtn.textContent = 'Updating...';
                     }
 
-                    API.put((window.CONTEXT_PATH || '') + '/api/admin/leads/' + editingWorkLeadId, {
-                        constructionWork: workVal,
+                    API.put((window.CONTEXT_PATH || '') + '/api/admin/leads/' + editingWorkLeadId + '/status', {
+                        status: statusVal,
                         workDate: monthVal
                     }).then(function (r) {
                         var savedDate = (r && r.data && r.data.workDate) ? r.data.workDate : monthVal;
-                        Toast.ok('Work & Month updated (' + savedDate + ')');
+                        Toast.ok('Status & Month updated (' + savedDate + ')');
                         Modal.close('mod-work-edit');
                         loadWorkTracking();
                     }).catch(function (err) {
-                        Toast.err('Failed to update work & month: ' + err.message);
+                        Toast.err('Failed to update status & month: ' + err.message);
                     }).finally(function () {
+                        workEditInFlight = false;
                         if (saveBtn) {
                             saveBtn.disabled = false;
-                            saveBtn.textContent = 'Update Work & Month';
+                            saveBtn.textContent = 'Update Status & Month';
                         }
                     });
                 }

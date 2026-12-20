@@ -51,9 +51,9 @@ public class ContractorCreateRequest {
     private String workCategories; // "Civil,Structural"
     private String workingPattern;
 
-    private Integer grade = 0;
+    private Integer grade;
     private PackagePlan packagePlan;
-    private Integer packageAmount = 0;
+    private Integer packageAmount;
 
     // Subscription dates
     private String subscriptionStart; // YYYY-MM-DD

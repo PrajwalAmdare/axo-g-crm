@@ -194,8 +194,8 @@
                                          </div>
 
                                          <div class="form-row">
-                                             <label class="form-label">Work Month / Year (MM/YYYY)</label>
-                                             <input type="text" id="f-workdate" class="form-input" placeholder="e.g. 05/2024">
+                                             <label class="form-label">Work Month / Year</label>
+                                             <input type="text" id="f-workdate" class="form-input" placeholder="e.g. 05/2024" style="display:none">
                                              <div class="form-err" id="e-workdate"></div>
                                          </div>
 
@@ -702,6 +702,9 @@
                      if (typeof isWorkMonthPickerHalfSelected === 'function' && isWorkMonthPickerHalfSelected('f-workdate')) {
                          setErr('workdate', 'Select both Month and Year');
                          ok = false;
+                     } else if (v('workdate') && typeof parseWorkMonthYearStr === 'function' && !parseWorkMonthYearStr(v('workdate'))) {
+                         setErr('workdate', 'Use MM/YYYY format (e.g. 05/2024)');
+                         ok = false;
                      }
                      
                      return ok;
@@ -746,11 +749,30 @@
                      _dupAcknowledged = true;
                  }
 
-                 // Close on backdrop click
-                 document.addEventListener('DOMContentLoaded', function() {
+                 function ensureNewLeadWorkPicker() {
+                     var el = document.getElementById('f-workdate');
+                     if (!el) return;
                      if (typeof initWorkMonthPicker === 'function') {
                          initWorkMonthPicker('f-workdate');
+                     } else {
+                         el.style.display = '';
+                         if (!el.dataset.blurNormBound) {
+                             el.dataset.blurNormBound = '1';
+                             el.addEventListener('blur', function() {
+                                 if (typeof normalizeWorkDateStr === 'function' && this.value) {
+                                     this.value = normalizeWorkDateStr(this.value);
+                                 }
+                             });
+                         }
                      }
+                 }
+
+                 // Initialize Month/Year dropdowns immediately (without waiting on external map resources)
+                 ensureNewLeadWorkPicker();
+
+                 // Close on backdrop click
+                 document.addEventListener('DOMContentLoaded', function() {
+                     ensureNewLeadWorkPicker();
                      document.getElementById('dup-modal-overlay').addEventListener('click', function(e) {
                          if (typeof isTrueBackdropClick === 'function' && isTrueBackdropClick(e, this)) dismissDupModal();
                      });
@@ -784,7 +806,7 @@
                          followUpDate: formatToDDMMYYYY(v('followup')),
                          note: v('note'),
                          workArea: v('area'),
-                         workDate: v('workdate'),
+                         workDate: (typeof normalizeWorkDateStr === 'function' ? normalizeWorkDateStr(v('workdate')) : v('workdate')) || null,
                          source: 'MANUAL'
                      }).then(function (r) {
                          Toast.ok('Lead created!');

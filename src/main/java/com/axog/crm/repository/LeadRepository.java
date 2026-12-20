@@ -195,6 +195,53 @@ public interface LeadRepository extends JpaRepository<Lead, Long> {
                         @Param("allDistricts") boolean allDistricts,
                         @Param("districts") List<String> districts);
 
+        @Query("SELECT new com.axog.crm.dto.response.WorkTrackingLeadDto(" +
+                        "l.id, l.customerName, l.mobile, l.alternativeMobile, l.address, l.pincode, " +
+                        "l.district, l.state, l.constructionWork, l.budget, l.status, l.assignmentStatus, " +
+                        "l.workArea, l.workDate, l.followUpDate, l.note, l.createdAt, l.updatedAt) " +
+                        "FROM Lead l WHERE " +
+                        "l.workDate IN :variants AND " +
+                        "(:allDistricts = true OR l.district IN :districts) " +
+                        "ORDER BY l.id DESC")
+        List<com.axog.crm.dto.response.WorkTrackingLeadDto> findWorkTrackingRowsByWorkDateIn(
+                        @Param("variants") List<String> variants,
+                        @Param("allDistricts") boolean allDistricts,
+                        @Param("districts") List<String> districts);
+
+        @Query("SELECT new com.axog.crm.dto.response.WorkTrackingLeadDto(" +
+                        "l.id, l.customerName, l.mobile, l.alternativeMobile, l.address, l.pincode, " +
+                        "l.district, l.state, l.constructionWork, l.budget, l.status, l.assignmentStatus, " +
+                        "l.workArea, l.workDate, l.followUpDate, l.note, l.createdAt, l.updatedAt) " +
+                        "FROM Lead l WHERE " +
+                        "l.workDate IS NOT NULL AND l.workDate != '' AND " +
+                        "(:allDistricts = true OR l.district IN :districts) " +
+                        "ORDER BY l.workDate DESC, l.id DESC")
+        List<com.axog.crm.dto.response.WorkTrackingLeadDto> findWorkTrackingRowsNotNull(
+                        @Param("allDistricts") boolean allDistricts,
+                        @Param("districts") List<String> districts);
+
+        @Query("SELECT COUNT(l) FROM Lead l WHERE " +
+                        "l.workDate IN :variants AND " +
+                        "(:allDistricts = true OR l.district IN :districts)")
+        long countByWorkDateIn(
+                        @Param("variants") List<String> variants,
+                        @Param("allDistricts") boolean allDistricts,
+                        @Param("districts") List<String> districts);
+
+        @Query("SELECT l.workDate FROM Lead l WHERE " +
+                        "l.workDate IS NOT NULL AND l.workDate != '' AND " +
+                        "(:allDistricts = true OR l.district IN :districts)")
+        List<String> findScheduledWorkDateStrings(
+                        @Param("allDistricts") boolean allDistricts,
+                        @Param("districts") List<String> districts);
+
+        @Query("SELECT COUNT(l) FROM Lead l WHERE " +
+                        "l.workDate IS NOT NULL AND l.workDate != '' AND " +
+                        "(:allDistricts = true OR l.district IN :districts)")
+        long countByWorkDateNotNull(
+                        @Param("allDistricts") boolean allDistricts,
+                        @Param("districts") List<String> districts);
+
         @Query("SELECT l FROM Lead l WHERE " +
                         "LOWER(TRIM(l.workDate)) IN :variants AND " +
                         "(:allDistricts = true OR l.district IN :districts) " +

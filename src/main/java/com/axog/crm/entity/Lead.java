@@ -14,7 +14,9 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 
 @Data
 @Entity
-@Table(name = "leads")
+@Table(name = "leads", indexes = {
+    @Index(name = "idx_leads_work_date", columnList = "work_date")
+})
 public class Lead {
 
     @Id

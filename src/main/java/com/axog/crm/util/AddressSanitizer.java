@@ -67,6 +67,21 @@ public class AddressSanitizer {
     }
 
     /**
+     * Returns true if two district strings resolve to the same canonical district name
+     * (case-insensitive, stripping suffixes such as "District" or "Division").
+     */
+    public static boolean isSameDistrict(String districtA, String districtB) {
+        if (districtA == null || districtB == null) {
+            return false;
+        }
+        String cleanA = cleanDistrictName(districtA);
+        String cleanB = cleanDistrictName(districtB);
+        return cleanA != null && !cleanA.isEmpty()
+                && cleanB != null && !cleanB.isEmpty()
+                && cleanA.equalsIgnoreCase(cleanB);
+    }
+
+    /**
      * Normalizes district name by converting "Pune District" to "Pune" and stripping
      * administrative suffixes/prefixes so it accurately matches official database district names.
      */

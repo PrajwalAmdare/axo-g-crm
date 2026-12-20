@@ -54,6 +54,14 @@ public class WorkDateStandardizationTest {
         assertEquals("05/2024", WorkDateNormalizer.normalizeForWrite("5.24"));
         assertEquals("05/2024", WorkDateNormalizer.normalizeForWrite("May 24"));
         assertEquals("05/2024", WorkDateNormalizer.normalizeForWrite("15/05/24"));
+        assertEquals("05/2024", WorkDateNormalizer.normalizeForWrite("05\\24"));
+        assertEquals("05/2024", WorkDateNormalizer.normalizeForWrite("5,24"));
+        assertEquals("05/2024", WorkDateNormalizer.normalizeForWrite("0524"));
+        assertEquals("05/2024", WorkDateNormalizer.normalizeForWrite("052024"));
+        assertEquals("05/2024", WorkDateNormalizer.normalizeForWrite("52024"));
+        assertEquals("05/2024", WorkDateNormalizer.normalizeForWrite("May '24"));
+        assertEquals("05/2024", WorkDateNormalizer.normalizeForWrite("15-May-2024"));
+        assertEquals("05/2024", WorkDateNormalizer.normalizeForWrite("\u00A005 / 24\u200B"));
         assertEquals("05/2026", WorkDateNormalizer.normalizeForWrite("2026-05"));
         assertEquals("06/2026", WorkDateNormalizer.normalizeForWrite("June 2026"));
         assertEquals("09/2025", WorkDateNormalizer.normalizeForWrite("Sept-2025"));
@@ -61,6 +69,7 @@ public class WorkDateStandardizationTest {
 
         assertThrows(BadRequestException.class, () -> WorkDateNormalizer.normalizeForWrite("13/2024"));
         assertThrows(BadRequestException.class, () -> WorkDateNormalizer.normalizeForWrite("00/24"));
+        assertThrows(BadRequestException.class, () -> WorkDateNormalizer.normalizeForWrite("2024"));
     }
 
     @Test
@@ -127,8 +136,16 @@ public class WorkDateStandardizationTest {
         assertTrue(may2024.stream().anyMatch(l -> l.getCustomerName().equals("Legacy Short 5/24") && "05/2024".equals(l.getWorkDate())));
         assertTrue(may2024.stream().anyMatch(l -> l.getCustomerName().equals("Legacy Zero 05/24") && "05/2024".equals(l.getWorkDate())));
 
-        // REST endpoint checks for 2024-05 and Old Customer Inquiry
+        // REST endpoint checks for 2024-05, short 05/24 / 5/24 params, and Old Customer Inquiry
         mockMvc.perform(get("/api/admin/leads/work-tracking").param("date", "2024-05").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].workDate", hasItem("05/2024")));
+
+        mockMvc.perform(get("/api/admin/leads/work-tracking").param("date", "05/24").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].workDate", hasItem("05/2024")));
+
+        mockMvc.perform(get("/api/admin/leads/work-tracking").param("date", "5/24").accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[*].workDate", hasItem("05/2024")));
 

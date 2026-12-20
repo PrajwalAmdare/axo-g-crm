@@ -350,9 +350,12 @@
                     });
                 }
 
+                var dismissInFlight = {};
                 function dismissFollowUp(leadId, status) {
+                    if (dismissInFlight[leadId]) return;
                     if (!confirm('Are you sure you want to dismiss this reminder?')) return;
-                    
+                    dismissInFlight[leadId] = true;
+
                     API.put((window.CONTEXT_PATH || '') + '/api/admin/leads/' + leadId + '/status', {
                         status: status,
                         clearFollowUpDate: true
@@ -365,6 +368,8 @@
                         loadOverdueFollowUps(currentAdminId);
                     }).catch(function(err) {
                         Toast.err('Failed to dismiss reminder: ' + err.message);
+                    }).finally(function() {
+                        delete dismissInFlight[leadId];
                     });
                 }
             </script>

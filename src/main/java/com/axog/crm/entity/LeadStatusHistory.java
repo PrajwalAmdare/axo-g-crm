@@ -10,7 +10,10 @@ import java.time.LocalDateTime;
 
 @Data
 @Entity
-@Table(name = "lead_status_history")
+@Table(name = "lead_status_history", indexes = {
+    @Index(name = "idx_lsh_lead_changed", columnList = "lead_id, changed_at"),
+    @Index(name = "idx_lsh_changed_at", columnList = "changed_at")
+})
 public class LeadStatusHistory {
 
     @Id
@@ -43,4 +46,7 @@ public class LeadStatusHistory {
     @CreationTimestamp
     @Column(name = "changed_at")
     private LocalDateTime changedAt;
+
+    @Column(name = "reminder_cleared")
+    private Boolean reminderCleared = false;
 }

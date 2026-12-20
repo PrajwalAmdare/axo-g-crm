@@ -20,6 +20,7 @@ public class MatchedContractorResponse {
     private Integer matchScore;
     private String pincode;
     private String district;
+    private Boolean otherDistrict;
     private Integer grade;
     private String packageName;
     private Integer packageAmount;

@@ -100,10 +100,20 @@ public class SmartMatchingEngine {
             return matched;
         }
 
-        // Surface already-assigned inactive contractors (expired pack / banned / deactivated) first so admins see them clearly
+        // Surface already-assigned inactive contractors cleanly within same-district vs other-district order
         List<MatchedContractorResponse> combined = new ArrayList<>(missingAssigned.size() + matched.size());
-        combined.addAll(missingAssigned);
-        combined.addAll(matched);
+        for (MatchedContractorResponse m : missingAssigned) {
+            if (!Boolean.TRUE.equals(m.getOtherDistrict())) combined.add(m);
+        }
+        for (MatchedContractorResponse m : matched) {
+            if (!Boolean.TRUE.equals(m.getOtherDistrict())) combined.add(m);
+        }
+        for (MatchedContractorResponse m : missingAssigned) {
+            if (Boolean.TRUE.equals(m.getOtherDistrict())) combined.add(m);
+        }
+        for (MatchedContractorResponse m : matched) {
+            if (Boolean.TRUE.equals(m.getOtherDistrict())) combined.add(m);
+        }
         return combined;
     }
 
@@ -130,18 +140,24 @@ public class SmartMatchingEngine {
 
     private MatchedContractorResponse buildMatchedResponseForLead(ScoredContractor s, String leadDistrict) {
         MatchedContractorResponse r = toResponse(s.contractor, s.distanceKm, s.totalScore, s.roadDuration, s.isRoadDistance);
+        boolean otherDist = isOtherDistrictContractor(s.contractor, leadDistrict);
+        r.setOtherDistrict(otherDist);
         // If contractor matched via serviceDistricts (their primary district is different
         // from the lead's district), hide the distance — showing distance from their home
         // district to the lead would be misleading since they've explicitly opted into
         // serving this district.
-        if (leadDistrict != null && !leadDistrict.isEmpty()
-                && s.contractor.getDistrict() != null
-                && !s.contractor.getDistrict().equalsIgnoreCase(leadDistrict)
-                && isServiceDistrictMatch(s.contractor.getServiceDistricts(), leadDistrict)) {
+        if (otherDist && isServiceDistrictMatch(s.contractor.getServiceDistricts(), leadDistrict)) {
             r.setDistanceKm(null);
             r.setRoadDuration(null);
         }
         return r;
+    }
+
+    private static boolean isOtherDistrictContractor(Contractor c, String leadDistrict) {
+        if (c == null || leadDistrict == null || leadDistrict.trim().isEmpty()) {
+            return false;
+        }
+        return !com.axog.crm.util.AddressSanitizer.isSameDistrict(c.getDistrict(), leadDistrict);
     }
 
     @Transactional(readOnly = true)
@@ -173,10 +189,10 @@ public class SmartMatchingEngine {
             ));
         }
 
-        // Step 2 — Initial Haversine scoring and radius filtering with DISTANCE as FIRST PREFERENCE
+        // Step 2 — Initial Haversine scoring and radius filtering (Same District first, then Distance First Preference)
         List<ScoredContractor> scored = candidates.stream()
                 .map(c -> calculateScore(c, leadLat, leadLng, pincode, workCategory))
-                .sorted(getMatchingComparator(pincode))
+                .sorted(getMatchingComparator(pincode, district))
                 .collect(Collectors.toList());
 
         // Step 3 — Budget-Optimized Stage 2: Road Distance via Google Routes API
@@ -236,8 +252,8 @@ public class SmartMatchingEngine {
                             }
                         }
 
-                        // Re-sort after accurate road distance calculation with DISTANCE as FIRST PREFERENCE
-                        scored.sort(getMatchingComparator(pincode));
+                        // Re-sort after accurate road distance calculation (Same District first, then Distance First Preference)
+                        scored.sort(getMatchingComparator(pincode, district));
                     }
                 }
             }
@@ -278,13 +294,21 @@ public class SmartMatchingEngine {
 
     /**
      * Reusable Comparator for Smart Matching:
+     * 0. Same District First (contractors whose primary district matches lead's district before other-district contractors)
      * 1. Lazy Profiles always pushed to the bottom (false before true)
      * 2. Distance First Preference (closest contractors ranked first, lower km first)
      * 3. Package Tier Rank (Diamond > Platinum > Golden > Silver > Copper > Free) as tie-breaker for same distance
      * 4. Total Match Score as tertiary tie-breaker
      */
-    private Comparator<ScoredContractor> getMatchingComparator(String leadPincode) {
+    private Comparator<ScoredContractor> getMatchingComparator(String leadPincode, String leadDistrict) {
         return (s1, s2) -> {
+            // 0. Same District First (other-district contractors always rank below same-district contractors)
+            boolean other1 = isOtherDistrictContractor(s1.contractor, leadDistrict);
+            boolean other2 = isOtherDistrictContractor(s2.contractor, leadDistrict);
+            if (other1 != other2) {
+                return other1 ? 1 : -1;
+            }
+
             // 1. Lazy Profiles always pushed to the bottom (false before true)
             boolean lazy1 = Boolean.TRUE.equals(s1.contractor.getIsLazy())
                     || s1.contractor.getStatus() == com.axog.crm.enums.ContractorStatus.LAZY_PROFILE;
@@ -375,7 +399,7 @@ public class SmartMatchingEngine {
         scorePackage += (amt / 20.0); // Adds a minor bump based on the exact amount paid
 
         // 4. Grade Score (12% Weight = max 12,000 pts)
-        double scoreGrade = 12000.0 * ((c.getGrade() != null ? c.getGrade() : 1) / 5.0);
+        double scoreGrade = 12000.0 * ((c.getGrade() != null ? c.getGrade() : 0) / 5.0);
 
         // 5. Lazy Profile Penalty (-10% Weight = -10,000 pts)
         double penaltyLazy = 0.0;

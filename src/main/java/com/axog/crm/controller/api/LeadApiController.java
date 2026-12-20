@@ -445,4 +445,12 @@ public class LeadApiController {
         return ResponseEntity.ok(
                 ApiResponse.ok("Success", leadService.getWorkTracking(date)));
     }
+
+    @GetMapping("/work-tracking/count")
+    public ResponseEntity<ApiResponse<?>> workTrackingCount(
+            @RequestParam(required = false) String date) {
+
+        return ResponseEntity.ok(
+                ApiResponse.ok("Success", leadService.countWorkTracking(date)));
+    }
 }

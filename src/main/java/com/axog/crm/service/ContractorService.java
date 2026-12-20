@@ -626,8 +626,11 @@ public class ContractorService {
             locationChanged = true;
         }
         if (req.getArea() != null) {
-            c.setArea(AddressSanitizer.deduplicateCityDistrict(req.getArea().trim(), c.getDistrict()));
-            locationChanged = true;
+            String cleanedArea = AddressSanitizer.deduplicateCityDistrict(req.getArea().trim(), c.getDistrict());
+            if (!java.util.Objects.equals(cleanedArea, c.getArea())) {
+                c.setArea(cleanedArea);
+                locationChanged = true;
+            }
         }
         if (req.getHomeAddress() != null)
             c.setHomeAddress(AddressSanitizer.sanitizeStreetAddress(req.getHomeAddress(), c.getDistrict(), c.getState(), c.getPincode()));

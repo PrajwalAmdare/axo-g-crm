@@ -6,16 +6,18 @@
 var API = (function () {
     function token() { return sessionStorage.getItem('crm_token') || ''; }
     function hdr() {
-        return {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer ' + token()
-        };
+        var h = { 'Content-Type': 'application/json' };
+        var t = token();
+        if (t) h['Authorization'] = 'Bearer ' + t;
+        return h;
     }
     function go(url, opts) {
         var finalUrl = url;
         if (url.startsWith('/') && window.CONTEXT_PATH && !url.startsWith(window.CONTEXT_PATH + '/')) {
             if (url !== window.CONTEXT_PATH) finalUrl = window.CONTEXT_PATH + url;
         }
+        opts = opts || {};
+        if (!opts.credentials) opts.credentials = 'same-origin';
         return fetch(finalUrl, opts).then(function (r) {
             return r.json().then(function (d) {
                 if (!r.ok || !d.success) throw new Error(d.error || d.message || 'Error');
@@ -248,12 +250,13 @@ function setActiveNav(id) {
             });
         }
 
-        // Work Tracking (Current Month MM/YYYY)
+        // Work Tracking (Current Month MM/YYYY) — lightweight count endpoint
         var now = new Date();
         var currentMonth = String(now.getMonth() + 1).padStart(2, '0') + '/' + now.getFullYear();
-        API.get((window.CONTEXT_PATH || '') + '/api/admin/leads/work-tracking?date=' + currentMonth).then(function (wr) {
-            if (wr.data && wr.data.length > 0) {
-                workTrackingBadge.textContent = wr.data.length;
+        API.get((window.CONTEXT_PATH || '') + '/api/admin/leads/work-tracking/count?date=' + currentMonth).then(function (wr) {
+            var cnt = Number(wr && wr.data != null ? wr.data : 0);
+            if (cnt > 0) {
+                workTrackingBadge.textContent = cnt;
                 workTrackingBadge.style.display = 'inline';
             } else {
                 workTrackingBadge.style.display = 'none';
@@ -1129,10 +1132,28 @@ function renderNewContractorTagHtml(item, fallbackAssignment) {
     return '<span class="badge-new-contractor" style="display:inline-flex;align-items:center;background:#16a34a;color:#ffffff;border:1px solid #15803d;font-size:9.5px;font-weight:700;padding:1px 6px;border-radius:999px;line-height:1.2;flex-shrink:0;" title="Registered within last 1 month">New</span>';
 }
 
+function renderOtherDistrictTagHtml(item) {
+    if (!item || !item.otherDistrict) return '';
+    var distName = item.contractorDistrict || item.district || '';
+    var label = distName ? ('Other District (' + esc(distName) + ')') : 'Other District';
+    return '<span class="badge-other-district" style="display:inline-flex;align-items:center;background:#fef3c7;color:#92400e;border:1px solid #f59e0b;font-size:9.5px;font-weight:700;padding:1px 6px;border-radius:999px;line-height:1.2;flex-shrink:0;" title="Contractor belongs to another district">' + label + '</span>';
+}
+
+function matchesContractorSearchQuery(c, query) {
+    if (!query) return true;
+    return (c.contractorName && c.contractorName.toLowerCase().includes(query)) ||
+           (c.firmName && c.firmName.toLowerCase().includes(query)) ||
+           (c.packageName && c.packageName.toLowerCase().includes(query)) ||
+           (c.district && c.district.toLowerCase().includes(query)) ||
+           (c.otherDistrict && 'other district'.includes(query)) ||
+           (c.matchScore && c.matchScore.toString().includes(query)) ||
+           (c.grade && c.grade.toString().includes(query));
+}
+
 /* ── Work Month/Year Standardization & Dropdown Picker Helpers ── */
 function parseWorkMonthYearStr(raw) {
     if (!raw) return null;
-    var clean = String(raw).trim();
+    var clean = String(raw).replace(/[\u00A0\u200B\uFEFF]/g, ' ').trim();
     if (!clean) return null;
 
     function expandYr(tok) {
@@ -1145,34 +1166,46 @@ function parseWorkMonthYearStr(raw) {
         return { month: m, year: y };
     }
 
-    // MM/YYYY, M/YYYY, MM/YY, M/YY, -, ., space
-    var match = clean.match(/^(\d{1,2})\s*[/\-.\s]\s*(\d{2}|\d{4})$/);
+    // MM/YYYY, M/YYYY, MM/YY, M/YY, -, ., \, comma, space
+    var match = clean.match(/^(\d{1,2})\s*[/\-.,\\\s]\s*(\d{2}|\d{4})$/);
     if (match) return validYM(parseInt(match[1], 10), expandYr(match[2]));
 
-    // YYYY-MM, YYYY/M, YYYY.MM
-    match = clean.match(/^(\d{4})\s*[/\-.\s]\s*(\d{1,2})$/);
+    // YYYY-MM, YYYY/M, YYYY.MM, YYYY\MM
+    match = clean.match(/^(\d{4})\s*[/\-.,\\\s]\s*(\d{1,2})$/);
     if (match) return validYM(parseInt(match[2], 10), parseInt(match[1], 10));
 
     // YYYY-MM-DD
-    match = clean.match(/^(\d{4})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{1,2})$/);
+    match = clean.match(/^(\d{4})\s*[/\-.\s\\]\s*(\d{1,2})\s*[/\-.\s\\]\s*(\d{1,2})$/);
     if (match) return validYM(parseInt(match[2], 10), parseInt(match[1], 10));
 
     // DD/MM/YYYY or DD/MM/YY
-    match = clean.match(/^(\d{1,2})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{2}|\d{4})$/);
+    match = clean.match(/^(\d{1,2})\s*[/\-.\s\\]\s*(\d{1,2})\s*[/\-.\s\\]\s*(\d{2}|\d{4})$/);
     if (match) return validYM(parseInt(match[2], 10), expandYr(match[3]));
 
-    // Month Name + Year ("May 24", "June 2026", "Sept-2025")
+    // Compact digits without separator: MMYYYY (052024), MYYYY (52024), MMYY (0524)
+    if (/^\d{6}$/.test(clean)) {
+        return validYM(parseInt(clean.substring(0, 2), 10), parseInt(clean.substring(2), 10));
+    }
+    if (/^\d{5}$/.test(clean)) {
+        return validYM(parseInt(clean.substring(0, 1), 10), parseInt(clean.substring(1), 10));
+    }
+    if (/^\d{4}$/.test(clean) && clean.indexOf('19') !== 0 && clean.indexOf('20') !== 0) {
+        return validYM(parseInt(clean.substring(0, 2), 10), expandYr(clean.substring(2)));
+    }
+
+    // Month Name + Year ("May 24", "June 2026", "Sept-2025", "May '24") and DD Month Year ("15-May-2024")
     var fullM = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
     var shortM = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
     var lower = clean.toLowerCase();
+    var monthCheckTarget = lower.replace(/^\d{1,2}[\s,/\-.]+/, '').trim();
     for (var i = 0; i < 12; i++) {
         var prefixes = i === 8 ? [fullM[i], 'sept', shortM[i]] : [fullM[i], shortM[i]];
         for (var pIdx = 0; pIdx < prefixes.length; pIdx++) {
             var tok = prefixes[pIdx];
-            if (lower.indexOf(tok) === 0) {
-                var after = lower.substring(tok.length);
+            if (monthCheckTarget.indexOf(tok) === 0) {
+                var after = monthCheckTarget.substring(tok.length);
                 if (after.length > 0 && /[a-z]/i.test(after.charAt(0))) continue;
-                var yrPart = after.replace(/^[\s,/.\-]+/, '').trim();
+                var yrPart = after.replace(/^[\s,/.\-']+/, '').trim();
                 if (/^(\d{2}|\d{4})$/.test(yrPart)) {
                     return validYM(i + 1, expandYr(yrPart));
                 }
@@ -1367,7 +1400,6 @@ var ExcelSecurity = (function () {
     var activeModalHadWait = false;
     var autoDownloadTriggeredForId = null;
     var knownAlertIds = new Set();
-    var firstAlertPoll = true;
 
     function ctxPath() {
         return window.CONTEXT_PATH || '';
@@ -1498,8 +1530,9 @@ var ExcelSecurity = (function () {
     function openTimerModal(req) {
         ensureTimerModal();
         activeModalReq = req;
-        activeModalDeadlineMs = Date.now() + Math.max(0, Number(req.remainingSeconds || 0)) * 1000;
-        activeModalHadWait = Number(req.remainingSeconds || 0) > 0;
+        var remSec = Math.max(0, Number(req.remainingSeconds || 0));
+        activeModalDeadlineMs = remSec > 0 ? (Date.now() + (remSec + 1) * 1000) : Date.now();
+        activeModalHadWait = remSec > 0;
 
         document.getElementById('exsec-type').textContent = req.exportType || 'EXCEL';
         document.getElementById('exsec-count').textContent = req.recordCount != null ? req.recordCount : 0;
@@ -1559,13 +1592,20 @@ var ExcelSecurity = (function () {
         var url = ctxPath() + '/api/admin/excel-exports/' + encodeURIComponent(requestId) + '/download';
         var token = sessionStorage.getItem('crm_token') || '';
 
+        var dlHeaders = {};
+        if (token) dlHeaders['Authorization'] = 'Bearer ' + token;
+
         return fetch(url, {
             method: 'GET',
-            headers: { 'Authorization': 'Bearer ' + token }
+            credentials: 'same-origin',
+            headers: dlHeaders
         }).then(function (res) {
             if (!res.ok) {
                 return res.json().catch(function () { return {}; }).then(function (errData) {
                     if (res.status === 423 && errData && errData.data) {
+                        if (autoDownloadTriggeredForId === requestId) {
+                            autoDownloadTriggeredForId = null;
+                        }
                         openTimerModal(errData.data);
                     }
                     throw new Error(errData.message || errData.error || ('Download failed (' + res.status + ')'));
@@ -1637,15 +1677,24 @@ var ExcelSecurity = (function () {
             }
         }
 
+        var toastedIds = {};
+        try {
+            toastedIds = JSON.parse(sessionStorage.getItem('exsec_toasted_alerts') || '{}') || {};
+        } catch (e) { toastedIds = {}; }
+        var toastedChanged = false;
         alerts.forEach(function (a) {
             if (!knownAlertIds.has(a.id)) {
                 knownAlertIds.add(a.id);
-                if (!firstAlertPoll) {
+                if (!toastedIds[String(a.id)]) {
+                    toastedIds[String(a.id)] = 1;
+                    toastedChanged = true;
                     Toast.warn(a.title + ' — ' + (a.requestedByName || a.requestedByUsername));
                 }
             }
         });
-        firstAlertPoll = false;
+        if (toastedChanged) {
+            try { sessionStorage.setItem('exsec_toasted_alerts', JSON.stringify(toastedIds)); } catch (e2) {}
+        }
 
         if (!listEl) return;
         if (alerts.length === 0) {
@@ -1720,8 +1769,21 @@ var ExcelSecurity = (function () {
 
             if (activeModalReq && d.latestActiveRequest && activeModalReq.id === d.latestActiveRequest.id) {
                 activeModalReq = d.latestActiveRequest;
-                activeModalDeadlineMs = Date.now() + Math.max(0, Number(activeModalReq.remainingSeconds || 0)) * 1000;
+                var syncRem = Math.max(0, Number(activeModalReq.remainingSeconds || 0));
+                activeModalDeadlineMs = syncRem > 0 ? (Date.now() + (syncRem + 1) * 1000) : Date.now();
                 updateModalCountdown();
+            } else if (activeModalReq && activeModalReq.effectiveStatus !== 'REJECTED' && activeModalReq.effectiveStatus !== 'DOWNLOADED') {
+                var modalEl = document.getElementById('mod-excel-security-timer');
+                if (modalEl && modalEl.classList.contains('show')) {
+                    API.get('/api/admin/excel-exports/' + activeModalReq.id).then(function (oneRes) {
+                        if (oneRes && oneRes.data && activeModalReq && activeModalReq.id === oneRes.data.id) {
+                            activeModalReq = oneRes.data;
+                            var oneRem = Math.max(0, Number(activeModalReq.remainingSeconds || 0));
+                            activeModalDeadlineMs = oneRem > 0 ? (Date.now() + (oneRem + 1) * 1000) : Date.now();
+                            updateModalCountdown();
+                        }
+                    }).catch(function () { });
+                }
             }
         }).catch(function () { });
     }

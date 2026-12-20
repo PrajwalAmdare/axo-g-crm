@@ -484,6 +484,7 @@ public class LeadAssignmentService {
 
         return assignments.stream()
                 .map(a -> AssignmentResponse.from(a, false)) // admin view → full phone
+                .sorted(java.util.Comparator.comparing(a -> Boolean.TRUE.equals(a.getOtherDistrict())))
                 .collect(Collectors.toList());
     }
 

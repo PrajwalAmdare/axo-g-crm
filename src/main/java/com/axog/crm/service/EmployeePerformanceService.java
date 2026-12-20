@@ -48,13 +48,17 @@ public class EmployeePerformanceService {
 
         // Fetch grouped metrics from repositories
         List<Object[]> createdLeads = leadRepo.countCreatedLeadsGroupedByEmployee(start, end);
-        List<Object[]> statusUpdates = historyRepo.countStatusUpdatesGroupedByEmployee(start, end);
+        List<Object[]> historyStats = historyRepo.summarizePerformanceGroupedByEmployee(start, end);
         List<Object[]> assignments = assignmentRepo.countAssignmentsGroupedByEmployee(start, end);
 
         // Convert lists to maps for direct lookup (key is lowercase username)
-        Map<String, Long> createdMap = toCountMap(createdLeads);
-        Map<String, Long> statusMap = toCountMap(statusUpdates);
-        Map<String, Long> assignmentMap = toCountMap(assignments);
+        Map<String, Long> createdMap = toCountMap(createdLeads, 1);
+        Map<String, Long> statusMap = toCountMap(historyStats, 1);
+        Map<String, Long> remindersClearedMap = toCountMap(historyStats, 2);
+        Map<String, Long> notInterestedMap = toCountMap(historyStats, 3);
+        Map<String, Long> workStartedMap = toCountMap(historyStats, 4);
+        Map<String, Long> siteFinalMap = toCountMap(historyStats, 5);
+        Map<String, Long> assignmentMap = toCountMap(assignments, 1);
 
         // Fetch all system users (Employees / Admins / Super Admins)
         List<Employee> employees = employeeRepo.findAll();
@@ -64,10 +68,14 @@ public class EmployeePerformanceService {
                 .filter(e -> e.getRole() != Role.CONTRACTOR)
                 .map(e -> {
                     String username = e.getUsername() != null ? e.getUsername().toLowerCase().trim() : "";
-                    
+
                     long createdCount = createdMap.getOrDefault(username, 0L);
                     long statusCount = statusMap.getOrDefault(username, 0L);
                     long assignCount = assignmentMap.getOrDefault(username, 0L);
+                    long remindersCleared = remindersClearedMap.getOrDefault(username, 0L);
+                    long notInterested = notInterestedMap.getOrDefault(username, 0L);
+                    long workStarted = workStartedMap.getOrDefault(username, 0L);
+                    long siteFinal = siteFinalMap.getOrDefault(username, 0L);
 
                     EmployeePerformanceResponse resp = new EmployeePerformanceResponse();
                     resp.setId(e.getId());
@@ -77,6 +85,12 @@ public class EmployeePerformanceService {
                     resp.setLeadsCreated(createdCount);
                     resp.setStatusUpdates(statusCount);
                     resp.setLeadsAssigned(assignCount);
+                    resp.setRemindersCleared(remindersCleared);
+                    resp.setNotInterestedCount(notInterested);
+                    resp.setNotInterestedOnlyCount(notInterested);
+                    resp.setWorkStartedCount(workStarted);
+                    resp.setSiteWorkStartCount(workStarted);
+                    resp.setSiteFinalCount(siteFinal);
                     resp.setTotalActions(createdCount + statusCount + assignCount);
 
                     return resp;
@@ -84,6 +98,8 @@ public class EmployeePerformanceService {
                 .sorted(Comparator.comparingLong(EmployeePerformanceResponse::getTotalActions).reversed())
                 .collect(Collectors.toList());
     }
+
+    private Map<String, Long> toCountMap(List<Object[]> queryResult, int valueIndex) {
 
     /**
      * Resolves the half-open [start, end) query window.
@@ -135,9 +151,9 @@ public class EmployeePerformanceService {
         }
         Map<String, Long> map = new HashMap<>();
         for (Object[] row : queryResult) {
-            if (row != null && row.length >= 2 && row[0] != null && row[1] != null) {
+            if (row != null && row.length > valueIndex && row[0] != null && row[valueIndex] != null) {
                 String username = row[0].toString().toLowerCase().trim();
-                Long count = ((Number) row[1]).longValue();
+                Long count = ((Number) row[valueIndex]).longValue();
                 map.put(username, count);
             }
         }

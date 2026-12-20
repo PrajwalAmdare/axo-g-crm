@@ -28,6 +28,8 @@ public class AssignmentResponse {
     private String           distanceText;    // e.g. "5.2 km away", or null
     private Long             contractorId;
     private String           contractorName;
+    private String           contractorDistrict;
+    private Boolean          otherDistrict;
     private String           displayName;
     private Boolean          isLazy;
     private Integer          warningLevel;
@@ -108,6 +110,9 @@ public class AssignmentResponse {
         if (a.getContractor() != null) {
             r.contractorId           = a.getContractor().getId();
             r.contractorName         = a.getContractor().getContractorName();
+            r.contractorDistrict     = com.axog.crm.util.AddressSanitizer.cleanDistrictName(a.getContractor().getDistrict());
+            r.otherDistrict          = (a.getLead() != null && a.getLead().getDistrict() != null && !a.getLead().getDistrict().trim().isEmpty())
+                    && !com.axog.crm.util.AddressSanitizer.isSameDistrict(a.getContractor().getDistrict(), a.getLead().getDistrict());
             r.isLazy                 = Boolean.TRUE.equals(a.getContractor().getIsLazy());
             r.warningLevel           = a.getContractor().getWarningLevel();
             r.contractorStatus       = a.getContractor().getEffectiveStatus();

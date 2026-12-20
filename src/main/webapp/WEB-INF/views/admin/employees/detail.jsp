@@ -477,7 +477,7 @@
                                                  <div id="perf-loading" class="spin-wrap" style="padding: 12px; display: none;">
                                                      <div class="spin"></div>&nbsp; Loading performance...
                                                  </div>
-                                                 <div id="perf-stats" class="form-grid g4" style="margin-top: 10px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;">
+                                                 <div id="perf-stats" class="form-grid g4" style="margin-top: 10px; display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 12px;">
                                                      <div style="background: #f8fafc; padding: 14px; border-radius: 10px; border: 1px solid var(--border-light); text-align: center;">
                                                          <div style="font-size: 20px; font-weight: 800; color: #4f46e5;" id="p-created">0</div>
                                                          <div class="muted xsmall" style="font-weight: 600; text-transform: uppercase; margin-top: 4px; color: var(--text-light); font-size: 9px;">Leads Created</div>
@@ -489,6 +489,22 @@
                                                      <div style="background: #f8fafc; padding: 14px; border-radius: 10px; border: 1px solid var(--border-light); text-align: center;">
                                                          <div style="font-size: 20px; font-weight: 800; color: #16a34a;" id="p-assigned">0</div>
                                                          <div class="muted xsmall" style="font-weight: 600; text-transform: uppercase; margin-top: 4px; color: var(--text-light); font-size: 9px;">Leads Assigned</div>
+                                                     </div>
+                                                     <div style="background: #f8fafc; padding: 14px; border-radius: 10px; border: 1px solid var(--border-light); text-align: center;">
+                                                         <div style="font-size: 20px; font-weight: 800; color: #0284c7;" id="p-reminders-cleared">0</div>
+                                                         <div class="muted xsmall" style="font-weight: 600; text-transform: uppercase; margin-top: 4px; color: var(--text-light); font-size: 9px;">Reminders Cleared</div>
+                                                     </div>
+                                                     <div style="background: #f8fafc; padding: 14px; border-radius: 10px; border: 1px solid var(--border-light); text-align: center;">
+                                                         <div style="font-size: 20px; font-weight: 800; color: #dc2626;" id="p-not-interested">0</div>
+                                                         <div class="muted xsmall" style="font-weight: 600; text-transform: uppercase; margin-top: 4px; color: var(--text-light); font-size: 9px;">Not Interested</div>
+                                                     </div>
+                                                     <div style="background: #f8fafc; padding: 14px; border-radius: 10px; border: 1px solid var(--border-light); text-align: center;">
+                                                         <div style="font-size: 20px; font-weight: 800; color: #7c3aed;" id="p-work-started">0</div>
+                                                         <div class="muted xsmall" style="font-weight: 600; text-transform: uppercase; margin-top: 4px; color: var(--text-light); font-size: 9px;">Work Started</div>
+                                                     </div>
+                                                     <div style="background: #f8fafc; padding: 14px; border-radius: 10px; border: 1px solid var(--border-light); text-align: center;">
+                                                         <div style="font-size: 20px; font-weight: 800; color: #059669;" id="p-site-final">0</div>
+                                                         <div class="muted xsmall" style="font-weight: 600; text-transform: uppercase; margin-top: 4px; color: var(--text-light); font-size: 9px;">Site Final</div>
                                                      </div>
                                                      <div style="background: #f8fafc; padding: 14px; border-radius: 10px; border: 1px solid var(--border-light); text-align: center;">
                                                          <div style="font-size: 20px; font-weight: 800; color: #db2777;" id="p-total">0</div>
@@ -842,10 +858,14 @@
                         sBox.style.opacity = '1';
                         
                         if (empStat) {
-                            document.getElementById('p-created').textContent = empStat.leadsCreated;
-                            document.getElementById('p-updates').textContent = empStat.statusUpdates;
-                            document.getElementById('p-assigned').textContent = empStat.leadsAssigned;
-                            document.getElementById('p-total').textContent = empStat.totalActions;
+                            document.getElementById('p-created').textContent = empStat.leadsCreated || 0;
+                            document.getElementById('p-updates').textContent = empStat.statusUpdates || 0;
+                            document.getElementById('p-assigned').textContent = empStat.leadsAssigned || 0;
+                            document.getElementById('p-reminders-cleared').textContent = empStat.remindersCleared || 0;
+                            document.getElementById('p-not-interested').textContent = empStat.notInterestedCount || 0;
+                            document.getElementById('p-work-started').textContent = (empStat.workStartedCount != null ? empStat.workStartedCount : empStat.siteWorkStartCount) || 0;
+                            document.getElementById('p-site-final').textContent = empStat.siteFinalCount || 0;
+                            document.getElementById('p-total').textContent = empStat.totalActions || 0;
                             
                             var rankSuffix = rankIdx === 0 ? '🥇 #1 contributor' 
                                            : rankIdx === 1 ? '🥈 #2 contributor'
@@ -857,6 +877,10 @@
                             document.getElementById('p-created').textContent = 0;
                             document.getElementById('p-updates').textContent = 0;
                             document.getElementById('p-assigned').textContent = 0;
+                            document.getElementById('p-reminders-cleared').textContent = 0;
+                            document.getElementById('p-not-interested').textContent = 0;
+                            document.getElementById('p-work-started').textContent = 0;
+                            document.getElementById('p-site-final').textContent = 0;
                             document.getElementById('p-total').textContent = 0;
                             document.getElementById('p-rank').textContent = 'No actions recorded';
                             rBox.style.display = 'none';

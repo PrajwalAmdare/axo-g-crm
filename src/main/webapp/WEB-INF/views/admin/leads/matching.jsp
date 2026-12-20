@@ -104,7 +104,10 @@
                     <div class="modal-title" style="white-space: nowrap; margin-bottom: 0; font-size: 14px; font-weight: 700;">Ranked Contractor Results</div>
                     <div id="modal-header-details" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1;"></div>
                 </div>
-                <div class="modal-x" onclick="closeMatchingResultsModal()" style="margin-left: auto;">&#10005;</div>
+                <div style="display: flex; align-items: center; gap: 8px; margin-left: auto; flex-shrink: 0;">
+                    <button type="button" id="btn-match-edit-lead" class="btn btn-outline btn-xs" style="display: none; border-color: #4f46e5; color: #4f46e5; font-weight: 600; background: #eef2ff; padding: 4px 10px; font-size: 11.5px; border-radius: 6px; white-space: nowrap;" onclick="openMatchingEditFromResults()">&#9998; Edit Lead</button>
+                    <div class="modal-x" onclick="closeMatchingResultsModal()">&#10005;</div>
+                </div>
             </div>
             <div class="modal-bd" id="modal-results-body" style="max-height: 85vh; overflow-y: auto;">
                 <!-- Results will be rendered here -->
@@ -129,6 +132,10 @@
                     </tbody>
                 </table>
             </div>
+            <div class="modal-ft" style="display:flex; justify-content: space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <button type="button" id="btn-mod-lead-inline-edit" class="btn btn-primary" style="display:none;" onclick="openMatchingEditFromDetail()">&#9998; Edit Lead</button>
+                    <button type="button" id="btn-mod-lead-full" class="btn btn-outline" style="display:none;" onclick="goToMatchingFullDetail()">Open Full Lead Page</button>
             <div class="modal-ft" style="display:flex; justify-content: space-between; align-items:center; gap:10px;">
                 <div style="display:flex; gap:8px; align-items:center;">
                     <button type="button" id="btn-mod-lead-edit" class="btn btn-primary" style="display:none;" onclick="openLeadEditFromDetail()">Lead Edit</button>
@@ -186,6 +193,137 @@
         </div>
     </div>
 
+    <!-- Unified Inline Edit Lead & Status Modal (Smart Matching) -->
+    <div class="modal-bg" id="mod-matching-edit-lead" data-static-backdrop="true" style="z-index: 1200;">
+        <div class="modal" style="width: 96%; max-width: 980px;">
+            <div class="modal-hd" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <div class="modal-title" style="margin-bottom: 0;">&#9998; Edit Lead &amp; Status</div>
+                    <span id="me-last-edit-badge" class="badge" style="background: #e0e7ff; color: #3730a3; font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 99px;">Last Edit: &#8212;</span>
+                </div>
+                <div class="modal-x" onclick="closeMatchingEditModal()">&#10005;</div>
+            </div>
+            <form id="matching-edit-form" onsubmit="submitMatchingLeadEdit(event)">
+                <div class="modal-bd" style="max-height: 76vh; overflow-y: auto; padding: 14px 16px;">
+                    <input type="hidden" id="me-lead-id">
+                    <input type="hidden" id="me-lat">
+                    <input type="hidden" id="me-lng">
+                    <input type="hidden" id="me-assign-status">
+                    <div id="me-loading-banner" style="display:none; padding: 8px 12px; margin-bottom: 10px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; color: #1d4ed8; font-size: 12px; font-weight: 600;">
+                        Loading latest lead details...
+                    </div>
+                    <div class="me-layout">
+                        <div class="me-panel">
+                            <div class="me-panel-title">&#128203; Lead Details</div>
+                            <div class="me-grid-3">
+                                <div class="form-row">
+                                    <label class="form-label req">Customer Name</label>
+                                    <input type="text" id="me-name" class="form-input" required placeholder="Customer full name">
+                                </div>
+                                <div class="form-row">
+                                    <label class="form-label req">Mobile</label>
+                                    <input type="text" id="me-mobile" class="form-input" maxlength="10" required placeholder="10-digit mobile">
+                                </div>
+                                <div class="form-row">
+                                    <label class="form-label">Alt Mobile</label>
+                                    <input type="text" id="me-alt-mobile" class="form-input" maxlength="15" placeholder="Optional">
+                                </div>
+                            </div>
+                            <div class="me-grid-3">
+                                <div class="form-row">
+                                    <label class="form-label req">Construction Work</label>
+                                    <input type="text" id="me-work" class="form-input" required placeholder="e.g. Residential">
+                                </div>
+                                <div class="form-row">
+                                    <label class="form-label">Budget</label>
+                                    <input type="text" id="me-budget" class="form-input" placeholder="e.g. 20 Lakhs">
+                                </div>
+                                <div class="form-row">
+                                    <label class="form-label">Source</label>
+                                    <input type="text" id="me-source" class="form-input" placeholder="e.g. Website, Walk-in">
+                                </div>
+                            </div>
+                            <div class="me-grid-3">
+                                <div class="form-row">
+                                    <label class="form-label req">State</label>
+                                    <select id="me-state" class="form-input" required onchange="onMatchingEditStateChange()">
+                                        <option value="">Select state</option>
+                                    </select>
+                                </div>
+                                <div class="form-row">
+                                    <label class="form-label req">District</label>
+                                    <select id="me-district" class="form-input" required>
+                                        <option value="">Select district</option>
+                                    </select>
+                                </div>
+                                <div class="form-row">
+                                    <label class="form-label req">Pincode</label>
+                                    <input type="text" id="me-pincode" class="form-input" maxlength="6" required placeholder="6-digit pincode">
+                                </div>
+                            </div>
+                            <div class="me-grid-2">
+                                <div class="form-row" style="margin-bottom: 0;">
+                                    <label class="form-label req">Address</label>
+                                    <input type="text" id="me-address" class="form-input" required placeholder="Full address, plot/street...">
+                                </div>
+                                <div class="form-row" style="margin-bottom: 0;">
+                                    <label class="form-label">Local Area (Search Map)</label>
+                                    <div style="position: relative;">
+                                        <input type="text" id="me-area" class="form-input" autocomplete="off" placeholder="Type locality to auto-pin...">
+                                        <div id="me-area-suggestions" class="me-suggestions-box"></div>
+                                    </div>
+                                    <div id="me-coord-badge" style="font-size: 10.5px; color: #64748b; margin-top: 3px;"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="me-panel me-panel-status">
+                            <div class="me-panel-title">&#9889; Status &amp; Work Tracking</div>
+                            <div class="me-grid-2">
+                                <div class="form-row">
+                                    <label class="form-label req">Lead Status</label>
+                                    <select id="me-status" class="form-input" style="font-weight: 600;" required>
+                                        <option value="HOT">&#128293; Hot</option>
+                                        <option value="WARM">&#127777; Warm</option>
+                                        <option value="INTERESTED">&#128077; Interested</option>
+                                        <option value="COLD">&#10052; Cold</option>
+                                        <option value="PENDING">&#9203; Pending</option>
+                                        <option value="POSTPONED">&#9208; Postponed</option>
+                                        <option value="NOT_INTERESTED">&#128683; Not Interested</option>
+                                        <option value="CANCELLED">&#128683; Cancelled</option>
+                                        <option value="WORK_STARTED">&#128119; Work Started</option>
+                                        <option value="SITE_FINAL">&#127959; Site Final</option>
+                                    </select>
+                                </div>
+                                <div class="form-row">
+                                    <label class="form-label">Follow-up Reminder</label>
+                                    <input type="date" id="me-followup" class="form-input">
+                                </div>
+                            </div>
+                            <div class="me-grid-2">
+                                <div class="form-row">
+                                    <label class="form-label">Work Area (Sq. ft)</label>
+                                    <input type="text" id="me-work-area" class="form-input" placeholder="e.g. 1500">
+                                </div>
+                                <div class="form-row">
+                                    <label class="form-label">Work Start Month / Year</label>
+                                    <input type="text" id="me-work-date" class="form-input" placeholder="MM/YYYY">
+                                </div>
+                            </div>
+                            <div id="me-existing-note-wrap" style="display:none; margin-bottom: 8px; padding: 7px 9px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 6px; font-size: 11.5px; color: #78350f;">
+                                <div style="font-weight: 700; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.3px; color: #b45309; margin-bottom: 2px;">Current Saved Note</div>
+                                <div id="me-existing-note-text" style="white-space: pre-wrap; line-height: 1.35;"></div>
+                            </div>
+                            <div class="form-row" style="margin-bottom: 0;">
+                                <label class="form-label">Add / Update Note</label>
+                                <textarea id="me-note" class="form-input" rows="3" placeholder="Enter new note (leave blank to preserve existing note)..."></textarea>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-ft" style="display: flex; justify-content: flex-end; gap: 10px;">
+                    <button type="button" class="btn btn-outline" onclick="closeMatchingEditModal()">Cancel</button>
+                    <button type="submit" id="btn-me-save" class="btn btn-primary">&#10003; Save Changes</button>
     <!-- Inline Lead Edit Modal (stay on Smart Matching while calling / assigning) -->
     <div class="modal-bg" id="mod-lead-edit" style="z-index: 250;">
         <div class="modal" style="width: 94%; max-width: 820px;">
@@ -778,14 +916,28 @@
                                 : '<span class="muted" style="display: inline-flex; align-items: center; gap: 3px;">📅 No Reminder <button class="btn-icon" onclick="openFollowUpModal(' + l.id + ')" style="padding: 1px; color: #6366f1; margin-bottom: 0;" title="Add Reminder"><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v8"/><path d="M8 12h8"/></svg></button></span>') +
                         '</div>' +
                         (l.lastContractorName && l.lastContractorName !== '—'
-                            ? (l.lastContractorStatusReason
-                                ? '<div class="xsmall" style="margin-top: 3px; color: #dc2626; font-weight: 700;">👷 Assigned: ' + esc(l.lastContractorName) + ' [' + esc(l.lastContractorStatusReason) + ']' + (l.lastContractorAction ? ' (' + esc(l.lastContractorAction) + ')' : '') + '</div>'
-                                : '<div class="muted xsmall" style="margin-top: 3px; color: #15803d; font-weight: 500; display:flex; align-items:center; gap:5px; flex-wrap:wrap;"><span>👷 Assigned: ' + esc(l.lastContractorName) + (l.lastContractorAction ? ' (' + esc(l.lastContractorAction) + ')' : '') + '</span>' + (l.lastContractorIsNew ? renderNewContractorTagHtml({ isNewContractor: true }) : '') + '</div>')
+                            ? (function () {
+                                var mOtherHtml = (l.lastContractorOtherDistrict && typeof renderOtherDistrictTagHtml === 'function')
+                                    ? renderOtherDistrictTagHtml({ otherDistrict: true, contractorDistrict: l.lastContractorDistrict })
+                                    : '';
+                                if (l.lastContractorStatusReason) {
+                                    return '<div class="xsmall" style="margin-top: 3px; color: #dc2626; font-weight: 700; display:flex; align-items:center; gap:5px; flex-wrap:wrap;"><span>&#128119; Assigned: ' + esc(l.lastContractorName) + ' [' + esc(l.lastContractorStatusReason) + ']' + (l.lastContractorAction ? ' (' + esc(l.lastContractorAction) + ')' : '') + '</span>' + mOtherHtml + '</div>';
+                                }
+                                var mAssignedColor = l.lastContractorOtherDistrict ? '#92400e' : '#15803d';
+                                return '<div class="muted xsmall" style="margin-top: 3px; color: ' + mAssignedColor + '; font-weight: 500; display:flex; align-items:center; gap:5px; flex-wrap:wrap;"><span>&#128119; Assigned: ' + esc(l.lastContractorName) + (l.lastContractorAction ? ' (' + esc(l.lastContractorAction) + ')' : '') + '</span>' + (l.lastContractorIsNew ? renderNewContractorTagHtml({ isNewContractor: true }) : '') + mOtherHtml + '</div>';
+                            })()
                             : '') +
                         (l.note ? '<div class="muted xsmall lead-note" style="margin-top: 3px; padding: 2px 4px;" title="' + esc(l.note) + '">📝 ' + esc(l.note) + '</div>' : '') +
                     '</td>' +
                     '<td><span class="badge ' + stCls + '">' + stLbl + '</span></td>' +
                     '<td>' +
+                        '<div style="display:inline-flex; gap:4px; align-items:center; justify-content:center; flex-wrap:nowrap;">' +
+                            '<button type="button" class="btn btn-primary btn-xs" onclick="runMatching(' + l.id + ')">' +
+                                'Match' +
+                            '</button>' +
+                            '<button type="button" class="btn btn-outline btn-xs" onclick="openMatchingLeadEdit(' + l.id + ')" title="Edit Lead Details &amp; Status" style="border-color:#cbd5e1; color:#334155;">' +
+                                'Edit' +
+                            '</button>' +
                         '<div style="display:inline-flex; gap:5px; align-items:center; justify-content:center;">' +
                             '<button type="button" class="btn btn-outline btn-xs" onclick="openLeadEditModal(' + l.id + ')" title="Lead Edit" style="padding: 5px 8px !important;">' +
                                 'Edit' +
@@ -802,12 +954,18 @@
             el.innerHTML = html;
         }
 
-        function openLeadDetail(id) {
-            const l = activeLeads.find(x => x.id === id);
+        function formatLastEditDisplay(l) {
+            if (!l) return '—';
+            var ts = l.updatedAt || l.createdAt;
+            if (!ts) return '—';
+            return (typeof fmtDT === 'function') ? fmtDT(ts) : fmtDate(ts);
+        }
+
+        function renderLeadDetailBody(l) {
             if (!l) return;
-            
             const tbody = document.getElementById('lead-detail-body');
-            tbody.innerHTML = 
+            if (!tbody) return;
+            tbody.innerHTML =
                 '<tr><td style="padding: 10px 8px; font-weight: 600; width: 35%; border-bottom: 1px solid #e2e8f0; color: #475569;">ID</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0; font-weight: 500;">#' + l.id + '</td></tr>' +
                 '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Customer Name</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0;">' + esc(l.customerName) + '</td></tr>' +
                 '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Mobile</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0;">' + esc(l.mobile) + (l.alternativeMobile ? ' / ' + esc(l.alternativeMobile) : '') + '</td></tr>' +
@@ -821,9 +979,18 @@
                 '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Work Start Date</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0;">' + esc(l.workDate || '—') + '</td></tr>' +
                 '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Assigned To (Agent)</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0;">' + esc(l.assignedEmployeeName || 'Unassigned') + '</td></tr>' +
                 '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Created At</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0;">' + fmtDate(l.createdAt) + '</td></tr>' +
+                '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Last Edited</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0;">' + esc(formatLastEditDisplay(l)) + '</td></tr>' +
                 '<tr><td style="padding: 10px 8px; font-weight: 600; border-bottom: 1px solid #e2e8f0; color: #475569;">Note</td><td style="padding: 10px 8px; border-bottom: 1px solid #e2e8f0; white-space: pre-wrap;">' + esc(l.note || '—') + '</td></tr>';
-            
+        }
+
+        function openLeadDetail(id) {
+            const l = activeLeads.find(x => x.id === id);
+            if (!l) return;
+
+            renderLeadDetailBody(l);
             selectedDetailLeadId = id;
+            const inlineEditBtn = document.getElementById('btn-mod-lead-inline-edit');
+            if (inlineEditBtn) inlineEditBtn.style.display = 'inline-flex';
             const editBtn = document.getElementById('btn-mod-lead-edit');
             if (editBtn) editBtn.style.display = 'inline-flex';
             const fullBtn = document.getElementById('btn-mod-lead-full');
@@ -895,8 +1062,32 @@
         let currentLead = null;
         let currentAssignedIds = [];
         let currentAssignments = [];
+        let currentMatchingLeadId = null;
+
+        function renderMatchingModalHeader(lead, foundCount) {
+            const headerDetails = document.getElementById('modal-header-details');
+            if (!headerDetails || !lead) return;
+            headerDetails.innerHTML =
+                '<div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-left: 8px; border-left: 1px solid #e2e8f0; padding-left: 8px;">' +
+                    '<span style="font-size: 11.5px; color: #64748b; font-weight: 500;">Lead #' + esc(lead.id) + ':</span>' +
+                    '<strong style="font-size: 12.5px; color: #0f172a;">' + esc(lead.customerName) + '</strong>' +
+                    '<span class="badge b-HOT" style="font-size: 9.5px; font-weight: 600; padding: 1.5px 5px; border-radius: 4px; line-height: 1;">' + esc(lead.district) + '</span>' +
+                    badgeHtml(lead.status || '') +
+                '</div>' +
+                '<div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 10.5px; color: #475569; margin-left: 4px;">' +
+                    '<span style="display: inline-flex; align-items: center; gap: 3px; background: #f1f5f9; padding: 1.5px 5px; border-radius: 4px;" title="Mobile">&#128222; <strong>' + esc(lead.mobile || '—') + '</strong></span>' +
+                    '<span style="display: inline-flex; align-items: center; gap: 3px; background: #f1f5f9; padding: 1.5px 5px; border-radius: 4px;" title="Work">&#127959;&#65039; <span>' + esc(lead.constructionWork || '—') + '</span></span>' +
+                    '<span style="display: inline-flex; align-items: center; gap: 3px; background: #f1f5f9; padding: 1.5px 5px; border-radius: 4px;" title="Area">&#128208; <span>' + esc(lead.workArea ? lead.workArea + ' Sq. ft' : '— Sq. ft') + '</span></span>' +
+                    '<span style="display: inline-flex; align-items: center; gap: 3px; background: #f1f5f9; padding: 1.5px 5px; border-radius: 4px;" title="Month">&#128197; <span>' + esc(lead.workDate || '—') + '</span></span>' +
+                    '<span style="display: inline-flex; align-items: center; gap: 3px; background: #f1f5f9; padding: 1.5px 5px; border-radius: 4px;" title="Budget">&#128176; <strong>' + esc(lead.budget || '—') + '</strong></span>' +
+                    '<span style="display: inline-flex; align-items: center; gap: 3px; background: #f1f5f9; padding: 1.5px 5px; border-radius: 4px;" title="' + esc(lead.address || '—') + '">&#128205; <span>' + esc(lead.address || '—') + '</span></span>' +
+                    '<span style="display: inline-flex; align-items: center; gap: 3px; background: #eef2ff; color: #3730a3; padding: 1.5px 6px; border-radius: 4px;" title="Last Edited">&#128338; <span>' + esc(formatLastEditDisplay(lead)) + '</span></span>' +
+                '</div>' +
+                '<div class="badge b-WARM" id="contractor-count-badge" style="font-weight: 600; padding: 2px 6px; border-radius: 4px; font-size: 10px; line-height: 1; margin-left: 6px;">' + foundCount + ' Found</div>';
+        }
 
         function runMatching(leadId) {
+            currentMatchingLeadId = leadId;
             const curIdx = activeLeads.findIndex(x => String(x.id) === String(leadId));
             nextMatchingLeadId = (curIdx >= 0 && curIdx + 1 < activeLeads.length) ? activeLeads[curIdx + 1].id : null;
             const nextBtn = document.getElementById('btn-match-next-lead');
@@ -908,6 +1099,10 @@
                     nextBtn.style.display = 'none';
                 }
             }
+            const editMatchBtn = document.getElementById('btn-match-edit-lead');
+            if (editMatchBtn) editMatchBtn.style.display = 'inline-flex';
+            const headerDetailsEl = document.getElementById('modal-header-details');
+            if (headerDetailsEl) headerDetailsEl.innerHTML = '';
             const body = document.getElementById('modal-results-body');
             body.innerHTML = '<div class="spin-wrap"><div class="spin"></div>&nbsp; Running Algorithms...</div>';
             Modal.open('mod-results');
@@ -923,6 +1118,7 @@
                 currentAssignments = assignments;
                 currentAssignedIds = assignments.filter(a => a.assignmentStatus !== 'RECALLED').map(a => a.contractorId);
 
+                renderMatchingModalHeader(currentLead, currentContractors.length);
                 renderMatchModalHeader(currentLead, currentContractors.length);
 
                 if (currentContractors.length === 0) {
@@ -974,6 +1170,9 @@
             
             if (query) {
                 filtered = currentContractors.filter(c => {
+                    if (typeof matchesContractorSearchQuery === 'function') {
+                        return matchesContractorSearchQuery(c, query);
+                    }
                     return (c.contractorName && c.contractorName.toLowerCase().includes(query)) ||
                            (c.firmName && c.firmName.toLowerCase().includes(query)) ||
                            (c.packageName && c.packageName.toLowerCase().includes(query)) ||
@@ -1022,23 +1221,27 @@
                 var inactiveReason = resolveContractorInactiveReason(c, assignment);
                 var isUnavailable = (c.contractorAvailable === false) || !!inactiveReason;
                 var newTagHtml = renderNewContractorTagHtml(c, assignment);
+                var otherDistTagHtml = (typeof renderOtherDistrictTagHtml === 'function') ? renderOtherDistrictTagHtml(c) : '';
                 var statusBadge = getMatchAssignmentStatusBadge(assignment, false);
                 var assignmentId = assignment ? assignment.id : null;
                 
                 const origIndex = currentContractors.findIndex(item => item.id === c.id);
                 const displayNum = origIndex !== -1 ? (origIndex + 1) : (i + 1);
-                var cardStyle = inactiveReason ? ' style="background:#fef2f2; border-color:#fca5a5;"' : '';
-                var nameColor = inactiveReason ? '#dc2626' : '';
-                var nameWeight = inactiveReason ? ' font-weight:700;' : '';
+                var cardStyle = inactiveReason
+                    ? ' style="background:#fef2f2; border-color:#fca5a5;"'
+                    : (c.otherDistrict ? ' style="background:#fffbeb; border-color:#fcd34d;"' : '');
+                var nameColor = inactiveReason ? '#dc2626' : (c.otherDistrict ? '#92400e' : '');
+                var nameWeight = (inactiveReason || c.otherDistrict) ? ' font-weight:700;' : '';
                 var titleTxt = formatContractorDisplayText(c.contractorName, inactiveReason);
 
                 return '<div class="contractor-grid-card"' + cardStyle + '>' +
                     '<div class="flex-between" style="align-items: flex-start; width: 100%;">' +
                       '<div style="width: 100%;">' +
                         '<div class="fw" style="font-size: 12.5px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">' +
-                          '<span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:' + (inactiveReason ? '#dc2626' : (c.packageColor || '#cbd5e1')) + '; flex-shrink:0;"></span>' +
+                          '<span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:' + (inactiveReason ? '#dc2626' : (c.otherDistrict ? '#f59e0b' : (c.packageColor || '#cbd5e1'))) + '; flex-shrink:0;"></span>' +
                           '<span class="contractor-title-text" style="word-break: break-word;' + (nameColor ? (' color:' + nameColor + ';') : '') + nameWeight + '" title="' + esc(titleTxt) + '">' + displayNum + '. ' + esc(c.contractorName || 'Unknown') + (inactiveReason ? ' [' + esc(inactiveReason) + ']' : '') + '</span>' +
                           newTagHtml +
+                          otherDistTagHtml +
                           statusBadge +
                         '</div>' +
                         '<div class="muted small" style="font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px;" title="' + esc(c.firmName) + '">' + esc(c.firmName || '—') + '</div>' +
@@ -1106,23 +1309,25 @@
                 var inactiveReason = resolveContractorInactiveReason(c, assignment);
                 var isUnavailable = (c.contractorAvailable === false) || !!inactiveReason;
                 var newTagHtml = renderNewContractorTagHtml(c, assignment);
+                var otherDistTagHtml = (typeof renderOtherDistrictTagHtml === 'function') ? renderOtherDistrictTagHtml(c) : '';
                 var statusCol = getMatchAssignmentStatusBadge(assignment, true);
                 var assignmentId = assignment ? assignment.id : null;
                 
                 const origIndex = currentContractors.findIndex(item => item.id === c.id);
                 const displayNum = origIndex !== -1 ? (origIndex + 1) : (i + 1);
                 
-                let rowBg = inactiveReason ? '#fef2f2' : (isSent ? 'rgba(239, 246, 255, 0.25)' : '#ffffff');
-                let nameColor = inactiveReason ? '#dc2626' : '#1e293b';
-                let nameWeight = inactiveReason ? '700' : '600';
+                let rowBg = inactiveReason ? '#fef2f2' : (c.otherDistrict ? '#fffbeb' : (isSent ? 'rgba(239, 246, 255, 0.25)' : '#ffffff'));
+                let nameColor = inactiveReason ? '#dc2626' : (c.otherDistrict ? '#92400e' : '#1e293b');
+                let nameWeight = (inactiveReason || c.otherDistrict) ? '700' : '600';
                 
                 html += '<tr style="background:' + rowBg + ';">' +
                     '<td style="padding:6px 8px; font-weight:600; color:#64748b;">' + displayNum + '</td>' +
                     '<td style="padding:6px 8px;">' +
                         '<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-weight:' + nameWeight + '; color:' + nameColor + ';">' +
-                            '<span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:' + (inactiveReason ? '#dc2626' : (c.packageColor || '#cbd5e1')) + '; flex-shrink:0;"></span>' +
+                            '<span style="display:inline-block; width:7px; height:7px; border-radius:50%; background:' + (inactiveReason ? '#dc2626' : (c.otherDistrict ? '#f59e0b' : (c.packageColor || '#cbd5e1'))) + '; flex-shrink:0;"></span>' +
                             '<span>' + esc(c.contractorName || 'Unknown') + (inactiveReason ? ' [' + esc(inactiveReason) + ']' : '') + '</span>' +
                             newTagHtml +
+                            otherDistTagHtml +
                         '</div>' +
                         (c.firmName ? '<div class="muted" style="font-size:10.5px; padding-left:13px; color:#64748b;">' + esc(c.firmName) + '</div>' : '') +
                     '</td>' +
@@ -1249,6 +1454,33 @@
             });
         }
 
+        function toHtmlDateValue(dateStr) {
+            if (!dateStr) return '';
+            if (Array.isArray(dateStr) && dateStr.length >= 3) {
+                var mmArr = String(dateStr[1]).length === 1 ? '0' + dateStr[1] : String(dateStr[1]);
+                var ddArr = String(dateStr[2]).length === 1 ? '0' + dateStr[2] : String(dateStr[2]);
+                return dateStr[0] + '-' + mmArr + '-' + ddArr;
+            }
+            if (typeof dateStr === 'string' && dateStr.includes('/')) {
+                var parts = dateStr.split('/');
+                if (parts.length === 3) {
+                    var dd = parts[0].length === 1 ? '0' + parts[0] : parts[0];
+                    var mm = parts[1].length === 1 ? '0' + parts[1] : parts[1];
+                    return parts[2] + '-' + mm + '-' + dd;
+                }
+            } else if (typeof dateStr === 'string' && dateStr.includes('-')) {
+                var cleanDate = dateStr.trim().slice(0, 10);
+                var p = cleanDate.split('-');
+                if (p.length === 3 && p[0].length === 4) return cleanDate;
+                if (p.length === 3) {
+                    var dd2 = p[0].length === 1 ? '0' + p[0] : p[0];
+                    var mm2 = p[1].length === 1 ? '0' + p[1] : p[1];
+                    return p[2] + '-' + mm2 + '-' + dd2;
+                }
+            }
+            return '';
+        }
+
         function openFollowUpModal(leadId) {
             try {
                 console.log("Opening follow-up modal for lead ID:", leadId);
@@ -1263,28 +1495,7 @@
                 
                 document.getElementById('edit-lead-id').value = l.id;
                 document.getElementById('edit-follow-note').value = l.note || '';
-                
-                let htmlDate = '';
-                const dateStr = l.followUpDate;
-                if (dateStr && typeof dateStr === 'string' && dateStr.includes('/')) {
-                    const parts = dateStr.split('/');
-                    if (parts.length === 3) {
-                        const dd = parts[0].length === 1 ? '0' + parts[0] : parts[0];
-                        const mm = parts[1].length === 1 ? '0' + parts[1] : parts[1];
-                        htmlDate = parts[2] + '-' + mm + '-' + dd;
-                    }
-                } else if (dateStr && typeof dateStr === 'string' && dateStr.includes('-')) {
-                    const parts = dateStr.split('-');
-                    if (parts.length === 3 && parts[0].length === 4) {
-                        htmlDate = dateStr;
-                    } else if (parts.length === 3) {
-                        const dd = parts[0].length === 1 ? '0' + parts[0] : parts[0];
-                        const mm = parts[1].length === 1 ? '0' + parts[1] : parts[1];
-                        htmlDate = parts[2] + '-' + mm + '-' + dd;
-                    }
-                }
-                
-                document.getElementById('edit-follow-date').value = htmlDate;
+                document.getElementById('edit-follow-date').value = toHtmlDateValue(l.followUpDate);
                 Modal.open('mod-follow-up');
             } catch (err) {
                 console.error("Error in openFollowUpModal:", err);
@@ -1292,9 +1503,11 @@
             }
         }
 
+        var followUpSaveInFlight = false;
         function saveFollowUp(e) {
             try {
                 e.preventDefault();
+                if (followUpSaveInFlight) return;
                 const leadId = parseInt(document.getElementById('edit-lead-id').value);
                 const l = activeLeads.find(item => item.id == leadId);
                 if (!l) {
@@ -1303,14 +1516,15 @@
                 }
                 
                 const followUpDateVal = document.getElementById('edit-follow-date').value; // yyyy-MM-dd
-                const noteVal = document.getElementById('edit-follow-note').value;
+                const noteVal = (document.getElementById('edit-follow-note').value || '').trim();
+                followUpSaveInFlight = true;
                 
                 API.put((window.CONTEXT_PATH || '') + '/api/admin/leads/' + leadId + '/status', {
                     status: l.status,
                     assignmentStatus: l.assignmentStatus || null,
                     workArea: l.workArea || null,
                     workDate: l.workDate || null,
-                    note: noteVal,
+                    note: noteVal || null,
                     followUpDate: formatToDDMMYYYY(followUpDateVal),
                     clearFollowUpDate: !followUpDateVal
                 }).then(() => {
@@ -1319,12 +1533,165 @@
                     loadLeadQueue(null, { preserveTable: true });
                 }).catch(err => {
                     Toast.err('Failed to update: ' + err.message);
+                }).finally(() => {
+                    followUpSaveInFlight = false;
                 });
             } catch (err) {
+                followUpSaveInFlight = false;
                 console.error("Error in saveFollowUp:", err);
                 Toast.err("Error saving details: " + err.message);
             }
         }
+
+        // ============================================================
+        // INLINE EDIT LEAD & STATUS DIRECTLY ON SMART MATCHING SCREEN
+        // ============================================================
+        var matchingEditStatesCache = null;
+        var matchingEditInFlight = false;
+        var matchingEditHadWorkDate = false;
+        var matchingEditAreaBound = false;
+
+        function getMatchingEditStates() {
+            if (matchingEditStatesCache) return Promise.resolve(matchingEditStatesCache);
+            return API.get((window.CONTEXT_PATH || '') + '/api/location/states').then(function (r) {
+                matchingEditStatesCache = r.data || [];
+                return matchingEditStatesCache;
+            });
+        }
+
+        function setMatchingEditCoordDisplay(lat, lng) {
+            var badge = document.getElementById('me-coord-badge');
+            if (!badge) return;
+            if (lat != null && lat !== '' && lng != null && lng !== '') {
+                badge.innerHTML = '<span style="color:#059669; font-weight:600;">&#10003; Pinned:</span> ' + Number(lat).toFixed(4) + ', ' + Number(lng).toFixed(4);
+            } else {
+                badge.textContent = 'No pinned map coordinates';
+            }
+        }
+
+        function bindMatchingEditAutocomplete() {
+            if (matchingEditAreaBound) return;
+            var areaInput = document.getElementById('me-area');
+            var box = document.getElementById('me-area-suggestions');
+            if (!areaInput || !box) return;
+            matchingEditAreaBound = true;
+            var acTimer;
+
+            areaInput.addEventListener('input', function () {
+                var query = (areaInput.value || '').trim();
+                clearTimeout(acTimer);
+                if (query.length < 2) {
+                    box.style.display = 'none';
+                    return;
+                }
+                acTimer = setTimeout(function () {
+                    var url = (window.CONTEXT_PATH || '') + '/api/location/places/autocomplete?q=' + encodeURIComponent(query);
+                    fetch(url)
+                        .then(function (res) { return res.json(); })
+                        .then(function (resp) {
+                            var data = (resp && resp.data) ? resp.data : (Array.isArray(resp) ? resp : []);
+                            box.innerHTML = '';
+                            if (!data || !data.length) {
+                                box.style.display = 'none';
+                                return;
+                            }
+                            data.forEach(function (item) {
+                                var div = document.createElement('div');
+                                div.className = 'me-suggestion-item';
+                                div.innerHTML = '<div style="font-weight:600; font-size:12px; color:#1e293b;">' + esc(item.mainText || item.description || '') + '</div>' +
+                                    (item.secondaryText ? '<div style="font-size:10.5px; color:#64748b;">' + esc(item.secondaryText) + '</div>' : '');
+                                div.onclick = function () {
+                                    areaInput.value = item.mainText || item.description || '';
+                                    box.style.display = 'none';
+                                    if (item.placeId && !String(item.placeId).startsWith('osm_')) {
+                                        fetch((window.CONTEXT_PATH || '') + '/api/location/places/details?placeId=' + encodeURIComponent(item.placeId))
+                                            .then(function (r) { return r.json(); })
+                                            .then(function (detResp) {
+                                                var det = (detResp && detResp.data) ? detResp.data : detResp;
+                                                if (!det) return;
+                                                if (det.area && !areaInput.value) areaInput.value = det.area;
+                                                if (det.latitude != null && det.longitude != null) {
+                                                    document.getElementById('me-lat').value = det.latitude;
+                                                    document.getElementById('me-lng').value = det.longitude;
+                                                    setMatchingEditCoordDisplay(det.latitude, det.longitude);
+                                                }
+                                                if (det.pincode) {
+                                                    document.getElementById('me-pincode').value = det.pincode;
+                                                }
+                                                if (det.state) {
+                                                    autoSelectMatchingEditStateDistrict(det.state, det.district);
+                                                }
+                                            }).catch(function () {});
+                                    }
+                                };
+                                box.appendChild(div);
+                            });
+                            box.style.display = 'block';
+                        })
+                        .catch(function () { box.style.display = 'none'; });
+                }, 350);
+            });
+
+            document.addEventListener('click', function (e) {
+                if (!areaInput.contains(e.target) && !box.contains(e.target)) {
+                    box.style.display = 'none';
+                }
+            });
+        }
+
+        function autoSelectMatchingEditStateDistrict(stateName, districtName) {
+            var stateSel = document.getElementById('me-state');
+            if (!stateSel || !stateName) return Promise.resolve();
+            var targetLower = String(stateName).trim().toLowerCase();
+            for (var i = 0; i < stateSel.options.length; i++) {
+                if (stateSel.options[i].value.toLowerCase() === targetLower) {
+                    stateSel.selectedIndex = i;
+                    return onMatchingEditStateChange(districtName);
+                }
+            }
+            return Promise.resolve();
+        }
+
+        function onMatchingEditStateChange(preselectDistrict) {
+            var stateSel = document.getElementById('me-state');
+            var distSel = document.getElementById('me-district');
+            if (!stateSel || !distSel) return Promise.resolve();
+            var opt = stateSel.options[stateSel.selectedIndex];
+            var stateId = opt ? opt.getAttribute('data-id') : '';
+            distSel.innerHTML = '<option value="">Select district</option>';
+            if (!stateId) {
+                if (preselectDistrict && typeof setSelectOptionSafe === 'function') {
+                    setSelectOptionSafe(distSel, preselectDistrict);
+                }
+                return Promise.resolve();
+            }
+            return API.get((window.CONTEXT_PATH || '') + '/api/location/districts/' + stateId)
+                .then(function (r) {
+                    (r.data || []).forEach(function (d) {
+                        var o = document.createElement('option');
+                        o.value = d.districtName;
+                        o.textContent = d.districtName;
+                        distSel.appendChild(o);
+                    });
+                    if (preselectDistrict) {
+                        if (typeof setSelectOptionSafe === 'function') {
+                            setSelectOptionSafe(distSel, preselectDistrict);
+                        } else {
+                            distSel.value = preselectDistrict;
+                        }
+                    }
+                })
+                .catch(function () {
+                    if (preselectDistrict && typeof setSelectOptionSafe === 'function') {
+                        setSelectOptionSafe(distSel, preselectDistrict);
+                    }
+                });
+        }
+
+        function populateMatchingEditForm(l, states) {
+            document.getElementById('me-lead-id').value = l.id;
+            var badgeEl = document.getElementById('me-last-edit-badge');
+            if (badgeEl) badgeEl.textContent = 'Lead #' + l.id + ' \u2022 Last Edit: ' + formatLastEditDisplay(l);
 
         function renderMatchModalHeader(lead, count) {
             const headerDetails = document.getElementById('modal-header-details');
@@ -1402,12 +1769,255 @@
             document.getElementById('me-alt-mobile').value = l.alternativeMobile || '';
             document.getElementById('me-work').value = l.constructionWork || '';
             document.getElementById('me-budget').value = l.budget || '';
+            document.getElementById('me-source').value = l.source || 'MANUAL';
             document.getElementById('me-source').value = l.source || '';
             document.getElementById('me-pincode').value = l.pincode || '';
             document.getElementById('me-address').value = l.address || '';
             document.getElementById('me-area').value = l.area || '';
             document.getElementById('me-lat').value = l.latitude != null ? l.latitude : '';
             document.getElementById('me-lng').value = l.longitude != null ? l.longitude : '';
+            document.getElementById('me-assign-status').value = l.assignmentStatus || '';
+            setMatchingEditCoordDisplay(l.latitude, l.longitude);
+
+            var statusSel = document.getElementById('me-status');
+            if (typeof setSelectOptionSafe === 'function') setSelectOptionSafe(statusSel, l.status || 'HOT');
+            else statusSel.value = l.status || 'HOT';
+
+            document.getElementById('me-followup').value = toHtmlDateValue(l.followUpDate);
+            document.getElementById('me-work-area').value = l.workArea || '';
+
+            if (typeof initWorkMonthPicker === 'function') initWorkMonthPicker('me-work-date');
+            if (typeof setWorkMonthPickerValue === 'function') setWorkMonthPickerValue('me-work-date', l.workDate || '');
+            else document.getElementById('me-work-date').value = l.workDate || '';
+            matchingEditHadWorkDate = !!(l.workDate && String(l.workDate).trim());
+
+            var noteWrap = document.getElementById('me-existing-note-wrap');
+            var noteTxt = document.getElementById('me-existing-note-text');
+            if (noteWrap && noteTxt) {
+                if (l.note && String(l.note).trim()) {
+                    noteTxt.textContent = String(l.note).trim();
+                    noteWrap.style.display = 'block';
+                } else {
+                    noteTxt.textContent = '';
+                    noteWrap.style.display = 'none';
+                }
+            }
+            document.getElementById('me-note').value = '';
+
+            var stateSel = document.getElementById('me-state');
+            stateSel.innerHTML = '<option value="">Select state</option>';
+            (states || []).forEach(function (s) {
+                var o = document.createElement('option');
+                o.value = s.stateName;
+                o.textContent = s.stateName;
+                o.setAttribute('data-id', s.stateId);
+                stateSel.appendChild(o);
+            });
+            if (l.state) {
+                if (typeof setSelectOptionSafe === 'function') setSelectOptionSafe(stateSel, l.state);
+                else stateSel.value = l.state;
+            }
+            return onMatchingEditStateChange(l.district || '');
+        }
+
+        function openMatchingEditFromResults() {
+            var id = currentMatchingLeadId || (currentLead && currentLead.id);
+            if (!id) {
+                Toast.err('No active lead selected.');
+                return;
+            }
+            openMatchingLeadEdit(id);
+        }
+
+        function openMatchingEditFromDetail() {
+            if (!selectedDetailLeadId) return;
+            openMatchingLeadEdit(selectedDetailLeadId);
+        }
+
+        function closeMatchingEditModal() {
+            var box = document.getElementById('me-area-suggestions');
+            if (box) box.style.display = 'none';
+            Modal.close('mod-matching-edit-lead');
+        }
+
+        function openMatchingLeadEdit(leadId) {
+            if (!leadId) return;
+            if (typeof initWorkMonthPicker === 'function') initWorkMonthPicker('me-work-date');
+            bindMatchingEditAutocomplete();
+
+            var box = document.getElementById('me-area-suggestions');
+            if (box) box.style.display = 'none';
+
+            var saveBtn = document.getElementById('btn-me-save');
+            var loadingBanner = document.getElementById('me-loading-banner');
+            if (saveBtn) {
+                saveBtn.disabled = true;
+                saveBtn.textContent = 'Loading...';
+            }
+            if (loadingBanner) loadingBanner.style.display = 'block';
+
+            var cached = (currentLead && String(currentLead.id) === String(leadId))
+                ? currentLead
+                : activeLeads.find(function (x) { return String(x.id) === String(leadId); });
+            if (cached) {
+                document.getElementById('me-lead-id').value = cached.id;
+                document.getElementById('me-last-edit-badge').textContent = 'Lead #' + cached.id + ' \u2022 Loading latest...';
+            } else {
+                document.getElementById('me-last-edit-badge').textContent = 'Lead #' + leadId + ' \u2022 Loading...';
+            }
+
+            Modal.open('mod-matching-edit-lead');
+
+            Promise.all([
+                API.get((window.CONTEXT_PATH || '') + '/api/admin/leads/' + leadId),
+                getMatchingEditStates()
+            ]).then(function (responses) {
+                var freshLead = responses[0].data;
+                var states = responses[1];
+                return populateMatchingEditForm(freshLead, states);
+            }).catch(function (err) {
+                Toast.err('Failed to load lead details: ' + err.message);
+                closeMatchingEditModal();
+            }).finally(function () {
+                if (loadingBanner) loadingBanner.style.display = 'none';
+                if (saveBtn) {
+                    saveBtn.disabled = false;
+                    saveBtn.textContent = '\u2713 Save Changes';
+                }
+            });
+        }
+
+        function submitMatchingLeadEdit(e) {
+            if (e) e.preventDefault();
+            if (matchingEditInFlight) return;
+
+            var leadId = document.getElementById('me-lead-id').value;
+            if (!leadId) {
+                Toast.err('Lead ID is missing.');
+                return;
+            }
+
+            var customerName = (document.getElementById('me-name').value || '').trim();
+            var mobile = (document.getElementById('me-mobile').value || '').trim();
+            var alternativeMobile = (document.getElementById('me-alt-mobile').value || '').trim();
+            var constructionWork = (document.getElementById('me-work').value || '').trim();
+            var budget = (document.getElementById('me-budget').value || '').trim();
+            var source = (document.getElementById('me-source').value || '').trim() || 'MANUAL';
+            var state = (document.getElementById('me-state').value || '').trim();
+            var district = (document.getElementById('me-district').value || '').trim();
+            var pincode = (document.getElementById('me-pincode').value || '').trim();
+            var address = (document.getElementById('me-address').value || '').trim();
+            var area = (document.getElementById('me-area').value || '').trim();
+            var status = document.getElementById('me-status').value;
+            var followUpVal = document.getElementById('me-followup').value || '';
+            var workArea = (document.getElementById('me-work-area').value || '').trim();
+            var rawWorkDate = (document.getElementById('me-work-date').value || '').trim();
+            var workDate = (rawWorkDate && typeof normalizeWorkDateStr === 'function'
+                ? normalizeWorkDateStr(rawWorkDate)
+                : rawWorkDate);
+            var noteVal = (document.getElementById('me-note').value || '').trim();
+            var latRaw = document.getElementById('me-lat').value;
+            var lngRaw = document.getElementById('me-lng').value;
+            var assignStatusVal = document.getElementById('me-assign-status').value || '';
+
+            if (!customerName) { Toast.err('Customer name is required'); return; }
+            if (!/^\d{10}$/.test(mobile)) { Toast.err('Please enter a valid 10-digit mobile number'); return; }
+            if (!constructionWork) { Toast.err('Construction work is required'); return; }
+            if (!state) { Toast.err('State is required'); return; }
+            if (!district) { Toast.err('District is required'); return; }
+            if (!/^\d{6}$/.test(pincode)) { Toast.err('Please enter a valid 6-digit pincode'); return; }
+            if (!address) { Toast.err('Address is required'); return; }
+            if (!status) { Toast.err('Lead status is required'); return; }
+            if (typeof isWorkMonthPickerHalfSelected === 'function' && isWorkMonthPickerHalfSelected('me-work-date')) {
+                Toast.err('Please select both Month and Year for Work Start Date (or clear both).');
+                return;
+            }
+
+            var canClearWorkDate = (status === 'CANCELLED' || status === 'NOT_INTERESTED' || status === 'WORK_STARTED');
+            if (matchingEditHadWorkDate && !workDate && !canClearWorkDate) {
+                Toast.err('Work Start Month/Year can only be cleared for Cancelled, Not Interested, or Work Started leads.');
+                return;
+            }
+
+            var saveBtn = document.getElementById('btn-me-save');
+            matchingEditInFlight = true;
+            if (saveBtn) {
+                saveBtn.disabled = true;
+                saveBtn.textContent = 'Saving...';
+            }
+
+            var detailsPayload = {
+                customerName: customerName,
+                mobile: mobile,
+                alternativeMobile: alternativeMobile || null,
+                constructionWork: constructionWork,
+                budget: budget || null,
+                source: source,
+                state: state,
+                district: district,
+                pincode: pincode,
+                address: address,
+                area: area || null,
+                latitude: latRaw !== '' ? parseFloat(latRaw) : null,
+                longitude: lngRaw !== '' ? parseFloat(lngRaw) : null
+            };
+
+            var statusPayload = {
+                status: status,
+                assignmentStatus: assignStatusVal || null,
+                workArea: workArea || null,
+                workDate: workDate || null,
+                clearWorkDate: matchingEditHadWorkDate && !workDate && canClearWorkDate,
+                followUpDate: formatToDDMMYYYY(followUpVal),
+                clearFollowUpDate: !followUpVal,
+                note: noteVal || null
+            };
+
+            API.put((window.CONTEXT_PATH || '') + '/api/admin/leads/' + leadId, detailsPayload)
+                .then(function () {
+                    return API.put((window.CONTEXT_PATH || '') + '/api/admin/leads/' + leadId + '/status', statusPayload);
+                })
+                .then(function (resp) {
+                    var updatedLead = (resp && resp.data) ? resp.data : null;
+                    if (updatedLead) {
+                        for (var i = 0; i < activeLeads.length; i++) {
+                            if (String(activeLeads[i].id) === String(leadId)) {
+                                activeLeads[i] = updatedLead;
+                                break;
+                            }
+                        }
+                        if (currentLead && String(currentLead.id) === String(leadId)) {
+                            currentLead = updatedLead;
+                        }
+                    }
+
+                    Toast.ok('Lead updated successfully!');
+                    closeMatchingEditModal();
+
+                    var detailModal = document.getElementById('mod-lead-detail');
+                    if (updatedLead && detailModal && detailModal.classList.contains('show') && String(selectedDetailLeadId) === String(leadId)) {
+                        renderLeadDetailBody(updatedLead);
+                    }
+
+                    loadLeadQueue(function () {
+                        focusMatchingRow(leadId);
+                    }, { preserveTable: true });
+
+                    var resultsModal = document.getElementById('mod-results');
+                    if (resultsModal && resultsModal.classList.contains('show') && String(currentMatchingLeadId) === String(leadId)) {
+                        runMatching(leadId);
+                    }
+                })
+                .catch(function (err) {
+                    Toast.err('Failed to save lead: ' + err.message);
+                })
+                .finally(function () {
+                    matchingEditInFlight = false;
+                    if (saveBtn) {
+                        saveBtn.disabled = false;
+                        saveBtn.textContent = '\u2713 Save Changes';
+                    }
+                });
             updateMatchingEditCoordsInfo(l.latitude, l.longitude);
 
             if (typeof setSelectOptionSafe === 'function') {
@@ -1953,6 +2563,13 @@
         #lead-queue .tbl-wrap th:nth-child(3),
         #lead-queue .tbl-wrap td:nth-child(3) { width: 18%; } /* Location */
         #lead-queue .tbl-wrap th:nth-child(4),
+        #lead-queue .tbl-wrap td:nth-child(4) { width: 23%; } /* Work Details */
+        #lead-queue .tbl-wrap th:nth-child(5),
+        #lead-queue .tbl-wrap td:nth-child(5) { width: 23%; } /* Reminder and Contractor */
+        #lead-queue .tbl-wrap th:nth-child(6),
+        #lead-queue .tbl-wrap td:nth-child(6) { width: 85px; text-align: center; } /* Status */
+        #lead-queue .tbl-wrap th:nth-child(7),
+        #lead-queue .tbl-wrap td:nth-child(7) { width: 112px; text-align: center; } /* Action */
         #lead-queue .tbl-wrap td:nth-child(4) { width: 22%; } /* Work Details */
         #lead-queue .tbl-wrap th:nth-child(5),
         #lead-queue .tbl-wrap td:nth-child(5) { width: 22%; } /* Reminder and Contractor */
@@ -2042,6 +2659,77 @@
         .btn-edit-follow:hover {
             background: var(--primary-light);
             color: var(--primary-dark);
+        }
+
+        /* Smart Matching Inline Edit Modal Layout */
+        .me-layout {
+            display: grid;
+            grid-template-columns: 1.35fr 1fr;
+            gap: 14px;
+            align-items: start;
+        }
+        .me-panel {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 12px 13px;
+        }
+        .me-panel .form-row {
+            margin-bottom: 8px;
+        }
+        .me-panel .form-input {
+            width: 100%;
+            box-sizing: border-box;
+        }
+        .me-panel-status {
+            background: #f8fafc;
+            border-color: #dbeafe;
+        }
+        .me-panel-title {
+            font-size: 12.5px;
+            font-weight: 700;
+            color: #1e293b;
+            margin-bottom: 10px;
+            padding-bottom: 6px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        .me-grid-3 {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 8px;
+        }
+        .me-grid-2 {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+        }
+        .me-suggestions-box {
+            display: none;
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14);
+            max-height: 200px;
+            overflow-y: auto;
+            z-index: 1250;
+            margin-top: 2px;
+        }
+        .me-suggestion-item {
+            padding: 7px 10px;
+            cursor: pointer;
+            border-bottom: 1px solid #f1f5f9;
+        }
+        .me-suggestion-item:hover {
+            background: #eef2ff;
+        }
+        @media (max-width: 820px) {
+            .me-layout, .me-grid-3, .me-grid-2 {
+                grid-template-columns: 1fr;
+            }
         }
     </style>
 </body>
