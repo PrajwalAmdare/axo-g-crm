@@ -102,7 +102,7 @@
                                             <th>#</th>
                                             <th>Action</th>
                                             <th>Entity</th>
-                                            <th>Entity ID</th>
+                                            <th>Entity / Name</th>
                                             <th>Old Value</th>
                                             <th>New Value</th>
                                             <th>Note</th>
@@ -221,26 +221,33 @@
                             : '<span class="muted small">—</span>';
                         var entityUrl = a.entityType === 'CONTRACTOR'
                             ? ((window.CONTEXT_PATH || '') + '/admin/contractors/' + a.entityId)
-                            : (a.entityType === 'EXCEL_EXPORT'
-                                ? ((window.CONTEXT_PATH || '') + '/admin/excel-security')
-                                : ((window.CONTEXT_PATH || '') + '/admin/leads/' + a.entityId));
+                            : (a.entityType === 'EMPLOYEE'
+                                ? ((window.CONTEXT_PATH || '') + '/admin/employees/' + a.entityId)
+                                : (a.entityType === 'EXCEL_EXPORT'
+                                    ? ((window.CONTEXT_PATH || '') + '/admin/excel-security')
+                                    : ((window.CONTEXT_PATH || '') + '/admin/leads/' + a.entityId)));
+                        var displayEntityName = a.entityName
+                            || (a.entityType === 'CONTRACTOR' ? a.contractorName : (a.entityType === 'EMPLOYEE' ? a.adminName : ''));
+                        var entityHtml = '<a href="' + entityUrl + '" style="color:var(--primary);font-weight:600">#' + a.entityId + '</a>'
+                            + (displayEntityName
+                                ? '<div style="font-size:12px;font-weight:600;color:#0f172a;margin-top:2px">' + esc(displayEntityName) + '</div>'
+                                : '');
+                        var performedByHtml = a.performedByName && a.performedByName !== a.performedBy
+                            ? '<div style="display:inline-flex;flex-direction:column;gap:2px;">'
+                                + '<span style="background:#f1f5f9;border-radius:4px;padding:2px 8px;font-size:12px;font-weight:600;color:#0f172a">' + esc(a.performedByName) + '</span>'
+                                + '<span class="muted" style="font-size:10.5px;padding-left:2px">' + esc(a.performedBy) + '</span>'
+                              + '</div>'
+                            : '<span style="background:#f1f5f9;border-radius:4px;padding:2px 8px;font-size:12px;font-weight:600">' + esc(a.performedBy) + '</span>';
                         return '<tr>'
                             + '<td class="muted small">#' + a.id + '</td>'
                             + '<td><span class="badge" style="' + style + '">' + esc(a.action.replace(/_/g, ' ')) + '</span></td>'
                             + '<td class="muted small">' + esc(a.entityType) + '</td>'
-                            + '<td>'
-                            + '  <a href="' + entityUrl + '" '
-                            + '     style="color:var(--primary);font-weight:600">#' + a.entityId + '</a>'
-                            + '</td>'
+                            + '<td>' + entityHtml + '</td>'
                             + '<td>' + oldVal + '</td>'
                             + '<td>' + newVal + '</td>'
                             + '<td class="muted small" style="max-width:200px;word-break:break-word">'
                             + esc(a.note || '—') + '</td>'
-                            + '<td>'
-                            + '  <span style="background:#f1f5f9;border-radius:4px;'
-                            + '         padding:2px 8px;font-size:12px;font-weight:600">'
-                            + esc(a.performedBy) + '</span>'
-                            + '</td>'
+                            + '<td>' + performedByHtml + '</td>'
                             + '<td class="muted small">' + fmtDT(a.createdAt) + '</td>'
                             + '</tr>';
                     }).join('');

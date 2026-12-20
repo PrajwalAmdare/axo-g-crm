@@ -265,9 +265,46 @@ public class ContractorService {
             String search, String stateName, String district, String status,
             String work, Boolean hasInterested, String fromDate, String toDate,
             boolean uniqueOnly) {
+        return exportEmailsExcelForEmployee(
+                null, search, stateName, district, status, work, hasInterested, fromDate, toDate, uniqueOnly);
+    }
 
-        ContractorFilterContext ctx = buildFilterContext(
-                search, stateName, district, status, work, hasInterested, fromDate, toDate);
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public int countEmailsForExport(
+            Employee emp,
+            String search, String stateName, String district, String status,
+            String work, Boolean hasInterested, String fromDate, String toDate,
+            boolean uniqueOnly) {
+        List<ContractorResponse> emailRows = collectEmailRows(
+                emp, search, stateName, district, status, work, hasInterested, fromDate, toDate, uniqueOnly);
+        if (emailRows.isEmpty()) {
+            throw new BadRequestException("No contractor email IDs found for selected filters");
+        }
+        return emailRows.size();
+    }
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public byte[] exportEmailsExcelForEmployee(
+            Employee emp,
+            String search, String stateName, String district, String status,
+            String work, Boolean hasInterested, String fromDate, String toDate,
+            boolean uniqueOnly) {
+        List<ContractorResponse> emailRows = collectEmailRows(
+                emp, search, stateName, district, status, work, hasInterested, fromDate, toDate, uniqueOnly);
+        if (emailRows.isEmpty()) {
+            throw new BadRequestException("No contractor email IDs found for selected filters");
+        }
+        return com.axog.crm.util.ContractorExcelExporter.exportEmails(emailRows);
+    }
+
+    private List<ContractorResponse> collectEmailRows(
+            Employee emp,
+            String search, String stateName, String district, String status,
+            String work, Boolean hasInterested, String fromDate, String toDate,
+            boolean uniqueOnly) {
+
+        ContractorFilterContext ctx = buildFilterContextForEmployee(
+                emp, search, stateName, district, status, work, hasInterested, fromDate, toDate);
 
         Page<Contractor> pg = contractorRepo.findWithFilters(
                 ctx.search, ctx.state, ctx.district, ctx.statusEnum,
@@ -295,11 +332,7 @@ public class ContractorService {
             emailRows.add(res);
         }
 
-        if (emailRows.isEmpty()) {
-            throw new BadRequestException("No contractor email IDs found for selected filters");
-        }
-
-        return com.axog.crm.util.ContractorExcelExporter.exportEmails(emailRows);
+        return emailRows;
     }
 
     private ContractorFilterContext buildFilterContext(

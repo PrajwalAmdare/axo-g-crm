@@ -233,12 +233,17 @@
                             }
                         }
                     }
+                    // Start loading work tracking data immediately in parallel with /api/auth/me
+                    loadWorkTracking();
+
                     API.get((window.CONTEXT_PATH || '') + '/api/auth/me').then(function (r) {
                         currentUser = r.data;
                         document.getElementById('sb-username').textContent = currentUser.name;
 
                         initLocationFilters();
-                        loadWorkTracking();
+                        if (allRows.length > 0 && (S.state || S.district)) {
+                            filterTable();
+                        }
                     });
 
                     var trackingMonthInput = document.getElementById('tracking-month');

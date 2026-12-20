@@ -1204,53 +1204,6 @@
                         });
                 }
 
-                function getLocalIsoDateStr() {
-                    var d = new Date();
-                    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-                }
-
-                function downloadExcelFromEndpoint(url, fallbackFilename, btn, loadingText, successMsg, onSuccess) {
-                    var origHtml = btn ? btn.innerHTML : '';
-                    if (btn) {
-                        btn.disabled = true;
-                        btn.innerHTML = '<div class="spin" style="width:14px; height:14px; display:inline-block; border-color:currentColor; border-top-color:transparent;"></div> ' + (loadingText || 'Exporting...');
-                    }
-
-                    var token = sessionStorage.getItem('crm_token') || '';
-                    return fetch(url, {
-                        method: 'GET',
-                        headers: { 'Authorization': 'Bearer ' + token }
-                    }).then(function (res) {
-                        if (!res.ok) {
-                            return res.json().catch(function () { return {}; }).then(function (errData) {
-                                throw new Error(errData.error || errData.message || ('Export failed (' + res.status + ')'));
-                            });
-                        }
-                        var disp = res.headers && res.headers.get ? (res.headers.get('Content-Disposition') || '') : '';
-                        var match = disp.match(/filename="?([^";]+)"?/i);
-                        var filename = (match && match[1]) ? match[1] : fallbackFilename;
-                        return res.blob().then(function (blob) {
-                            return { blob: blob, filename: filename };
-                        });
-                    }).then(function (result) {
-                        var dlUrl = (window.URL || URL).createObjectURL(result.blob);
-                        var a = document.createElement('a');
-                        a.href = dlUrl;
-                        a.download = result.filename || fallbackFilename;
-                        document.body.appendChild(a);
-                        a.click();
-                        document.body.removeChild(a);
-                        setTimeout(function () { (window.URL || URL).revokeObjectURL(dlUrl); }, 1000);
-                        Toast.ok(successMsg || 'Excel download started!');
-                        if (typeof onSuccess === 'function') onSuccess();
-                    }).catch(function (err) {
-                        Toast.err(err && err.message ? err.message : 'Failed to export Excel');
-                    }).finally(function () {
-                        if (btn) {
-                            btn.disabled = false;
-                            btn.innerHTML = origHtml;
-                        }
-                    });
                 function exportContractorsExcel(btnEl) {
                     var btn = btnEl || document.getElementById('btn-export-excel');
                     var filters = {};
@@ -1263,14 +1216,6 @@
                     if (S.to) filters.toDate = S.to;
                     if (S.hasInterested) filters.hasInterested = 'true';
                     ExcelSecurity.submitExportRequest('CONTRACTORS', 'DEFAULT', filters, btn);
-                }
-
-                function exportContractorsExcel(btnEl) {
-                    var btn = btnEl || document.getElementById('btn-export-excel');
-                    var url = (typeof CTX !== 'undefined' && CTX ? CTX : (window.CONTEXT_PATH || ''))
-                        + '/api/admin/contractors/export' + buildContractorFilterQuery(false);
-                    var filename = 'contractors_export_' + getLocalIsoDateStr() + '.xlsx';
-                    return downloadExcelFromEndpoint(url, filename, btn, 'Exporting...', 'Contractor Excel downloaded!');
                 }
 
                 function buildEmailFilterSummaryText() {
@@ -1299,14 +1244,20 @@
                     var scope = scopeEl ? scopeEl.value : 'all';
                     var uniqueEl = document.getElementById('exp-email-unique');
                     var uniqueOnly = uniqueEl ? !!uniqueEl.checked : true;
-                    var filterQs = (scope === 'filtered') ? buildContractorFilterQuery(false) : '';
-                    var base = (typeof CTX !== 'undefined' && CTX ? CTX : (window.CONTEXT_PATH || ''));
-                    var url = base + '/api/admin/contractors/export/emails'
-                        + (filterQs ? (filterQs + '&uniqueOnly=' + uniqueOnly) : ('?uniqueOnly=' + uniqueOnly));
-                    var filename = 'Contractor_Emails_' + getLocalIsoDateStr() + '.xlsx';
-                    return downloadExcelFromEndpoint(url, filename, btn, 'Generating...', 'Email Excel download started!', function () {
+                    var filters = { uniqueOnly: uniqueOnly ? 'true' : 'false' };
+                    if (scope === 'filtered') {
+                        if (S.search) filters.search = S.search;
+                        if (S.state) filters.stateName = S.state;
+                        if (S.district) filters.district = S.district;
+                        if (S.status) filters.status = S.status;
+                        if (S.work) filters.work = S.work;
+                        if (S.from) filters.fromDate = S.from;
+                        if (S.to) filters.toDate = S.to;
+                        if (S.hasInterested) filters.hasInterested = 'true';
+                    }
+                    return ExcelSecurity.submitExportRequest('CONTRACTORS', 'EMAILS', filters, btn).then(function () {
                         Modal.close('mod-export-emails');
-                    });
+                    }).catch(function () {});
                 }
             </script>
 
@@ -1349,6 +1300,9 @@
                     <input type="checkbox" id="exp-email-unique" checked style="cursor: pointer;">
                     <span><strong>Remove duplicate Email IDs</strong> <span class="muted" style="font-size: 11.5px;">(recommended for bulk emailing)</span></span>
                 </label>
+                <div style="margin-top: 10px; font-size: 11.5px; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 8px 10px;">
+                    &#128274; For data security, email sheet exports follow the 30-minute timer and send a permanent reminder alert to Superadmin.
+                </div>
             </div>
             <div class="modal-ft" style="display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid #e2e8f0; padding: 12px 20px;">
                 <button class="btn btn-outline" onclick="Modal.close('mod-export-emails')">Cancel</button>

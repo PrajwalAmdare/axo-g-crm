@@ -180,7 +180,17 @@ public class ContractorExportExcelTest {
         createContractor("NoEmail " + tag, "Null Firm", stateA, "Nagpur", "Civil", ContractorStatus.ACTIVE, null);
         createContractor("BlankEmail " + tag, "Blank Firm", stateA, "Nagpur", "Civil", ContractorStatus.ACTIVE, "   ");
 
-        // 1. Default email export (uniqueOnly=true): skips blank/null emails and deduplicates case-insensitively across all statuses
+        // 1. Default email export (uniqueOnly=true): locked for 30 min first with EMAILS variant, then downloads 2 unique emails
+        mockMvc.perform(get("/api/admin/contractors/export/emails")
+                        .param("search", tag))
+                .andExpect(status().isLocked())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.data.unlocked").value(false))
+                .andExpect(jsonPath("$.data.exportVariant").value("EMAILS"))
+                .andExpect(jsonPath("$.data.delayMinutes").value(30));
+
+        unlockLatestRequestFor("superadmin");
+
         MvcResult uniqueRes = mockMvc.perform(get("/api/admin/contractors/export/emails")
                         .param("search", tag))
                 .andExpect(status().isOk())
@@ -210,7 +220,15 @@ public class ContractorExportExcelTest {
             assertTrue(emailsLower.contains("bob@example.com"));
         }
 
-        // 2. uniqueOnly=false keeps duplicate email rows
+        // 2. uniqueOnly=false keeps duplicate email rows (locked first, then unlocked)
+        mockMvc.perform(get("/api/admin/contractors/export/emails")
+                        .param("search", tag)
+                        .param("uniqueOnly", "false"))
+                .andExpect(status().isLocked())
+                .andExpect(jsonPath("$.data.exportVariant").value("EMAILS"));
+
+        unlockLatestRequestFor("superadmin");
+
         MvcResult allRes = mockMvc.perform(get("/api/admin/contractors/export/emails")
                         .param("search", tag)
                         .param("uniqueOnly", "false"))
@@ -222,7 +240,16 @@ public class ContractorExportExcelTest {
             assertEquals(3, sheet.getLastRowNum());
         }
 
-        // 3. Filtered email export by state + status
+        // 3. Filtered email export by state + status via /export-emails alias (locked first, then unlocked)
+        mockMvc.perform(get("/api/admin/contractors/export-emails")
+                        .param("search", tag)
+                        .param("stateName", stateA)
+                        .param("status", "ACTIVE"))
+                .andExpect(status().isLocked())
+                .andExpect(jsonPath("$.data.exportVariant").value("EMAILS"));
+
+        unlockLatestRequestFor("superadmin");
+
         MvcResult filteredRes = mockMvc.perform(get("/api/admin/contractors/export-emails")
                         .param("search", tag)
                         .param("stateName", stateA)

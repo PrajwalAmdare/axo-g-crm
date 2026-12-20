@@ -96,8 +96,15 @@ public class EmployeePerformanceWeeklyTest {
         ));
         when(leadRepo.countCreatedLeadsGroupedByEmployee(any(LocalDateTime.class), any(LocalDateTime.class)))
                 .thenAnswer(inv -> groupInWindow(leads, inv.getArgument(0), inv.getArgument(1)));
-        when(historyRepo.countStatusUpdatesGroupedByEmployee(any(LocalDateTime.class), any(LocalDateTime.class)))
-                .thenAnswer(inv -> groupInWindow(statusUpdates, inv.getArgument(0), inv.getArgument(1)));
+        when(historyRepo.summarizePerformanceGroupedByEmployee(any(LocalDateTime.class), any(LocalDateTime.class)))
+                .thenAnswer(inv -> {
+                    List<Object[]> base = groupInWindow(statusUpdates, inv.getArgument(0), inv.getArgument(1));
+                    List<Object[]> summary = new ArrayList<Object[]>();
+                    for (Object[] row : base) {
+                        summary.add(new Object[] { row[0], row[1], 0L, 0L, 0L, 0L });
+                    }
+                    return summary;
+                });
         when(assignmentRepo.countAssignmentsGroupedByEmployee(any(LocalDateTime.class), any(LocalDateTime.class)))
                 .thenAnswer(inv -> groupInWindow(assignments, inv.getArgument(0), inv.getArgument(1)));
     }

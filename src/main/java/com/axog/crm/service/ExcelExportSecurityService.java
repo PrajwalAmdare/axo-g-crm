@@ -114,10 +114,10 @@ public class ExcelExportSecurityService {
         }
 
         String variant = normalizeVariant(exportType, exportVariant);
-        Map<String, String> cleanFilters = normalizeFilters(exportType, rawFilters);
+        Map<String, String> cleanFilters = normalizeFilters(exportType, variant, rawFilters);
         String canonicalJson = writeJson(cleanFilters);
 
-        int matchCount = countMatches(exportType, actor.employee, cleanFilters);
+        int matchCount = countMatches(exportType, variant, actor.employee, cleanFilters);
         LocalDateTime now = LocalDateTime.now();
         int delayMinutes = settingsService.getExcelDownloadDelayMinutes();
 
@@ -180,6 +180,38 @@ public class ExcelExportSecurityService {
         putIfPresent(filters, "toDate", toDate);
 
         ExcelExportRequestResponse reqRes = requestExport(ExcelExportType.CONTRACTORS, "DEFAULT", filters);
+        if (!reqRes.isUnlocked()) {
+            throw new ExportLockedException(
+                    buildLockedMessage(reqRes),
+                    reqRes);
+        }
+        return downloadExport(reqRes.getId());
+    }
+
+    @Transactional
+    public ExportDownloadResult handleDirectContractorEmailsExport(
+            String search, String stateName, String district, String status,
+            String work, Boolean hasInterested, String fromDate, String toDate,
+            boolean uniqueOnly, Long requestId) {
+
+        if (requestId != null) {
+            return downloadExport(requestId);
+        }
+
+        Map<String, String> filters = new LinkedHashMap<>();
+        putIfPresent(filters, "search", search);
+        putIfPresent(filters, "state", stateName);
+        putIfPresent(filters, "district", district);
+        putIfPresent(filters, "status", status);
+        putIfPresent(filters, "work", work);
+        if (hasInterested != null && hasInterested) {
+            filters.put("hasInterested", "true");
+        }
+        putIfPresent(filters, "fromDate", fromDate);
+        putIfPresent(filters, "toDate", toDate);
+        filters.put("uniqueOnly", uniqueOnly ? "true" : "false");
+
+        ExcelExportRequestResponse reqRes = requestExport(ExcelExportType.CONTRACTORS, "EMAILS", filters);
         if (!reqRes.isUnlocked()) {
             throw new ExportLockedException(
                     buildLockedMessage(reqRes),
@@ -417,14 +449,15 @@ public class ExcelExportSecurityService {
     // ───────────────── INTERNAL HELPERS ─────────────────
 
     private void dispatchSuperadminSecurityReminder(ExcelExportRequest req, int delayMinutes) {
-        String title = String.format("Excel Download Alert: %s (#%d)", req.getExportType().name(), req.getId());
+        String typeLabel = formatExportTypeLabel(req.getExportType(), req.getExportVariant());
+        String title = String.format("Excel Download Alert: %s (#%d)", typeLabel, req.getId());
         String unlockText = req.getAvailableAt() != null ? req.getAvailableAt().format(DISPLAY_DT) : "30 mins";
         String body = String.format(
                 "%s (%s / %s) requested %s Excel export (#%d, %d records). Filters: %s. Locked for %d minutes — unlocks at %s.",
                 req.getRequestedByName(),
                 req.getRequestedByUsername(),
                 req.getRequestedByRole(),
-                req.getExportType().name(),
+                typeLabel,
                 req.getId(),
                 req.getRecordCount() != null ? req.getRecordCount() : 0,
                 req.getFilterSummary(),
@@ -469,12 +502,13 @@ public class ExcelExportSecurityService {
     }
 
     private void recordDownloadCompletedAlert(ExcelExportRequest req, AuthActor downloader) {
-        String title = String.format("Excel Sheet Downloaded: %s (#%d)", req.getExportType().name(), req.getId());
+        String typeLabel = formatExportTypeLabel(req.getExportType(), req.getExportVariant());
+        String title = String.format("Excel Sheet Downloaded: %s (#%d)", typeLabel, req.getId());
         String msg = String.format(
                 "%s (%s) downloaded %s Excel export (#%d, %d records, download #%d) after completing the 30-min security timer.",
                 downloader.displayName,
                 downloader.username,
-                req.getExportType().name(),
+                typeLabel,
                 req.getId(),
                 req.getRecordCount() != null ? req.getRecordCount() : 0,
                 req.getDownloadCount() != null ? req.getDownloadCount() : 1);
@@ -544,7 +578,7 @@ public class ExcelExportSecurityService {
                         mob,
                         targetNames.get(mob),
                         req.getRequestedByName() + " (" + req.getRequestedByUsername() + ")",
-                        req.getExportType().name(),
+                        formatExportTypeLabel(req.getExportType(), req.getExportVariant()),
                         req.getRecordCount() != null ? req.getRecordCount() : 0,
                         unlockText);
                 if (ok) anySent = true;
@@ -556,9 +590,23 @@ public class ExcelExportSecurityService {
         }
     }
 
-    private int countMatches(ExcelExportType type, Employee requester, Map<String, String> filters) {
+    private int countMatches(ExcelExportType type, String variant, Employee requester, Map<String, String> filters) {
         if (type == ExcelExportType.CONTRACTORS) {
             Boolean hasInterested = "true".equalsIgnoreCase(filters.get("hasInterested")) ? Boolean.TRUE : null;
+            if ("EMAILS".equalsIgnoreCase(variant)) {
+                boolean uniqueOnly = !"false".equalsIgnoreCase(filters.get("uniqueOnly"));
+                return contractorService.countEmailsForExport(
+                        requester,
+                        filters.get("search"),
+                        filters.get("state"),
+                        filters.get("district"),
+                        filters.get("status"),
+                        filters.get("work"),
+                        hasInterested,
+                        filters.get("fromDate"),
+                        filters.get("toDate"),
+                        uniqueOnly);
+            }
             return contractorService.countForExport(
                     requester,
                     filters.get("search"),
@@ -589,6 +637,20 @@ public class ExcelExportSecurityService {
             ExcelExportType type, String variant, Employee requester, Map<String, String> filters) {
         if (type == ExcelExportType.CONTRACTORS) {
             Boolean hasInterested = "true".equalsIgnoreCase(filters.get("hasInterested")) ? Boolean.TRUE : null;
+            if ("EMAILS".equalsIgnoreCase(variant)) {
+                boolean uniqueOnly = !"false".equalsIgnoreCase(filters.get("uniqueOnly"));
+                return contractorService.exportEmailsExcelForEmployee(
+                        requester,
+                        filters.get("search"),
+                        filters.get("state"),
+                        filters.get("district"),
+                        filters.get("status"),
+                        filters.get("work"),
+                        hasInterested,
+                        filters.get("fromDate"),
+                        filters.get("toDate"),
+                        uniqueOnly);
+            }
             return contractorService.exportExcelForEmployee(
                     requester,
                     filters.get("search"),
@@ -620,6 +682,9 @@ public class ExcelExportSecurityService {
     private String buildDownloadFilename(ExcelExportRequest req, Map<String, String> filters) {
         String dateStr = LocalDate.now().toString();
         if (req.getExportType() == ExcelExportType.CONTRACTORS) {
+            if ("EMAILS".equalsIgnoreCase(req.getExportVariant())) {
+                return "Contractor_Emails_" + dateStr + ".xlsx";
+            }
             String rawStatus = filters.get("status");
             String statusSlug = (rawStatus != null && !rawStatus.trim().isEmpty())
                     ? rawStatus.trim().replaceAll("[^A-Za-z0-9_-]", "_")
@@ -630,8 +695,18 @@ public class ExcelExportSecurityService {
         return "Leads_Export_" + densitySlug + "_" + dateStr + ".xlsx";
     }
 
+    private String formatExportTypeLabel(ExcelExportType type, String variant) {
+        if (type == ExcelExportType.CONTRACTORS && "EMAILS".equalsIgnoreCase(variant)) {
+            return "CONTRACTORS (EMAILS)";
+        }
+        return type != null ? type.name() : "";
+    }
+
     private String normalizeVariant(ExcelExportType type, String rawVariant) {
         if (type == ExcelExportType.CONTRACTORS) {
+            if (rawVariant != null && "emails".equalsIgnoreCase(rawVariant.trim())) {
+                return "EMAILS";
+            }
             return "DEFAULT";
         }
         if (rawVariant != null && ("imp".equalsIgnoreCase(rawVariant.trim()) || "basic".equalsIgnoreCase(rawVariant.trim()))) {
@@ -640,9 +715,12 @@ public class ExcelExportSecurityService {
         return "FULL";
     }
 
-    private Map<String, String> normalizeFilters(ExcelExportType type, Map<String, String> rawFilters) {
+    private Map<String, String> normalizeFilters(ExcelExportType type, String variant, Map<String, String> rawFilters) {
         Map<String, String> clean = new TreeMap<>();
         if (rawFilters == null || rawFilters.isEmpty()) {
+            if (type == ExcelExportType.CONTRACTORS && "EMAILS".equalsIgnoreCase(variant)) {
+                clean.put("uniqueOnly", "true");
+            }
             return clean;
         }
         if (type == ExcelExportType.CONTRACTORS) {
@@ -657,6 +735,10 @@ public class ExcelExportSecurityService {
             }
             putIfPresent(clean, "fromDate", rawFilters.get("fromDate"));
             putIfPresent(clean, "toDate", rawFilters.get("toDate"));
+            if ("EMAILS".equalsIgnoreCase(variant)) {
+                boolean uniqueOnly = !"false".equalsIgnoreCase(rawFilters.get("uniqueOnly"));
+                clean.put("uniqueOnly", uniqueOnly ? "true" : "false");
+            }
         } else {
             String stateVal = firstNonBlank(rawFilters.get("stateName"), rawFilters.get("state"));
             putIfPresent(clean, "status", rawFilters.get("status"));
@@ -676,6 +758,8 @@ public class ExcelExportSecurityService {
         List<String> parts = new ArrayList<>();
         if (type == ExcelExportType.LEADS) {
             parts.add("IMP".equalsIgnoreCase(variant) ? "Columns: Basic" : "Columns: Full");
+        } else if (type == ExcelExportType.CONTRACTORS && "EMAILS".equalsIgnoreCase(variant)) {
+            parts.add("Sheet: Email List");
         }
         filters.forEach((k, v) -> parts.add(k + "=" + v));
         if (parts.isEmpty()) {

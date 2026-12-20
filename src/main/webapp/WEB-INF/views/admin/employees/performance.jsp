@@ -402,7 +402,7 @@
 
         function loadPerformanceData() {
             var tbody = document.getElementById('performance-tbody');
-            tbody.innerHTML = '<tr><td colspan="9" class="spin-wrap"><div class="spin"></div>&nbsp; Loading metrics...</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="11" class="spin-wrap"><div class="spin"></div>&nbsp; Loading metrics...</td></tr>';
 
             var url = (window.CONTEXT_PATH || '') + '/api/admin/employees/performance?range=' + currentRange;
             if (currentRange === 'custom') {
@@ -415,7 +415,7 @@
                 allData = r.data || [];
                 renderDashboard();
             }).catch(function (e) {
-                tbody.innerHTML = '<tr><td colspan="9" class="empty">Error loading data: ' + esc(e.message) + '</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="11" class="empty">Error loading data: ' + esc(e.message) + '</td></tr>';
             });
         }
 

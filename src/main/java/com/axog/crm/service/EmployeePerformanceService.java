@@ -99,8 +99,6 @@ public class EmployeePerformanceService {
                 .collect(Collectors.toList());
     }
 
-    private Map<String, Long> toCountMap(List<Object[]> queryResult, int valueIndex) {
-
     /**
      * Resolves the half-open [start, end) query window.
      * "week" spans Monday through today in Asia/Kolkata using the same inclusive
@@ -145,7 +143,7 @@ public class EmployeePerformanceService {
         };
     }
 
-    private Map<String, Long> toCountMap(List<Object[]> queryResult) {
+    private Map<String, Long> toCountMap(List<Object[]> queryResult, int valueIndex) {
         if (queryResult == null) {
             return Collections.emptyMap();
         }
