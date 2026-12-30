@@ -402,6 +402,7 @@
                                 <button class="tab" data-status="NOT_REGISTERED">&#128683; Not Register <span class="cnt" id="tab-cnt-not-registered">0</span></button>
                                 <button class="tab" data-status="BLOCKED">&#128683; Blocked <span class="cnt" id="tab-cnt-blocked">0</span></button>
                                 <button class="tab" data-status="SUBSCRIPTION_EXPIRED">&#8987; Expired <span class="cnt" id="tab-cnt-expired">0</span></button>
+                                <button class="tab" data-status="UNPAID">&#128179; Unpaid <span class="cnt" id="tab-cnt-unpaid">0</span></button>
                                 <button class="tab" data-status="LAZY_PROFILE">&#128564; Lazy <span class="cnt" id="tab-cnt-lazy">0</span></button>
                             </div>
 
@@ -453,7 +454,7 @@
                              <div class="form-row mb-3">
                         <label class="form-label">Subscription Package</label>
                         <select id="ap-package" class="form-input" onchange="onPackageChange()">
-                            <option value="">Select a subscription plan...</option>
+                            <option value="">No subscription (Unpaid / Pay Later)</option>
                         </select>
                         <div class="muted xsmall mt-1" id="ap-pkg-info"></div>
                     </div>
@@ -493,7 +494,7 @@
                 </div>
                 <div class="modal-ft">
                     <button class="btn btn-outline" onclick="Modal.close('mod-approve')">Cancel</button>
-                    <button class="btn btn-success" id="btn-confirm-approve" onclick="submitApprove()" disabled>
+                    <button class="btn btn-success" id="btn-confirm-approve" onclick="submitApprove()">
                         &#10003; Confirm Approve
                     </button>
                 </div>
@@ -602,6 +603,7 @@
                         setText('tab-cnt-pending', d.pending || 0);
                         setText('tab-cnt-rejected', d.rejected || 0);
                         setText('tab-cnt-not-registered', d.notRegistered || 0);
+                        setText('tab-cnt-unpaid', d.unpaid || 0);
                         setText('tab-cnt-lazy', d.lazyProfile || 0);
                     });
                 }
@@ -798,7 +800,12 @@
                             + '  <div style="font-size: 10px; margin-top: 4px;">' + (c.createdAt ? fmtShortDate(c.createdAt) : '—') + '</div>'
                             + '</td>'
                             + '<td>'
-                            + '  <div class="fw" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><span>' + esc(c.contractorName) + '</span>' + renderNewContractorTagHtml(c) + '</div>'
+                            + '  <div class="fw" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><span>' + esc(c.contractorName) + '</span>' + renderNewContractorTagHtml(c)
+                            + ((c.isLazy || c.lazyProfile || c.status === 'LAZY_PROFILE') ? ' <span class="badge" style="background:#fef3c7;color:#92400e;font-size:10px;">(Lazy Profile)</span>' : '')
+                            + (c.warningLevel > 0 ? ' <span class="badge" style="background:#fee2e2;color:#b91c1c;font-size:10px;">(Warning ' + c.warningLevel + ')</span>' : '')
+                            + (c.leadsOnHold ? ' <span class="badge" style="background:#f1f5f9;color:#475569;font-size:10px;">[Leads On Hold]</span>'
+                                : (c.isPaid === false && c.status === 'ACTIVE' ? ' <span class="badge" style="background:#fef2f2;color:#b91c1c;font-size:10px;">[Unpaid]</span>' : ''))
+                            + '</div>'
                             + '  <div class="muted small">' + esc(c.firmName || '') + '</div>'
                             + '  <div class="muted small" style="margin-top:2px; display:flex; align-items:center; gap:4px">'
                             + '    <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color:#64748b"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>'
@@ -811,7 +818,7 @@
                             + '</td>'
                             + '<td>'
                             + '  <div style="font-size:15px;letter-spacing:-1px">' + stars + '</div>'
-                            + '  <div class="muted small">Grade ' + c.grade + '</div>'
+                            + '  <div class="muted small">' + esc(c.displayGrade || ('Grade ' + c.grade)) + '</div>'
                             + (c.workCategories ? '<div class="muted small" style="margin-top:2px; color:var(--primary); font-weight:500">' + esc(c.workCategories) + '</div>' : '')
                             + '</td>'
                             + '<td>'
@@ -955,8 +962,8 @@
                     if (!c) return;
                     
                     // Reset modal
-                    document.getElementById('ap-package').innerHTML = '<option value="">Select a subscription plan...</option>';
-                    document.getElementById('btn-confirm-approve').disabled = true;
+                    document.getElementById('ap-package').innerHTML = '<option value="">No subscription (Unpaid / Pay Later)</option>';
+                    document.getElementById('btn-confirm-approve').disabled = false;
                     document.getElementById('ap-pkg-info').textContent = '';
                     document.getElementById('ap-start').value = new Date().toISOString().split('T')[0];
                     document.getElementById('ap-expiry').value = '';
@@ -994,7 +1001,7 @@
                     
                     if (!id) {
                         info.textContent = '';
-                        document.getElementById('btn-confirm-approve').disabled = true;
+                        document.getElementById('btn-confirm-approve').disabled = false;
                         document.getElementById('ap-start').value = new Date().toISOString().split('T')[0];
                         document.getElementById('ap-expiry').value = '';
                         document.getElementById('ap-base-price').value = 0;
@@ -1061,7 +1068,16 @@
                     var pkgId = document.getElementById('ap-package').value;
                     
                     if (!pkgId) {
-                        Toast.warn('Please select a membership plan first');
+                        API.put('/api/admin/contractors/' + currentId + '/approve', {})
+                            .then(function () {
+                                Toast.ok('Approved as Unpaid / Pay Later!');
+                                Modal.close('mod-approve');
+                                loadStats();
+                                loadList();
+                            })
+                            .catch(function (e) {
+                                Toast.err(e.message || 'Failed to approve');
+                            });
                         return;
                     }
                     
@@ -1176,19 +1192,70 @@
                     }
                 }
 
+                function onBroadcastScopeChange() {
+                    var scope = document.getElementById('b-scope').value;
+                    var row = document.getElementById('b-districts-row');
+                    if (row) row.style.display = (scope === 'DISTRICTS') ? 'block' : 'none';
+                    if (scope === 'DISTRICTS') loadBroadcastDistricts();
+                }
+
+                function loadBroadcastDistricts() {
+                    var sel = document.getElementById('b-state');
+                    if (!sel || sel.options.length > 1) return;
+                    API.get('/api/location/states').then(function (r) {
+                        (r.data || []).forEach(function (s) {
+                            var o = document.createElement('option');
+                            o.value = s.stateId;
+                            o.textContent = s.stateName;
+                            sel.appendChild(o);
+                        });
+                    }).catch(function () {});
+                }
+
+                function onBroadcastStateChange() {
+                    var stateId = document.getElementById('b-state').value;
+                    var box = document.getElementById('b-district-chips');
+                    if (!stateId) { box.innerHTML = '<span class="muted xsmall">Select a state first</span>'; return; }
+                    box.innerHTML = '<span class="muted xsmall">Loading districts...</span>';
+                    API.get('/api/location/districts/' + stateId).then(function (r) {
+                        var list = r.data || [];
+                        box.innerHTML = list.map(function (d) {
+                            return '<label style="display:inline-flex;align-items:center;gap:4px;background:#f8fafc;border:1px solid #e2e8f0;padding:3px 8px;border-radius:6px;font-size:12px;cursor:pointer;">'
+                                + '<input type="checkbox" class="b-dist-cb" value="' + esc(d.districtName) + '"> ' + esc(d.districtName)
+                                + '</label>';
+                        }).join('');
+                    }).catch(function () { box.innerHTML = '<span class="muted xsmall">Failed to load districts</span>'; });
+                }
+
                 function sendBroadcast(btn) {
                     var name = document.getElementById('b-name').value.trim();
                     var desc = document.getElementById('b-description').value.trim();
-                    
+                    var scope = document.getElementById('b-scope') ? document.getElementById('b-scope').value : 'ALL';
+                    var audience = document.getElementById('b-audience') ? document.getElementById('b-audience').value : 'ALL';
+                    var selectedDistricts = [];
+                    document.querySelectorAll('.b-dist-cb:checked').forEach(function (cb) {
+                        if (cb.value) selectedDistricts.push(cb.value);
+                    });
+
                     if (!name || !desc) {
                         Toast.warn('Both title and message are required');
                         return;
                     }
-                    
+                    if (scope === 'DISTRICTS' && selectedDistricts.length === 0) {
+                        Toast.warn('Please select at least one district for district-scoped broadcast');
+                        return;
+                    }
+
                     btn.disabled = true;
                     btn.textContent = 'Sending...';
-                    
-                    API.post('/api/admin/contractors/notes', { name: name, description: desc })
+
+                    API.post('/api/admin/contractors/notes', {
+                        name: name,
+                        description: desc,
+                        targetScope: scope,
+                        targetDistricts: scope === 'DISTRICTS' ? selectedDistricts.join(',') : null,
+                        audienceType: audience
+                    })
                         .then(function () {
                             Toast.ok('Broadcast message sent!');
                             Modal.close('mod-broadcast');
@@ -1324,6 +1391,33 @@
                 <div class="form-row mb-2">
                     <label class="form-label req">Title / Name</label>
                     <input type="text" id="b-name" class="form-input" placeholder="e.g. New Commission Rates">
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;" class="mb-2">
+                    <div class="form-row">
+                        <label class="form-label">Audience</label>
+                        <select id="b-audience" class="form-input">
+                            <option value="ALL">All Contractors</option>
+                            <option value="UNPAID">Unpaid / Pay-Later Contractors</option>
+                        </select>
+                    </div>
+                    <div class="form-row">
+                        <label class="form-label">District Filter</label>
+                        <select id="b-scope" class="form-input" onchange="onBroadcastScopeChange()">
+                            <option value="ALL">All Districts</option>
+                            <option value="DISTRICTS">Specific Districts</option>
+                        </select>
+                    </div>
+                </div>
+                <div id="b-districts-row" style="display:none;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px;" class="mb-2">
+                    <div class="form-row mb-2">
+                        <label class="form-label small">Select State to Pick Districts</label>
+                        <select id="b-state" class="form-input" onchange="onBroadcastStateChange()">
+                            <option value="">Select state...</option>
+                        </select>
+                    </div>
+                    <div id="b-district-chips" style="display:flex;flex-wrap:wrap;gap:6px;max-height:130px;overflow-y:auto;">
+                        <span class="muted xsmall">Select a state first</span>
+                    </div>
                 </div>
                 <div class="form-row mb-2">
                     <label class="form-label req">Message Description</label>

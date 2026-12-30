@@ -16,17 +16,23 @@ public class JwtTokenProvider {
     @Value("${app.jwt.expiration.ms}")
     private long jwtExpirationMs;
 
+    @Value("${app.jwt.contractor.expiration.ms:7776000000}")
+    private long contractorJwtExpirationMs;
+
     @Value("${app.jwt.refresh.expiration.ms}")
     private long jwtRefreshExpirationMs;
 
     public String generateToken(String username, String role, String districts) {
+        long ttlMs = "CONTRACTOR".equalsIgnoreCase(role) && contractorJwtExpirationMs > 0
+                ? contractorJwtExpirationMs
+                : jwtExpirationMs;
         return Jwts.builder()
                 .setSubject(username)
                 .claim("role", role)
                 .claim("districts", districts)
                 .claim("type", "ACCESS")
                 .setIssuedAt(new Date())
-                .setExpiration(new Date(System.currentTimeMillis() + jwtExpirationMs))
+                .setExpiration(new Date(System.currentTimeMillis() + ttlMs))
                 .signWith(SignatureAlgorithm.HS512, jwtSecret)
                 .compact();
     }

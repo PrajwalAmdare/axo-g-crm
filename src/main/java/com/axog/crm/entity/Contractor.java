@@ -90,9 +90,12 @@ public class Contractor {
     @Column(name = "working_pattern", columnDefinition = "TEXT")
     private String workingPattern;
 
-    // Grade (0-5 stars, updated by admin)
+    // Grade (0-5 stars, updated by admin) + optional string grade label ("A", "B", "C+", "C++", "C+++", "D")
     @Column(nullable = false)
     private Integer grade = 0;
+
+    @Column(name = "grade_label", length = 20)
+    private String gradeLabel;
 
     // Subscription
     @Enumerated(EnumType.STRING)
@@ -207,7 +210,18 @@ public class Contractor {
     @Column(name = "warning_level", nullable = false)
     private Integer warningLevel = 0;
 
+    @Column(name = "leads_on_hold", nullable = false, columnDefinition = "boolean default false")
+    private Boolean leadsOnHold = false;
+
     // ── helpers ────────────────────────────────────────────────────────────
+    public Boolean getLeadsOnHold() {
+        return leadsOnHold != null ? leadsOnHold : false;
+    }
+
+    public void setLeadsOnHold(Boolean leadsOnHold) {
+        this.leadsOnHold = leadsOnHold != null ? leadsOnHold : false;
+    }
+
     public Boolean getIsLazy() {
         return isLazy != null ? isLazy : false;
     }
@@ -225,11 +239,16 @@ public class Contractor {
     }
 
     @Transient
-    public boolean isSubscriptionActive() {
+    public String getEffectiveGradeString() {
+        if (gradeLabel != null && !gradeLabel.trim().isEmpty()) {
+            return gradeLabel.trim();
+        }
+        return String.valueOf(grade != null ? grade : 0);
+    }
+
+    @Transient
+    public boolean hasValidSubscription() {
         if (packagePlan == PackagePlan.FREE_5YEAR)
-            return true;
-        // LAZY_PROFILE and PENDING_APPROVAL contractors have basic app access (can see leads & details)
-        if (status == ContractorStatus.LAZY_PROFILE || Boolean.TRUE.equals(isLazy) || status == ContractorStatus.PENDING_APPROVAL)
             return true;
         if (subscriptionExpiry == null)
             return false;
@@ -237,8 +256,38 @@ public class Contractor {
     }
 
     @Transient
+    public boolean isExpired() {
+        if (packagePlan == PackagePlan.FREE_5YEAR)
+            return false;
+        if (status == ContractorStatus.SUBSCRIPTION_EXPIRED)
+            return true;
+        return subscriptionExpiry != null && LocalDate.now().isAfter(subscriptionExpiry);
+    }
+
+    @Transient
+    public boolean isSubscriptionActive() {
+        if (Boolean.TRUE.equals(getLeadsOnHold()))
+            return false;
+        return hasValidSubscription();
+    }
+
+    @Transient
+    public boolean isPaid() {
+        return isSubscriptionActive();
+    }
+
+    @Transient
+    public boolean isUnpaid() {
+        return (status == ContractorStatus.ACTIVE
+                || status == ContractorStatus.LAZY_PROFILE
+                || status == ContractorStatus.PENDING_APPROVAL)
+                && !hasValidSubscription()
+                && !isExpired();
+    }
+
+    @Transient
     public ContractorStatus getEffectiveStatus() {
-        if (status == ContractorStatus.ACTIVE && !isSubscriptionActive()) {
+        if (status == ContractorStatus.ACTIVE && isExpired()) {
             return ContractorStatus.SUBSCRIPTION_EXPIRED;
         }
         return status;
@@ -263,6 +312,13 @@ public class Contractor {
                 return "Pending Approval";
             case ACTIVE:
             case LAZY_PROFILE:
+                if (Boolean.TRUE.equals(getLeadsOnHold())) {
+                    return "Leads On Hold";
+                }
+                if (!hasValidSubscription()) {
+                    return "Unpaid";
+                }
+                return null;
             default:
                 return null;
         }

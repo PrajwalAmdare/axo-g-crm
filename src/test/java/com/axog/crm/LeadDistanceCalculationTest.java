@@ -8,6 +8,7 @@ import com.axog.crm.entity.LeadAssignment;
 import com.axog.crm.enums.AssignmentStatus;
 import com.axog.crm.enums.ContractorStatus;
 import com.axog.crm.enums.LeadStatus;
+import com.axog.crm.enums.PackagePlan;
 import com.axog.crm.repository.ContractorRepository;
 import com.axog.crm.repository.LeadAssignmentRepository;
 import com.axog.crm.repository.LeadRepository;
@@ -25,6 +26,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -82,6 +84,9 @@ public class LeadDistanceCalculationTest {
         contractorNagpur.setDistrict("Nagpur");
         contractorNagpur.setState("Maharashtra");
         contractorNagpur.setStatus(ContractorStatus.ACTIVE);
+        contractorNagpur.setPackagePlan(PackagePlan.GOLDEN);
+        contractorNagpur.setSubscriptionStart(LocalDate.now().minusDays(1));
+        contractorNagpur.setSubscriptionExpiry(LocalDate.now().plusMonths(3));
         contractorNagpur.setLatitude(new BigDecimal("21.1463000"));
         contractorNagpur.setLongitude(new BigDecimal("79.0863000"));
         contractorNagpur = contractorRepo.save(contractorNagpur);
@@ -96,6 +101,9 @@ public class LeadDistanceCalculationTest {
         contractorWardha.setDistrict("Wardha");
         contractorWardha.setState("Maharashtra");
         contractorWardha.setStatus(ContractorStatus.ACTIVE);
+        contractorWardha.setPackagePlan(PackagePlan.GOLDEN);
+        contractorWardha.setSubscriptionStart(LocalDate.now().minusDays(1));
+        contractorWardha.setSubscriptionExpiry(LocalDate.now().plusMonths(3));
         contractorWardha.setLatitude(new BigDecimal("20.7453000"));
         contractorWardha.setLongitude(new BigDecimal("78.6022000"));
         contractorWardha = contractorRepo.save(contractorWardha);

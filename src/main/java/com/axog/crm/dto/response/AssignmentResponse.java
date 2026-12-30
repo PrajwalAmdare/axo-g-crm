@@ -42,11 +42,18 @@ public class AssignmentResponse {
     private ContractorAction contractorAction;
     private String           contractorNote;
     private Boolean          phoneRevealed;
+    private LocalDateTime    assignedAt;
     private LocalDateTime    expiresAt;
+    private Boolean          isExpired;
+    private Boolean          isViewed;
+    private LocalDateTime    openedAt;
+    private Boolean          siteFinal;
     private LocalDateTime    acceptedAt;
     private LocalDateTime    seenAt;
     private String           assignedBy;
     private LocalDateTime    createdAt;
+    private Boolean          outOfRadius;
+    private Double           serviceRadiusKm;
     private Integer          priority;
     private Boolean          isInterested;
     private String           interestedMarkedByAdmin;
@@ -61,7 +68,14 @@ public class AssignmentResponse {
         r.contractorAction = a.getContractorAction();
         r.contractorNote   = a.getContractorNote();
         r.phoneRevealed    = a.getPhoneRevealed();
+        r.assignedAt       = a.getCreatedAt();
         r.expiresAt        = a.getExpiresAt();
+        r.isExpired        = (a.getStatus() == AssignmentStatus.EXPIRED
+                || ((a.getStatus() == AssignmentStatus.SEND || a.getStatus() == AssignmentStatus.SENT)
+                    && a.getExpiresAt() != null && !LocalDateTime.now().isBefore(a.getExpiresAt())));
+        r.isViewed         = Boolean.TRUE.equals(a.getIsViewed());
+        r.openedAt         = a.getOpenedAt();
+        r.siteFinal        = (a.getContractorAction() == ContractorAction.SITE_FINAL);
         r.acceptedAt       = a.getAcceptedAt();
         r.seenAt           = a.getSeenAt();
         r.assignedBy       = a.getAssignedBy();

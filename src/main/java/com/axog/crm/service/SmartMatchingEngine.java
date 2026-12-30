@@ -100,6 +100,8 @@ public class SmartMatchingEngine {
             return matched;
         }
 
+        hydrateLiveMetrics(missingAssigned);
+
         // Surface already-assigned inactive contractors cleanly within same-district vs other-district order
         List<MatchedContractorResponse> combined = new ArrayList<>(missingAssigned.size() + matched.size());
         for (MatchedContractorResponse m : missingAssigned) {
@@ -133,13 +135,72 @@ public class SmartMatchingEngine {
         List<ScoredContractor> scored = matchAndScore(pincode, district, workCategory, leadLat, leadLng, status, MAX_RESULTS);
 
         final String leadDistrict = district;
-        return scored.stream()
+        List<MatchedContractorResponse> responses = scored.stream()
                 .map(s -> buildMatchedResponseForLead(s, leadDistrict))
                 .collect(Collectors.toList());
+        hydrateLiveMetrics(responses);
+        return responses;
+    }
+
+    private void hydrateLiveMetrics(List<MatchedContractorResponse> responses) {
+        if (responses == null || responses.isEmpty() || assignRepo == null) {
+            return;
+        }
+        Map<Long, List<MatchedContractorResponse>> byId = new LinkedHashMap<>();
+        for (MatchedContractorResponse r : responses) {
+            if (r != null && r.getId() != null) {
+                r.setTotalFinals(0);
+                r.setTotalLeadsSent(0);
+                r.setHotLeadsSent(0);
+                r.setWarmLeadsSent(0);
+                r.setColdLeadsSent(0);
+                r.setTotalLeadsAccepted(0);
+                r.setTotalInterestedLeads(0);
+                byId.computeIfAbsent(r.getId(), k -> new ArrayList<>()).add(r);
+            }
+        }
+        if (byId.isEmpty()) {
+            return;
+        }
+        List<Object[]> rows = assignRepo.summarizeActiveMetricsByContractor(new ArrayList<>(byId.keySet()));
+        if (rows == null) {
+            return;
+        }
+        for (Object[] row : rows) {
+            if (row == null || row[0] == null) {
+                continue;
+            }
+            List<MatchedContractorResponse> matches = byId.get(((Number) row[0]).longValue());
+            if (matches == null) {
+                continue;
+            }
+            int assigned = toIntMetric(row[1]);
+            int accepted = toIntMetric(row[2]);
+            int interested = toIntMetric(row[3]);
+            int finals = toIntMetric(row[4]);
+            int hot = toIntMetric(row[5]);
+            int warm = toIntMetric(row[6]);
+            int cold = toIntMetric(row[7]);
+            for (MatchedContractorResponse r : matches) {
+                r.setTotalLeadsSent(assigned);
+                r.setTotalLeadsAccepted(accepted);
+                r.setTotalInterestedLeads(interested);
+                r.setTotalFinals(finals);
+                r.setHotLeadsSent(hot);
+                r.setWarmLeadsSent(warm);
+                r.setColdLeadsSent(cold);
+            }
+        }
+    }
+
+    private static int toIntMetric(Object val) {
+        return val instanceof Number ? ((Number) val).intValue() : 0;
     }
 
     private MatchedContractorResponse buildMatchedResponseForLead(ScoredContractor s, String leadDistrict) {
         MatchedContractorResponse r = toResponse(s.contractor, s.distanceKm, s.totalScore, s.roadDuration, s.isRoadDistance);
+        r.setOutOfRadius(s.outOfRadius);
+        r.setServiceRadiusKm(s.serviceRadiusKm != null ? s.serviceRadiusKm : getConfiguredRadiusKm());
         boolean otherDist = isOtherDistrictContractor(s.contractor, leadDistrict);
         r.setOtherDistrict(otherDist);
         // If contractor matched via serviceDistricts (their primary district is different
@@ -259,10 +320,32 @@ public class SmartMatchingEngine {
             }
         }
 
-        // Step 4 — Limit results
-        return scored.stream()
+        double maxRadiusKm = getConfiguredRadiusKm();
+
+        // Step 4 — Mark radius flags so CRM displays Out-of-Radius warnings cleanly
+        // (Strict enforcement when enforce_matching_radius=true is applied on lead assignment)
+        List<ScoredContractor> finalScored = new ArrayList<>();
+        for (ScoredContractor s : scored) {
+            boolean out = s.distanceKm != null && s.distanceKm > maxRadiusKm;
+            s.outOfRadius = out;
+            s.serviceRadiusKm = maxRadiusKm;
+            finalScored.add(s);
+        }
+
+        // Return top results
+        return finalScored.stream()
                 .limit(limit)
                 .collect(Collectors.toList());
+    }
+
+    private double getConfiguredRadiusKm() {
+        if (settingsService == null) return 100.0;
+        try {
+            double v = Double.parseDouble(settingsService.getConfig("matching_radius_km", "100").trim());
+            return v > 0 ? v : 100.0;
+        } catch (Exception e) {
+            return 100.0;
+        }
     }
 
     /** Returns true if the comma-separated serviceDistricts string contains the given district. */
@@ -289,7 +372,11 @@ public class SmartMatchingEngine {
                 : (c.getPackagePlan() != null ? c.getPackagePlan() : PackagePlan.COPPER);
         int tierRank = planTierRank(plan);
 
-        return new ScoredContractor(c, distKm, totalScore, tierRank);
+        double maxRadiusKm = getConfiguredRadiusKm();
+        ScoredContractor r = new ScoredContractor(c, distKm, totalScore, tierRank);
+        r.serviceRadiusKm = maxRadiusKm;
+        r.outOfRadius = distKm != null && distKm > maxRadiusKm;
+        return r;
     }
 
     /**
@@ -453,8 +540,10 @@ public class SmartMatchingEngine {
         r.setId(c.getId());
         r.setContractorName(c.getContractorName());
         r.setName(c.getContractorName());
-        r.setIsLazy(Boolean.TRUE.equals(c.getIsLazy()));
-        r.setDisplayName(Boolean.TRUE.equals(c.getIsLazy())
+        boolean isLazy = Boolean.TRUE.equals(c.getIsLazy()) || c.getStatus() == ContractorStatus.LAZY_PROFILE;
+        r.setIsLazy(isLazy);
+        r.setLazyProfile(isLazy);
+        r.setDisplayName(isLazy
                 ? (c.getContractorName() != null ? c.getContractorName() : "") + " (Lazy Profile)"
                 : c.getContractorName());
         r.setWarningLevel(c.getWarningLevel());
@@ -471,6 +560,8 @@ public class SmartMatchingEngine {
         r.setPincode(c.getPincode());
         r.setDistrict(com.axog.crm.util.AddressSanitizer.cleanDistrictName(c.getDistrict()));
         r.setGrade(c.getGrade());
+        r.setGradeLabel(c.getGradeLabel());
+        r.setDisplayGrade(c.getEffectiveGradeString());
         r.setPackageName(planLabel(c));
         r.setPackageAmount(c.getPackageAmount());
         r.setDistanceKm(distKm);
@@ -525,6 +616,8 @@ public class SmartMatchingEngine {
         public final int tierRank; // Package tier: Diamond=7, Platinum=6, ... Basic=0
         public String roadDuration;
         public Boolean isRoadDistance;
+        public Boolean outOfRadius;
+        public Double serviceRadiusKm;
 
         public ScoredContractor(Contractor c, Double d, double s, int tier) {
             this.contractor = c;

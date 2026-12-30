@@ -18,6 +18,8 @@ public interface ContractorRepository extends JpaRepository<Contractor, Long>, C
 
     Optional<Contractor> findByMobile(String mobile);
 
+    List<Contractor> findAllByMobile(String mobile);
+
     boolean existsByMobile(String mobile);
 
     boolean existsByAltMobile(String altMobile);

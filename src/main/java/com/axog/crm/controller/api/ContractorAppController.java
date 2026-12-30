@@ -9,6 +9,7 @@ import com.axog.crm.entity.FcmToken;
 import com.axog.crm.entity.Lead;
 import com.axog.crm.entity.LeadMessage;
 import com.axog.crm.enums.ContractorStatus;
+import com.axog.crm.exception.ForbiddenException;
 import com.axog.crm.exception.ResourceNotFoundException;
 import com.axog.crm.repository.ContractorRepository;
 import com.axog.crm.repository.FcmTokenRepository;
@@ -100,6 +101,14 @@ public class ContractorAppController {
                 .orElseThrow(() -> new ResourceNotFoundException("Contractor", "id", id));
     }
 
+    private Contractor requirePaidSubscription(Contractor c) {
+        if (!c.isSubscriptionActive()) {
+            throw new ForbiddenException(
+                    "Active subscription is required to access leads. Please complete payment or contact AXO-G support.");
+        }
+        return c;
+    }
+
     private <T> ResponseEntity<ApiResponse<T>> ok(T data) {
         return ResponseEntity.ok(ApiResponse.ok("Success", data));
     }
@@ -122,15 +131,20 @@ public class ContractorAppController {
         data.put("mobile", c.getMobile());
         data.put("altMobile", c.getAltMobile());
         data.put("email", c.getEmail());
-        data.put("grade", c.getGrade());
+        data.put("grade", c.getEffectiveGradeString());
+        data.put("gradeStars", c.getGrade());
+        data.put("gradeLabel", c.getGradeLabel());
         data.put("pincode", c.getPincode());
         String cleanDist = com.axog.crm.util.AddressSanitizer.cleanDistrictName(c.getDistrict());
         data.put("district", cleanDist);
         data.put("state", c.getState());
         data.put("workCategories", c.getWorkCategories());
+        data.put("workingPattern", c.getWorkingPattern());
         data.put("experienceYears", c.getExperienceYears());
         data.put("packagePlan", c.getPackagePlan());
         data.put("subscriptionActive", c.isSubscriptionActive());
+        data.put("isPaid", c.isPaid());
+        data.put("leadsOnHold", Boolean.TRUE.equals(c.getLeadsOnHold()));
         data.put("subscriptionStart", c.getSubscriptionStart());
         data.put("subscriptionExpiry", c.getSubscriptionExpiry());
         ContractorResponse liveMetrics = new ContractorResponse();
@@ -144,6 +158,10 @@ public class ContractorAppController {
         data.put("interestedLeadsSent", liveMetrics.getInterestedLeadsSent());
         data.put("totalLeadsAccepted", liveMetrics.getTotalLeadsAccepted());
         data.put("totalFinals", liveMetrics.getTotalFinals());
+        data.put("siteFinalCount", liveMetrics.getTotalFinals());
+        data.put("siteFinalStatus", liveMetrics.getTotalFinals() != null && liveMetrics.getTotalFinals() >= 3
+                ? "ELIGIBLE_FREE_5YEAR (" + liveMetrics.getTotalFinals() + " Finals)"
+                : (liveMetrics.getTotalFinals() != null ? liveMetrics.getTotalFinals() : 0) + " Finals");
         data.put("interestedCount", liveMetrics.getTotalInterestedLeads());
         data.put("status", c.getStatus() == ContractorStatus.LAZY_PROFILE ? ContractorStatus.ACTIVE : c.getStatus());
         data.put("profileImage", c.getProfileImage());
@@ -156,25 +174,32 @@ public class ContractorAppController {
         data.put("servicePincodes", c.getServicePincodes());
         data.put("serviceDistricts", com.axog.crm.util.AddressSanitizer.normalizeDistrictsList(c.getServiceDistricts()));
         data.put("area", com.axog.crm.util.AddressSanitizer.deduplicateCityDistrict(c.getArea(), cleanDist));
+        data.put("latitude", c.getLatitude());
+        data.put("longitude", c.getLongitude());
         data.put("landmark", c.getLandmark());
-        data.put("isLazy", Boolean.TRUE.equals(c.getIsLazy()));
+        boolean isLazy = Boolean.TRUE.equals(c.getIsLazy()) || c.getStatus() == ContractorStatus.LAZY_PROFILE;
+        data.put("isLazy", isLazy);
+        data.put("lazyProfile", isLazy);
+        data.put("isLazyProfile", isLazy);
         data.put("warningLevel", c.getWarningLevel());
-        data.put("displayName", Boolean.TRUE.equals(c.getIsLazy())
+        data.put("warningStatus", c.getWarningLevel() != null && c.getWarningLevel() > 0 ? ("Warning " + c.getWarningLevel()) : null);
+        data.put("displayName", isLazy
                 ? (c.getContractorName() != null ? c.getContractorName() : "") + " (Lazy Profile)"
                 : c.getContractorName());
 
         ProfileEditRequestResponse pendingEdit = profileEditService.getPendingRequestForContractor(c.getId());
         data.put("hasPendingEdit", pendingEdit != null);
+        data.put("pendingEditRequest", pendingEdit != null);
         data.put("pendingEdit", pendingEdit);
         return ok(data);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // POST /api/contractor/profile/update (or /profile/edit)
+    // POST /api/contractor/profile/edit-request (plus legacy aliases)
     // Contractor submits profile changes for admin review (creates PENDING request)
     // Does NOT directly update the live profile.
     // ─────────────────────────────────────────────────────────────────────────
-    @PostMapping(value = {"/profile/update", "/profile/edit", "/profile-edit"})
+    @PostMapping(value = {"/profile/edit-request", "/profile/update", "/profile/edit", "/profile-edit"})
     public ResponseEntity<ApiResponse<ProfileEditRequestResponse>> updateProfile(
             @RequestBody Map<String, Object> body) {
         Contractor c = getContractor();
@@ -187,6 +212,9 @@ public class ContractorAppController {
         }
         if (body.containsKey("firmName") && body.get("firmName") != null) {
             req.setFirmName(String.valueOf(body.get("firmName")));
+        }
+        if (body.containsKey("mobile") && body.get("mobile") != null) {
+            req.setMobile(String.valueOf(body.get("mobile")));
         }
         if (body.containsKey("altMobile") && body.get("altMobile") != null) {
             req.setAltMobile(String.valueOf(body.get("altMobile")));
@@ -205,6 +233,31 @@ public class ContractorAppController {
         }
         if (body.containsKey("landmark") && body.get("landmark") != null) {
             req.setLandmark(String.valueOf(body.get("landmark")));
+        }
+        if (body.containsKey("pincode") && body.get("pincode") != null) {
+            req.setPincode(String.valueOf(body.get("pincode")));
+        }
+        if (body.containsKey("district") && body.get("district") != null) {
+            req.setDistrict(String.valueOf(body.get("district")));
+        }
+        if (body.containsKey("state") && body.get("state") != null) {
+            req.setState(String.valueOf(body.get("state")));
+        }
+        if (body.containsKey("servicePincodes") && body.get("servicePincodes") != null) {
+            req.setServicePincodes(String.valueOf(body.get("servicePincodes")));
+        }
+        if (body.containsKey("serviceDistricts") && body.get("serviceDistricts") != null) {
+            req.setServiceDistricts(String.valueOf(body.get("serviceDistricts")));
+        }
+        if (body.containsKey("latitude") && body.get("latitude") != null) {
+            try {
+                req.setLatitude(new java.math.BigDecimal(String.valueOf(body.get("latitude")).trim()));
+            } catch (Exception ignored) {}
+        }
+        if (body.containsKey("longitude") && body.get("longitude") != null) {
+            try {
+                req.setLongitude(new java.math.BigDecimal(String.valueOf(body.get("longitude")).trim()));
+            } catch (Exception ignored) {}
         }
         if (body.containsKey("workCategories") && body.get("workCategories") != null) {
             req.setWorkCategories(String.valueOf(body.get("workCategories")));
@@ -293,19 +346,22 @@ public class ContractorAppController {
     @GetMapping("/notes")
     public ResponseEntity<ApiResponse<List<ContractorNote>>> getNotes() {
         Contractor c = getContractor();
-        return ok(noteService.getNotesForContractor(c.getDistrict()));
+        return ok(noteService.getNotesForContractor(c));
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // GET /api/contractor/leads?page=0&size=20
-    // Returns assigned leads (phone number masked until accepted)
+    // GET /api/contractor/leads?page=0&size=500&status=ALL
+    // Returns assignments (active + EXPIRED for Not Accepted) + server-side summary counts
     // ─────────────────────────────────────────────────────────────────────────
     @GetMapping("/leads")
     public ResponseEntity<ApiResponse<List<AssignmentResponse>>> getLeads(
+            @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "500") int size) {
-        Long contractorId = getContractorId();
-        return ok(assignmentService.getContractorLeads(contractorId, page, size));
+        Contractor c = requirePaidSubscription(getContractor());
+        List<AssignmentResponse> data = assignmentService.getContractorLeads(c.getId(), status, page, size);
+        Map<String, Object> summary = assignmentService.getContractorLeadSummary(c.getId());
+        return ResponseEntity.ok(ApiResponse.ok("Success", data, summary));
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -314,18 +370,28 @@ public class ContractorAppController {
     // ─────────────────────────────────────────────────────────────────────────
     @GetMapping("/leads/starred")
     public ResponseEntity<ApiResponse<List<AssignmentResponse>>> getStarredLeads() {
-        Long contractorId = getContractorId();
-        return ok(assignmentService.getStarredLeads(contractorId));
+        Contractor c = requirePaidSubscription(getContractor());
+        return ok(assignmentService.getStarredLeads(c.getId()));
     }
 
     // ─────────────────────────────────────────────────────────────────────────
     // GET /api/contractor/leads/{assignmentId}
-    // Returns single assigned lead details with distanceKm
+    // Returns single assigned lead details with distanceKm & marks viewed
     // ─────────────────────────────────────────────────────────────────────────
     @GetMapping("/leads/{assignmentId}")
     public ResponseEntity<ApiResponse<AssignmentResponse>> getLeadDetail(@PathVariable Long assignmentId) {
-        Long contractorId = getContractorId();
-        return ok(assignmentService.getContractorLeadDetail(assignmentId, contractorId));
+        Contractor c = requirePaidSubscription(getContractor());
+        return ok(assignmentService.getContractorLeadDetail(assignmentId, c.getId()));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // POST /api/contractor/leads/{assignmentId}/open
+    // Explicitly mark lead assignment as opened/viewed so Pending red counter decrements (Point #17)
+    // ─────────────────────────────────────────────────────────────────────────
+    @PostMapping(value = {"/leads/{assignmentId}/open", "/assignments/{assignmentId}/open"})
+    public ResponseEntity<ApiResponse<AssignmentResponse>> openLead(@PathVariable Long assignmentId) {
+        Contractor c = requirePaidSubscription(getContractor());
+        return ok("Lead marked as viewed", assignmentService.openLead(assignmentId, c.getId()));
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -462,20 +528,20 @@ public class ContractorAppController {
     // ─────────────────────────────────────────────────────────────────────────
     @PostMapping("/leads/{assignmentId}/accept")
     public ResponseEntity<ApiResponse<AssignmentResponse>> acceptLead(@PathVariable Long assignmentId) {
-        Long contractorId = getContractorId();
-        return ok("Lead accepted", assignmentService.acceptLead(assignmentId, contractorId));
+        Contractor c = requirePaidSubscription(getContractor());
+        return ok("Lead accepted", assignmentService.acceptLead(assignmentId, c.getId()));
     }
 
     // ─────────────────────────────────────────────────────────────────────────
     // POST /api/contractor/leads/{assignmentId}/action
-    // Record a contractor action: CALLED, MEETING_FIXED, VISIT_FIXED, SITE_FINAL, NOT_INTERESTED, TOO_FAR
+    // Record a contractor action: CALLED, MEETING_FIXED, VISIT_FIXED, NOT_INTERESTED, TOO_FAR
     // ─────────────────────────────────────────────────────────────────────────
     @PostMapping("/leads/{assignmentId}/action")
     public ResponseEntity<ApiResponse<AssignmentResponse>> contractorAction(
             @PathVariable Long assignmentId,
             @RequestBody ContractorActionRequest req) {
-        Long contractorId = getContractorId();
-        return ok("Action updated", assignmentService.contractorAction(assignmentId, contractorId, req));
+        Contractor c = requirePaidSubscription(getContractor());
+        return ok("Action updated", assignmentService.contractorAction(assignmentId, c.getId(), req));
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -486,9 +552,9 @@ public class ContractorAppController {
     public ResponseEntity<ApiResponse<AssignmentResponse>> rejectLead(
             @PathVariable Long assignmentId,
             @RequestBody(required = false) Map<String, String> body) {
-        Long contractorId = getContractorId();
+        Contractor c = requirePaidSubscription(getContractor());
         String reason = (body != null) ? body.getOrDefault("reason", "No reason provided") : "No reason provided";
-        return ok("Lead rejected", assignmentService.rejectLead(assignmentId, contractorId, reason));
+        return ok("Lead rejected", assignmentService.rejectLead(assignmentId, c.getId(), reason));
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -593,8 +659,8 @@ public class ContractorAppController {
     @PostMapping("/leads/{assignmentId}/mark-interested")
     public ResponseEntity<ApiResponse<AssignmentResponse>> markLeadAsInterested(
             @PathVariable Long assignmentId) {
-        Long contractorId = getContractorId();
-        return ok("Interested status updated", assignmentService.markLeadAsInterested(assignmentId, contractorId));
+        Contractor c = requirePaidSubscription(getContractor());
+        return ok("Interested status updated", assignmentService.markLeadAsInterested(assignmentId, c.getId()));
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -603,8 +669,8 @@ public class ContractorAppController {
     // ─────────────────────────────────────────────────────────────────────────
     @GetMapping("/leads/interested")
     public ResponseEntity<ApiResponse<List<AssignmentResponse>>> getInterestedLeads() {
-        Long contractorId = getContractorId();
-        return ok(assignmentService.getInterestedLeads(contractorId));
+        Contractor c = requirePaidSubscription(getContractor());
+        return ok(assignmentService.getInterestedLeads(c.getId()));
     }
 
     // ─────────────────────────────────────────────────────────────────────────

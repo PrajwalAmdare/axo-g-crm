@@ -12,4 +12,6 @@ public class AssignLeadRequest {
     private List<Long> contractorIds;
 
     private String note;
+
+    private Boolean allowOutOfRadius;
 }

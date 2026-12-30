@@ -51,6 +51,9 @@ public class LeadService {
     @Autowired
     private com.axog.crm.repository.ContractorRepository contractorRepo;
 
+    @Autowired(required = false)
+    private GeocodingService geocodingService;
+
     private String currentUser() {
         org.springframework.security.core.Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         return (auth != null) ? auth.getName() : "anonymousUser";
@@ -334,12 +337,52 @@ public class LeadService {
         lead.setAssignmentStatus(req.getAssignmentStatus());
         lead.setWorkArea(req.getWorkArea());
         lead.setWorkDate(normalizeWorkDate(req.getWorkDate()));
-        lead.setLatitude(req.getLatitude());
-        lead.setLongitude(req.getLongitude());
+        java.math.BigDecimal finalLat = req.getLatitude();
+        java.math.BigDecimal finalLng = req.getLongitude();
+        if ((finalLat == null || finalLng == null) && geocodingService != null) {
+            double[] coords = tryGeocodeLead(lead.getArea(), lead.getAddress(), lead.getDistrict(), lead.getState(), lead.getPincode());
+            if (coords != null) {
+                finalLat = java.math.BigDecimal.valueOf(coords[0]);
+                finalLng = java.math.BigDecimal.valueOf(coords[1]);
+            }
+        }
+        lead.setLatitude(finalLat);
+        lead.setLongitude(finalLng);
         lead.setCreatedBy(currentUser());
 
         Lead saved = leadRepo.save(lead);
         return convertToResponse(saved);
+    }
+
+    private double[] tryGeocodeLead(String area, String address, String district, String state, String pincode) {
+        if (geocodingService == null) return null;
+        try {
+            StringBuilder q = new StringBuilder();
+            if (area != null && !area.trim().isEmpty()) {
+                q.append(area.trim());
+            } else if (address != null && !address.trim().isEmpty()) {
+                q.append(address.trim());
+            } else if (pincode != null && !pincode.trim().isEmpty()) {
+                q.append(pincode.trim());
+            }
+            if (district != null && !district.trim().isEmpty()) {
+                if (q.length() > 0) q.append(", ");
+                q.append(district.trim());
+            }
+            if (state != null && !state.trim().isEmpty()) {
+                if (q.length() > 0) q.append(", ");
+                q.append(state.trim());
+            }
+            if (pincode != null && !pincode.trim().isEmpty() && q.indexOf(pincode.trim()) < 0) {
+                if (q.length() > 0) q.append(" ");
+                q.append(pincode.trim());
+            }
+            if (q.length() == 0) return null;
+            q.append(", India");
+            return geocodingService.geocode(q.toString());
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     @Transactional
@@ -362,12 +405,19 @@ public class LeadService {
                 ? com.axog.crm.util.AddressSanitizer.cleanDistrictName(req.getDistrict())
                 : lead.getDistrict();
 
-        if (req.getDistrict() != null)
+        boolean locationChanged = false;
+        if (req.getDistrict() != null && !java.util.Objects.equals(distToUse, lead.getDistrict())) {
             lead.setDistrict(distToUse);
+            locationChanged = true;
+        } else if (req.getDistrict() != null) {
+            lead.setDistrict(distToUse);
+        }
         if (req.getAddress() != null)
             lead.setAddress(com.axog.crm.util.AddressSanitizer.deduplicateCityDistrict(req.getAddress(), distToUse));
-        if (req.getPincode() != null)
+        if (req.getPincode() != null) {
+            if (!java.util.Objects.equals(req.getPincode(), lead.getPincode())) locationChanged = true;
             lead.setPincode(req.getPincode());
+        }
         if (req.getState() != null)
             lead.setState(req.getState());
         if (req.getConstructionWork() != null)
@@ -382,8 +432,11 @@ public class LeadService {
             lead.setNote(req.getNote().trim());
         if (req.getSource() != null)
             lead.setSource(req.getSource());
-        if (req.getArea() != null)
-            lead.setArea(com.axog.crm.util.AddressSanitizer.deduplicateCityDistrict(req.getArea(), distToUse));
+        if (req.getArea() != null) {
+            String cleanArea = com.axog.crm.util.AddressSanitizer.deduplicateCityDistrict(req.getArea(), distToUse);
+            if (!java.util.Objects.equals(cleanArea, lead.getArea())) locationChanged = true;
+            lead.setArea(cleanArea);
+        }
         if (req.getAssignmentStatus() != null)
             lead.setAssignmentStatus(req.getAssignmentStatus());
         if (req.getWorkArea() != null)
@@ -394,6 +447,15 @@ public class LeadService {
             lead.setLatitude(req.getLatitude());
         if (req.getLongitude() != null)
             lead.setLongitude(req.getLongitude());
+
+        if ((lead.getLatitude() == null || lead.getLongitude() == null)
+                || (locationChanged && req.getLatitude() == null && req.getLongitude() == null)) {
+            double[] coords = tryGeocodeLead(lead.getArea(), lead.getAddress(), lead.getDistrict(), lead.getState(), lead.getPincode());
+            if (coords != null) {
+                lead.setLatitude(java.math.BigDecimal.valueOf(coords[0]));
+                lead.setLongitude(java.math.BigDecimal.valueOf(coords[1]));
+            }
+        }
 
         Lead saved = leadRepo.save(lead);
         return convertToResponse(saved);

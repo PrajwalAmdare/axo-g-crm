@@ -50,6 +50,9 @@ public class PublicApiService {
     @Autowired
     private SmartMatchingEngine matchingEngine;
 
+    @Autowired(required = false)
+    private GeocodingService geocodingService;
+
     @org.springframework.beans.factory.annotation.Value("${app.otp.expose-dev:true}")
     private boolean exposeDevOtp;
 
@@ -84,14 +87,15 @@ public class PublicApiService {
             throw new BadRequestException("OTP already sent. Please wait before requesting again.");
 
         String otp = otpService.generateOtp("inq_" + mobile);
-        whatsAppService.sendOtp(mobile, otp);
+        boolean sent = whatsAppService.sendOtp(mobile, otp);
 
         // Console log for development convenience
         System.out.println("=== PUBLIC INQUIRY OTP for " + mobile + ": " + otp + " ===");
 
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("message", "OTP sent to " + maskMobile(mobile));
-        resp.put("expiresIn", 300);
+        resp.put("expiresIn", otpService.getOtpTtlSeconds());
+        resp.put("whatsappSent", sent);
         if (exposeDevOtp) {
             resp.put("devOtp", otp);
         }
@@ -102,6 +106,7 @@ public class PublicApiService {
     public Map<String, Object> submitInquiry(PublicInquiryRequest req) {
         if (!otpService.verifyOtp("inq_" + req.getMobile(), req.getOtp()))
             throw new BadRequestException("Invalid or expired OTP");
+        otpService.clearVerified("inq_" + req.getMobile());
 
         validateEnglishOnly(req.getCustomerName(), req.getPincode(), req.getDistrict(), req.getState(),
                 req.getCity(), req.getWorkArea(), req.getConstructionWork(), req.getBudget(), req.getMessage());
@@ -159,6 +164,21 @@ public class PublicApiService {
         lead.setNote(req.getMessage());
         lead.setSource("WEBSITE");
         lead.setCreatedBy("WEBSITE_SYSTEM");
+
+        if (geocodingService != null) {
+            try {
+                String geoQuery = (cleanCity != null && !cleanCity.isEmpty() ? cleanCity + ", " : "")
+                        + (cleanDist != null ? cleanDist : "")
+                        + (req.getState() != null && !req.getState().trim().isEmpty() ? ", " + req.getState().trim() : "")
+                        + (req.getPincode() != null && !req.getPincode().trim().isEmpty() ? " " + req.getPincode().trim() : "")
+                        + ", India";
+                double[] coords = geocodingService.geocode(geoQuery);
+                if (coords != null) {
+                    lead.setLatitude(java.math.BigDecimal.valueOf(coords[0]));
+                    lead.setLongitude(java.math.BigDecimal.valueOf(coords[1]));
+                }
+            } catch (Exception ignored) {}
+        }
 
         com.axog.crm.entity.Lead savedLead = leadRepo.save(lead);
 

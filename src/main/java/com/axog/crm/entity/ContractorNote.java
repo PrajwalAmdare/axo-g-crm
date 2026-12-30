@@ -24,6 +24,12 @@ public class ContractorNote {
     @Column(name = "target_districts", columnDefinition = "TEXT")
     private String targetDistricts; // Comma separated or "ALL"
 
+    @Column(name = "target_scope", length = 20)
+    private String targetScope = "ALL"; // ALL | DISTRICTS
+
+    @Column(name = "audience_type", length = 20)
+    private String audienceType = "ALL"; // ALL | UNPAID
+
     @com.fasterxml.jackson.annotation.JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "created_by_employee_id")

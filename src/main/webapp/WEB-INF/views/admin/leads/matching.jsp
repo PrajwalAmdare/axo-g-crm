@@ -1072,6 +1072,12 @@
                 var isUnavailable = (c.contractorAvailable === false) || !!inactiveReason;
                 var newTagHtml = renderNewContractorTagHtml(c, assignment);
                 var otherDistTagHtml = (typeof renderOtherDistrictTagHtml === 'function') ? renderOtherDistrictTagHtml(c) : '';
+                var outOfRadiusTag = c.outOfRadius
+                    ? '<span class="badge" style="background:#fff7ed;color:#c2410c;border:1px solid #fdba74;font-size:9px;padding:1px 5px;border-radius:4px;" title="Beyond ' + (c.serviceRadiusKm || 100) + ' km radius">Out of Radius</span>'
+                    : '';
+                var lazyTagHtml = (c.isLazy || c.lazyProfile || c.contractorStatus === 'LAZY_PROFILE')
+                    ? '<span class="badge" style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;font-size:9px;padding:1px 5px;border-radius:4px;">Lazy Profile</span>'
+                    : '';
                 var statusBadge = getMatchAssignmentStatusBadge(assignment, false);
                 var assignmentId = assignment ? assignment.id : null;
                 
@@ -1092,6 +1098,8 @@
                           '<span class="contractor-title-text" style="word-break: break-word;' + (nameColor ? (' color:' + nameColor + ';') : '') + nameWeight + '" title="' + esc(titleTxt) + '">' + displayNum + '. ' + esc(c.contractorName || 'Unknown') + (inactiveReason ? ' [' + esc(inactiveReason) + ']' : '') + '</span>' +
                           newTagHtml +
                           otherDistTagHtml +
+                          outOfRadiusTag +
+                          lazyTagHtml +
                           statusBadge +
                         '</div>' +
                         '<div class="muted small" style="font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px;" title="' + esc(c.firmName) + '">' + esc(c.firmName || '—') + '</div>' +
@@ -1160,6 +1168,12 @@
                 var isUnavailable = (c.contractorAvailable === false) || !!inactiveReason;
                 var newTagHtml = renderNewContractorTagHtml(c, assignment);
                 var otherDistTagHtml = (typeof renderOtherDistrictTagHtml === 'function') ? renderOtherDistrictTagHtml(c) : '';
+                var outOfRadiusTag = c.outOfRadius
+                    ? '<span class="badge" style="background:#fff7ed;color:#c2410c;border:1px solid #fdba74;font-size:9px;padding:1px 5px;border-radius:4px;" title="Beyond ' + (c.serviceRadiusKm || 100) + ' km radius">Out of Radius</span>'
+                    : '';
+                var lazyTagHtml = (c.isLazy || c.lazyProfile || c.contractorStatus === 'LAZY_PROFILE')
+                    ? '<span class="badge" style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;font-size:9px;padding:1px 5px;border-radius:4px;">Lazy Profile</span>'
+                    : '';
                 var statusCol = getMatchAssignmentStatusBadge(assignment, true);
                 var assignmentId = assignment ? assignment.id : null;
                 
@@ -1178,6 +1192,8 @@
                             '<span>' + esc(c.contractorName || 'Unknown') + (inactiveReason ? ' [' + esc(inactiveReason) + ']' : '') + '</span>' +
                             newTagHtml +
                             otherDistTagHtml +
+                            outOfRadiusTag +
+                            lazyTagHtml +
                         '</div>' +
                         (c.firmName ? '<div class="muted" style="font-size:10.5px; padding-left:13px; color:#64748b;">' + esc(c.firmName) + '</div>' : '') +
                     '</td>' +
@@ -1219,10 +1235,18 @@
         }
 
         function assign(leadId, contractorId) {
+            var mc = (currentContractors || []).find(function (x) { return x.id === contractorId; });
+            var allowOut = !!(mc && mc.outOfRadius);
+            if (allowOut) {
+                var radTxt = (mc.serviceRadiusKm || 100) + ' km';
+                var distTxt = mc.distanceKm != null ? (mc.distanceKm + ' km') : 'beyond radius';
+                if (!confirm((mc.contractorName || 'Contractor') + ' is Out of Radius (' + distTxt + ' > ' + radTxt + '). Assign anyway?')) return;
+            }
             const prevIds = activeLeads.map(x => String(x.id));
             API.post((window.CONTEXT_PATH || '') + '/api/admin/leads/' + leadId + '/assign', {
                 contractorIds: [contractorId],
-                note: 'Assigned via Smart Matching Engine'
+                note: 'Assigned via Smart Matching Engine',
+                allowOutOfRadius: allowOut
             })
                 .then(() => { 
                     Toast.ok('Lead assigned successfully!'); 

@@ -107,6 +107,23 @@ public class PushNotificationService {
                 "ASSIGNMENT_ID", String.valueOf(assignment.getId()));
     }
 
+    // ── Send lead 48h expiry notification (#12) ───────────────────────────
+    public void notifyLeadExpired(LeadAssignment assignment) {
+        if (assignment == null || assignment.getContractor() == null || assignment.getLead() == null) return;
+        Lead lead = assignment.getLead();
+        String title = "Lead Expired";
+        String customer = lead.getCustomerName() != null ? lead.getCustomerName() : "Customer";
+        String district = lead.getDistrict() != null ? lead.getDistrict() : "";
+        String body = "Lead for " + customer + (district.isEmpty() ? "" : " (" + district + ")")
+                + " was not accepted within 48 hours and has expired.";
+
+        sendToContractor(assignment.getContractor().getId(),
+                title, body,
+                "type", "LEAD_EXPIRED",
+                "leadId", String.valueOf(lead.getId()),
+                "assignmentId", String.valueOf(assignment.getId()));
+    }
+
     // ── Register/update FCM token for contractor ──────────────────────────
     @Transactional
     public void registerToken(Contractor contractor, String token,
@@ -165,8 +182,15 @@ public class PushNotificationService {
                 "customerName", customerName);
     }
 
-    // ── Send broadcast notification ───────────────────────────────────────
+    // ── Send broadcast / campaign notification ──────────────────────────
     public void sendBroadcast(String title, String message, String targetDistricts) {
+        sendBroadcastCampaign(null, title, message,
+                ("ALL".equalsIgnoreCase(targetDistricts) || targetDistricts == null || targetDistricts.trim().isEmpty()) ? "ALL" : "DISTRICTS",
+                targetDistricts, "ALL");
+    }
+
+    public void sendBroadcastCampaign(Long noteId, String title, String message,
+                                      String targetScope, String targetDistricts, String audienceType) {
         if (FirebaseApp.getApps().isEmpty()) {
             log.warn("[FCM] Firebase not initialized — skipping broadcast");
             return;
@@ -177,22 +201,45 @@ public class PushNotificationService {
             return;
         }
 
-        boolean sendToAll = "ALL".equalsIgnoreCase(targetDistricts) || targetDistricts == null || targetDistricts.trim().isEmpty();
-        List<String> districts = sendToAll ? null : java.util.Arrays.asList(targetDistricts.split("\\s*,\\s*"));
+        boolean sendToAllDistricts = "ALL".equalsIgnoreCase(targetScope)
+                || "ALL".equalsIgnoreCase(targetDistricts)
+                || targetDistricts == null || targetDistricts.trim().isEmpty();
+        boolean unpaidOnly = "UNPAID".equalsIgnoreCase(audienceType);
+
+        List<String> normalizedTargetDistricts = sendToAllDistricts
+                ? java.util.Collections.emptyList()
+                : java.util.Arrays.stream(targetDistricts.split("\\s*,\\s*"))
+                        .map(com.axog.crm.util.AddressSanitizer::cleanDistrictName)
+                        .filter(s -> s != null && !s.isEmpty())
+                        .collect(java.util.stream.Collectors.toList());
 
         java.util.Map<String, String> data = new java.util.HashMap<>();
-        data.put("type", "BROADCAST");
+        data.put("type", "CAMPAIGN");
+        data.put("noteId", noteId != null ? String.valueOf(noteId) : "");
+        data.put("audienceType", unpaidOnly ? "UNPAID" : "ALL");
         data.put("title", title != null ? title : "");
         data.put("body", message != null ? message : "");
 
         for (FcmToken ft : allActiveTokens) {
-            if (ft.getContractor() == null || !ft.getContractor().isAvailable()) {
+            Contractor c = ft.getContractor();
+            if (c == null) {
+                continue;
+            }
+            if (c.getStatus() == com.axog.crm.enums.ContractorStatus.BLOCKED
+                    || c.getStatus() == com.axog.crm.enums.ContractorStatus.DEACTIVATED
+                    || c.getStatus() == com.axog.crm.enums.ContractorStatus.PENDING_APPROVAL
+                    || c.getStatus() == com.axog.crm.enums.ContractorStatus.NOT_REGISTERED) {
                 continue;
             }
 
-            if (!sendToAll) {
-                String contractorDistrict = ft.getContractor().getDistrict();
-                if (contractorDistrict == null || !districts.contains(contractorDistrict)) {
+            if (unpaidOnly && c.isSubscriptionActive()) {
+                continue;
+            }
+
+            if (!sendToAllDistricts && !normalizedTargetDistricts.isEmpty()) {
+                boolean matchesDistrict = com.axog.crm.util.AddressSanitizer.contractorServesAnyDistrict(
+                        c.getDistrict(), c.getServiceDistricts(), normalizedTargetDistricts);
+                if (!matchesDistrict) {
                     continue;
                 }
             }

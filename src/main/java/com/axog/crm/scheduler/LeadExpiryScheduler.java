@@ -16,8 +16,8 @@ public class LeadExpiryScheduler {
     @Autowired
     private LeadAssignmentService assignmentService;
 
-    // Runs every 30 minutes
-    @Scheduled(cron = "0 */30 * * * *")
+    // Runs every 15 minutes
+    @Scheduled(cron = "0 */15 * * * *")
     public void expireStaleAssignments() {
         try {
             int count = assignmentService.expireOldAssignments();

@@ -7,6 +7,7 @@ import com.axog.crm.entity.Contractor;
 import com.axog.crm.enums.ContractorStatus;
 import com.axog.crm.enums.RegistrationStatus;
 import com.axog.crm.repository.ContractorRepository;
+import com.axog.crm.service.GeocodingService;
 import com.axog.crm.service.OtpService;
 import com.axog.crm.exception.BadRequestException;
 import com.axog.crm.util.AddressSanitizer;
@@ -47,27 +48,38 @@ public class ContractorRegistrationController {
     @Autowired
     private ContractorRepository contractorRepo;
 
+    @Autowired(required = false)
+    private GeocodingService geocodingService;
+
+    private static String normalizeDigits(String raw) {
+        if (raw == null) return "";
+        String d = raw.trim().replaceAll("\\D", "");
+        if (d.startsWith("91") && d.length() == 12) {
+            d = d.substring(2);
+        } else if (d.startsWith("0") && d.length() == 11) {
+            d = d.substring(1);
+        }
+        return d;
+    }
+
     @PostMapping("/send-otp")
     public ResponseEntity<?> sendOtp(@Valid @RequestBody SendOtpRequest req) {
         String rawMobile = req.getMobile() != null ? req.getMobile().trim() : "";
-        String cleanMobile = rawMobile.replaceAll("\\D", "");
-        if (cleanMobile.startsWith("91") && cleanMobile.length() == 12) {
-            cleanMobile = cleanMobile.substring(2);
-        } else if (cleanMobile.startsWith("0") && cleanMobile.length() == 11) {
-            cleanMobile = cleanMobile.substring(1);
-        }
+        String cleanMobile = normalizeDigits(rawMobile);
 
         String rawAltMobile = req.getAltMobile() != null ? req.getAltMobile().trim() : null;
-        String cleanAltMobile = rawAltMobile != null ? rawAltMobile.replaceAll("\\D", "") : null;
-        if (cleanAltMobile != null && cleanAltMobile.startsWith("91") && cleanAltMobile.length() == 12) {
-            cleanAltMobile = cleanAltMobile.substring(2);
-        } else if (cleanAltMobile != null && cleanAltMobile.startsWith("0") && cleanAltMobile.length() == 11) {
-            cleanAltMobile = cleanAltMobile.substring(1);
-        }
+        String cleanAltMobile = rawAltMobile != null ? normalizeDigits(rawAltMobile) : null;
+        if (cleanAltMobile != null && cleanAltMobile.isEmpty()) cleanAltMobile = null;
 
-        // Duplicate check
-        if (contractorRepo.findByMobileOrAltMobile(cleanMobile, cleanMobile).isPresent()) {
+        // Duplicate checks for both primary mobile and WhatsApp altMobile (different mobile != altMobile supported)
+        if (!cleanMobile.isEmpty() && (!contractorRepo.findAllByMobile(cleanMobile).isEmpty()
+                || contractorRepo.findByAltMobile(cleanMobile).isPresent())) {
             return ResponseEntity.badRequest().body(ApiResponse.error("A contractor with mobile " + cleanMobile + " is already registered. Please login."));
+        }
+        if (cleanAltMobile != null && !cleanAltMobile.equals(cleanMobile)
+                && (!contractorRepo.findAllByMobile(cleanAltMobile).isEmpty()
+                || contractorRepo.findByAltMobile(cleanAltMobile).isPresent())) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("A contractor with WhatsApp number " + cleanAltMobile + " is already registered. Please login."));
         }
 
         // WhatsApp number target: prefer cleanAltMobile if valid 10 digits, else cleanMobile
@@ -81,11 +93,18 @@ public class ContractorRegistrationController {
         if (rawAltMobile != null) otpService.storeOtpForAlias("reg_" + rawAltMobile, otp);
 
         // Send OTP via WhatsApp
-        whatsAppService.sendOtp(targetNumber, otp);
+        boolean sent = whatsAppService.sendOtp(targetNumber, otp);
+        if (!sent && !exposeDevOtp) {
+            return ResponseEntity.status(502)
+                    .body(ApiResponse.errorWithCode(
+                            "Unable to send OTP via WhatsApp right now. Please try again shortly.",
+                            "WHATSAPP_SEND_FAILED", "WHATSAPP_SEND_FAILED", null));
+        }
 
         Map<String, Object> resp = new HashMap<>();
         resp.put("message", "OTP sent to " + targetNumber);
-        resp.put("expiresIn", 300);
+        resp.put("expiresIn", otpService.getOtpTtlSeconds());
+        resp.put("whatsappSent", sent);
 
         if (exposeDevOtp) {
             resp.put("devOtp", otp);
@@ -96,10 +115,15 @@ public class ContractorRegistrationController {
 
     @PostMapping("/verify-otp")
     public ResponseEntity<?> verifyOtp(@Valid @RequestBody VerifyOtpRequest req) {
-        String mobile = req.getMobile() != null ? req.getMobile().trim() : "";
+        String rawMobile = req.getMobile() != null ? req.getMobile().trim() : "";
+        String cleanMobile = normalizeDigits(rawMobile);
         String otp = req.getOtp() != null ? req.getOtp().trim() : "";
 
-        if (!otpService.verifyOtp("reg_" + mobile, otp)) {
+        boolean valid = otpService.verifyOtp("reg_" + cleanMobile, otp);
+        if (!valid && !rawMobile.equals(cleanMobile)) {
+            valid = otpService.verifyOtp("reg_" + rawMobile, otp);
+        }
+        if (!valid) {
             return ResponseEntity.status(401).body(ApiResponse.error("Invalid or expired OTP"));
         }
 
@@ -137,31 +161,49 @@ public class ContractorRegistrationController {
             @RequestParam(value = "electricBillImage", required = false) MultipartFile electricBillImage,
             @RequestParam(value = "profileImage", required = false) MultipartFile profileImage) {
 
-        String cleanMobile = mobile != null ? mobile.trim() : "";
-        String cleanAltMobile = altMobile != null ? altMobile.trim() : null;
+        String rawMobile = mobile != null ? mobile.trim() : "";
+        String cleanMobile = normalizeDigits(rawMobile);
+        String rawAltMobile = altMobile != null ? altMobile.trim() : null;
+        String cleanAltMobile = (rawAltMobile != null && !rawAltMobile.isEmpty()) ? normalizeDigits(rawAltMobile) : null;
+        if (cleanAltMobile != null && cleanAltMobile.isEmpty()) cleanAltMobile = null;
         String cleanOtp = otp != null ? otp.trim() : "";
 
-        // Verify OTP (check cleanMobile and fallback to cleanAltMobile)
+        // Verify OTP (check cleanMobile, rawMobile, and fallback to cleanAltMobile/rawAltMobile when mobile != altMobile)
         boolean valid = otpService.verifyOtp("reg_" + cleanMobile, cleanOtp);
-        if (!valid && cleanAltMobile != null && !cleanAltMobile.isEmpty()) {
+        if (!valid && !rawMobile.equals(cleanMobile)) {
+            valid = otpService.verifyOtp("reg_" + rawMobile, cleanOtp);
+        }
+        if (!valid && cleanAltMobile != null) {
             valid = otpService.verifyOtp("reg_" + cleanAltMobile, cleanOtp);
+        }
+        if (!valid && rawAltMobile != null && !rawAltMobile.equals(cleanAltMobile)) {
+            valid = otpService.verifyOtp("reg_" + rawAltMobile, cleanOtp);
         }
 
         if (!valid) {
             return ResponseEntity.status(401).body(ApiResponse.error("Invalid or expired OTP"));
         }
 
-        // Check if contractor already exists
-        if (contractorRepo.findByMobileOrAltMobile(cleanMobile, cleanMobile).isPresent()) {
-            return ResponseEntity.badRequest().body(ApiResponse.error("A contractor with mobile " + cleanMobile + " is already registered. Please login."));
+        String persistedMobile = !cleanMobile.isEmpty() ? cleanMobile : rawMobile;
+        String persistedAltMobile = (cleanAltMobile != null && !cleanAltMobile.isEmpty()) ? cleanAltMobile : persistedMobile;
+
+        // Check if contractor already exists by mobile or altMobile
+        if (!contractorRepo.findAllByMobile(persistedMobile).isEmpty()
+                || contractorRepo.findByAltMobile(persistedMobile).isPresent()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("A contractor with mobile " + persistedMobile + " is already registered. Please login."));
+        }
+        if (!persistedAltMobile.equals(persistedMobile)
+                && (!contractorRepo.findAllByMobile(persistedAltMobile).isEmpty()
+                || contractorRepo.findByAltMobile(persistedAltMobile).isPresent())) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("A contractor with WhatsApp number " + persistedAltMobile + " is already registered. Please login."));
         }
 
         validateEnglishOnly(contractorName, firmName, homeAddress, officeAddress, landmark, area, workCategories,
                 workingPattern, serviceDistricts, district, state);
 
         Contractor contractor = new Contractor();
-        contractor.setMobile(mobile);
-        contractor.setAltMobile(altMobile != null ? altMobile : mobile);
+        contractor.setMobile(persistedMobile);
+        contractor.setAltMobile(persistedAltMobile);
         contractor.setContractorName(contractorName);
         contractor.setFirmName(firmName);
         contractor.setPincode(pincode != null ? pincode.trim() : null);
@@ -173,12 +215,32 @@ public class ContractorRegistrationController {
         contractor.setHomeAddress(AddressSanitizer.sanitizeStreetAddress(homeAddress, cleanDist, state, pincode));
         contractor.setOfficeAddress(AddressSanitizer.sanitizeStreetAddress(officeAddress, cleanDist, state, pincode));
         contractor.setLandmark(landmark != null ? landmark.trim() : null);
-        contractor.setArea(AddressSanitizer.deduplicateCityDistrict(area != null ? area.trim() : null, cleanDist));
+        String cleanedArea = AddressSanitizer.deduplicateCityDistrict(area != null ? area.trim() : null, cleanDist);
+        contractor.setArea(cleanedArea);
         contractor.setExperienceYears(experienceYears);
         contractor.setGstNumber(gstNumber);
         contractor.setWorkingPattern(workingPattern);
-        contractor.setLatitude(latitude);
-        contractor.setLongitude(longitude);
+
+        // Preserve live area coordinates sent by the app (Point #4); geocode area/district only when coordinates are missing
+        java.math.BigDecimal finalLat = latitude;
+        java.math.BigDecimal finalLng = longitude;
+        if ((finalLat == null || finalLng == null) && geocodingService != null) {
+            try {
+                String geoQuery = (cleanedArea != null && !cleanedArea.isEmpty() ? cleanedArea + ", " : "")
+                        + (cleanDist != null ? cleanDist : "")
+                        + (state != null && !state.trim().isEmpty() ? ", " + state.trim() : "")
+                        + (pincode != null && !pincode.trim().isEmpty() ? " " + pincode.trim() : "")
+                        + ", India";
+                double[] coords = geocodingService.geocode(geoQuery);
+                if (coords != null) {
+                    finalLat = java.math.BigDecimal.valueOf(coords[0]);
+                    finalLng = java.math.BigDecimal.valueOf(coords[1]);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        contractor.setLatitude(finalLat);
+        contractor.setLongitude(finalLng);
         contractor.setServicePincodes(servicePincodes);
         contractor.setServiceDistricts(AddressSanitizer.normalizeDistrictsList(serviceDistricts));
         contractor.setRegistrationStatus(RegistrationStatus.PENDING);
@@ -204,8 +266,10 @@ public class ContractorRegistrationController {
         }
 
         contractorRepo.save(contractor);
-        otpService.clearVerified("reg_" + mobile);
-        otpService.clearVerified(mobile);
+        otpService.clearVerified("reg_" + persistedMobile);
+        otpService.clearVerified("reg_" + persistedAltMobile);
+        otpService.clearVerified("reg_" + rawMobile);
+        if (rawAltMobile != null) otpService.clearVerified("reg_" + rawAltMobile);
 
         Map<String, Object> data = new HashMap<>();
         data.put("contractorName", contractor.getContractorName());

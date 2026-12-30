@@ -53,16 +53,20 @@ public class ContractorRepositoryImpl implements ContractorRepositoryCustom {
                 work, hasInterested, fromDate, toDate, allDistricts, districts);
         cq.where(predicates.toArray(new Predicate[0]));
 
+        List<Order> orders = new ArrayList<>();
+        if (status == ContractorStatus.ACTIVE || status == ContractorStatus.LAZY_PROFILE) {
+            orders.add(cb.asc(cb.coalesce(root.get("isLazy"), false)));
+        }
         if (pageable != null && pageable.getSort().isSorted()) {
-            List<Order> orders = new ArrayList<>();
             for (Sort.Order o : pageable.getSort()) {
+                if ("isLazy".equals(o.getProperty())) continue;
                 Path<?> prop = root.get(o.getProperty());
                 orders.add(o.isAscending() ? cb.asc(prop) : cb.desc(prop));
             }
-            cq.orderBy(orders);
         } else {
-            cq.orderBy(cb.desc(root.get("createdAt")));
+            orders.add(cb.desc(root.get("createdAt")));
         }
+        cq.orderBy(orders);
 
         TypedQuery<Contractor> query = em.createQuery(cq);
         if (pageable != null && pageable.isPaged()) {
@@ -120,6 +124,85 @@ public class ContractorRepositoryImpl implements ContractorRepositoryCustom {
         }
         cq.select(cb.count(root)).where(preds.toArray(new Predicate[0]));
         return em.createQuery(cq).getSingleResult();
+    }
+
+    @Override
+    public Page<Contractor> findUnpaidWithFilters(
+            String search, String state, String district, String work, Boolean hasInterested,
+            LocalDateTime fromDate, LocalDateTime toDate,
+            boolean allDistricts, List<String> districts, Pageable pageable) {
+
+        CriteriaBuilder cb = em.getCriteriaBuilder();
+        CriteriaQuery<Contractor> cq = cb.createQuery(Contractor.class);
+        Root<Contractor> root = cq.from(Contractor.class);
+
+        List<Predicate> preds = buildFilterPredicates(
+                root, cb, search, state, district, null,
+                ContractorStatus.ACTIVE, ContractorStatus.SUBSCRIPTION_EXPIRED,
+                work, hasInterested, fromDate, toDate, allDistricts, districts);
+        preds.add(buildUnpaidPredicate(root, cb));
+        cq.where(preds.toArray(new Predicate[0]));
+
+        List<Order> orders = new ArrayList<>();
+        orders.add(cb.asc(cb.coalesce(root.get("isLazy"), false)));
+        orders.add(cb.desc(root.get("createdAt")));
+        cq.orderBy(orders);
+
+        TypedQuery<Contractor> query = em.createQuery(cq);
+        if (pageable != null && pageable.isPaged()) {
+            query.setFirstResult((int) pageable.getOffset());
+            query.setMaxResults(pageable.getPageSize());
+        }
+        List<Contractor> content = query.getResultList();
+        if (pageable == null || pageable.isUnpaged()) {
+            return new PageImpl<>(content);
+        }
+
+        CriteriaQuery<Long> countCq = cb.createQuery(Long.class);
+        Root<Contractor> countRoot = countCq.from(Contractor.class);
+        List<Predicate> countPreds = buildFilterPredicates(
+                countRoot, cb, search, state, district, null,
+                ContractorStatus.ACTIVE, ContractorStatus.SUBSCRIPTION_EXPIRED,
+                work, hasInterested, fromDate, toDate, allDistricts, districts);
+        countPreds.add(buildUnpaidPredicate(countRoot, cb));
+        countCq.select(cb.count(countRoot)).where(countPreds.toArray(new Predicate[0]));
+        long total = em.createQuery(countCq).getSingleResult();
+
+        return new PageImpl<>(content, pageable, total);
+    }
+
+    @Override
+    public long countUnpaid(boolean allDistricts, List<String> districts) {
+        CriteriaBuilder cb = em.getCriteriaBuilder();
+        CriteriaQuery<Long> cq = cb.createQuery(Long.class);
+        Root<Contractor> root = cq.from(Contractor.class);
+
+        List<Predicate> preds = new ArrayList<>();
+        preds.add(buildUnpaidPredicate(root, cb));
+        if (!allDistricts) {
+            preds.add(buildDistrictScopePredicate(root, cb, districts));
+        }
+        cq.select(cb.count(root)).where(preds.toArray(new Predicate[0]));
+        return em.createQuery(cq).getSingleResult();
+    }
+
+    private Predicate buildUnpaidPredicate(Root<Contractor> root, CriteriaBuilder cb) {
+        return cb.and(
+                cb.or(
+                        cb.equal(root.get("status"), ContractorStatus.ACTIVE),
+                        cb.equal(root.get("status"), ContractorStatus.LAZY_PROFILE)
+                ),
+                cb.or(
+                        cb.isTrue(root.get("leadsOnHold")),
+                        cb.and(
+                                cb.isNull(root.get("subscriptionExpiry")),
+                                cb.or(
+                                        cb.isNull(root.get("packagePlan")),
+                                        cb.notEqual(root.get("packagePlan"), PackagePlan.FREE_5YEAR)
+                                )
+                        )
+                )
+        );
     }
 
     private List<Predicate> buildFilterPredicates(
@@ -206,8 +289,15 @@ public class ContractorRepositoryImpl implements ContractorRepositoryCustom {
                     cb.equal(root.get("status"), status),
                     cb.or(
                             cb.greaterThanOrEqualTo(root.get("subscriptionExpiry"), today),
-                            cb.equal(root.get("packagePlan"), PackagePlan.FREE_5YEAR)
+                            cb.equal(root.get("packagePlan"), PackagePlan.FREE_5YEAR),
+                            cb.isNull(root.get("subscriptionExpiry"))
                     )
+            );
+        }
+        if (status == ContractorStatus.LAZY_PROFILE) {
+            return cb.or(
+                    cb.equal(root.get("status"), ContractorStatus.LAZY_PROFILE),
+                    cb.isTrue(root.get("isLazy"))
             );
         }
         if (status == paramExpired) {
@@ -215,6 +305,7 @@ public class ContractorRepositoryImpl implements ContractorRepositoryCustom {
                     cb.equal(root.get("status"), status),
                     cb.and(
                             cb.equal(root.get("status"), paramActive),
+                            cb.isNotNull(root.get("subscriptionExpiry")),
                             cb.lessThan(root.get("subscriptionExpiry"), today),
                             cb.or(
                                     cb.isNull(root.get("packagePlan")),

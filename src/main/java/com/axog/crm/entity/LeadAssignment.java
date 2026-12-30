@@ -43,8 +43,22 @@ public class LeadAssignment {
     @Column(name = "seen_at")
     private LocalDateTime seenAt;
 
+    @Column(name = "is_viewed", nullable = false, columnDefinition = "boolean default false")
+    private Boolean isViewed = false;
+
+    @Column(name = "opened_at")
+    private LocalDateTime openedAt;
+
     @Column(name = "expires_at", nullable = false)
     private LocalDateTime expiresAt;
+
+    public Boolean getIsViewed() {
+        return isViewed != null ? isViewed : false;
+    }
+
+    public void setIsViewed(Boolean isViewed) {
+        this.isViewed = isViewed != null ? isViewed : false;
+    }
 
     @Column(name = "accepted_at")
     private LocalDateTime acceptedAt;
