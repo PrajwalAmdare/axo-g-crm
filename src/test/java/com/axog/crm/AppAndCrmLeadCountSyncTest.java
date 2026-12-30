@@ -23,6 +23,7 @@ import javax.persistence.PersistenceContext;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -129,12 +130,18 @@ public class AppAndCrmLeadCountSyncTest {
 
         String contractorPrincipal = "contractor_" + c.getId();
 
-        // 1. Contractor App /leads returns only 3 active leads (SEND/ACCEPTED)
+        // 1. Contractor App /leads returns 4 rows (3 active SEND/ACCEPTED + 1 EXPIRED for Not Accepted tab)
+        //    and summary counters match active totalLeadsSent (3) while tracking expired (1) & unopenedPending (1)
         mockMvc.perform(get("/api/contractor/leads")
                         .with(user(contractorPrincipal).roles("CONTRACTOR"))
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data", hasSize(3)));
+                .andExpect(jsonPath("$.data", hasSize(4)))
+                .andExpect(jsonPath("$.summary.active").value(3))
+                .andExpect(jsonPath("$.summary.pending").value(1))
+                .andExpect(jsonPath("$.summary.accepted").value(2))
+                .andExpect(jsonPath("$.summary.expired").value(1))
+                .andExpect(jsonPath("$.summary.unopenedPending").value(1));
 
         // 2. Contractor App /profile matches App /leads in real time
         mockMvc.perform(get("/api/contractor/profile")
@@ -194,7 +201,10 @@ public class AppAndCrmLeadCountSyncTest {
                         .with(user(contractorPrincipal).roles("CONTRACTOR"))
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data", hasSize(2)));
+                .andExpect(jsonPath("$.data", hasSize(3)))
+                .andExpect(jsonPath("$.summary.active").value(2))
+                .andExpect(jsonPath("$.summary.expired").value(1))
+                .andExpect(jsonPath("$.summary.unopenedPending").value(0));
 
         mockMvc.perform(get("/api/contractor/profile")
                         .with(user(contractorPrincipal).roles("CONTRACTOR"))
@@ -258,5 +268,120 @@ public class AppAndCrmLeadCountSyncTest {
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalLeadsSent").value(22));
+    }
+
+    private Employee createEmployee(String name, String username, String mobile, Role role, String districts) {
+        Employee emp = new Employee();
+        emp.setName(name);
+        emp.setUsername(username);
+        emp.setPassword("pass123");
+        emp.setMobile(mobile);
+        emp.setRole(role);
+        emp.setAssignedDistricts(districts);
+        emp.setIsActive(true);
+        return employeeRepo.saveAndFlush(emp);
+    }
+
+    @Test
+    @DisplayName("SmartMatchingEngine returns live assignment metrics instead of stale Contractor entity columns")
+    public void testSmartMatchingReturnsLiveMetricsIgnoringStaleColumns() throws Exception {
+        createEmployee("Match Sync SA", "match_sync_sa", "9222990001", Role.SUPER_ADMIN, "ALL");
+
+        Contractor c = createContractor("0401");
+        c.setDistrict("TestSyncDistrict");
+        c.setPincode("499999");
+        c.setTotalLeadsSent(99);
+        c.setHotLeadsSent(88);
+        c.setWarmLeadsSent(77);
+        c.setColdLeadsSent(66);
+        c.setTotalLeadsAccepted(55);
+        c.setTotalInterestedLeads(44);
+        c.setTotalFinals(33);
+        c = contractorRepo.saveAndFlush(c);
+
+        Contractor cZero = createContractor("0402");
+        cZero.setDistrict("TestSyncDistrict");
+        cZero.setPincode("499999");
+        cZero.setTotalLeadsSent(12);
+        cZero.setHotLeadsSent(5);
+        cZero.setTotalFinals(4);
+        cZero = contractorRepo.saveAndFlush(cZero);
+
+        Lead lHotAccFinal = createLead("Match Hot Final", "0411", LeadStatus.HOT);
+        Lead lWarmPend = createLead("Match Warm Pend", "0412", LeadStatus.WARM);
+        Lead lColdExp = createLead("Match Cold Exp", "0413", LeadStatus.COLD);
+        Lead lHotRec = createLead("Match Hot Rec", "0414", LeadStatus.HOT);
+
+        assign(lHotAccFinal, c, AssignmentStatus.ACCEPTED, true, ContractorAction.SITE_FINAL);
+        assign(lWarmPend, c, AssignmentStatus.SEND, false, null);
+        assign(lColdExp, c, AssignmentStatus.EXPIRED, true, null);
+        assign(lHotRec, c, AssignmentStatus.RECALLED, false, null);
+
+        Lead targetLead = createLead("Target Match Lead", "0415", LeadStatus.HOT);
+        targetLead.setDistrict("TestSyncDistrict");
+        targetLead.setPincode("499999");
+        targetLead = leadRepo.saveAndFlush(targetLead);
+
+        em.flush();
+        em.clear();
+
+        mockMvc.perform(get("/api/admin/leads/" + targetLead.getId() + "/contractors")
+                        .with(user("match_sync_sa").roles("SUPER_ADMIN"))
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.id == " + c.getId() + ")].totalLeadsSent", contains(2)))
+                .andExpect(jsonPath("$.data[?(@.id == " + c.getId() + ")].totalLeadsAccepted", contains(1)))
+                .andExpect(jsonPath("$.data[?(@.id == " + c.getId() + ")].hotLeadsSent", contains(1)))
+                .andExpect(jsonPath("$.data[?(@.id == " + c.getId() + ")].warmLeadsSent", contains(1)))
+                .andExpect(jsonPath("$.data[?(@.id == " + c.getId() + ")].coldLeadsSent", contains(0)))
+                .andExpect(jsonPath("$.data[?(@.id == " + c.getId() + ")].totalInterestedLeads", contains(1)))
+                .andExpect(jsonPath("$.data[?(@.id == " + c.getId() + ")].totalFinals", contains(1)))
+                .andExpect(jsonPath("$.data[?(@.id == " + cZero.getId() + ")].totalLeadsSent", contains(0)))
+                .andExpect(jsonPath("$.data[?(@.id == " + cZero.getId() + ")].hotLeadsSent", contains(0)))
+                .andExpect(jsonPath("$.data[?(@.id == " + cZero.getId() + ")].totalFinals", contains(0)));
+    }
+
+    @Test
+    @DisplayName("District-scoped Contractor Detail computes live totalFinals matching list view")
+    public void testDistrictScopedContractorDetailComputesLiveTotalFinals() throws Exception {
+        createEmployee("Sync Nagpur Admin", "sync_ngp_admin", "9222990002", Role.ADMIN, "Nagpur");
+        createEmployee("Sync Pune Admin", "sync_pune_admin", "9222990003", Role.ADMIN, "Pune");
+
+        Contractor multi = createContractor("0403");
+        multi.setDistrict("Nagpur");
+        multi.setServiceDistricts("Nagpur, Pune");
+        multi.setTotalFinals(99);
+        multi = contractorRepo.saveAndFlush(multi);
+
+        Lead ngpLead = createLead("Ngp Sync Lead", "0416", LeadStatus.HOT);
+        ngpLead.setDistrict("Nagpur");
+        ngpLead = leadRepo.saveAndFlush(ngpLead);
+
+        Lead puneLead = createLead("Pune Sync Lead", "0417", LeadStatus.WARM);
+        puneLead.setDistrict("Pune");
+        puneLead = leadRepo.saveAndFlush(puneLead);
+
+        assign(ngpLead, multi, AssignmentStatus.ACCEPTED, false, ContractorAction.MEETING_FIXED);
+        assign(puneLead, multi, AssignmentStatus.ACCEPTED, true, ContractorAction.SITE_FINAL);
+
+        em.flush();
+        em.clear();
+
+        mockMvc.perform(get("/api/admin/contractors/" + multi.getId())
+                        .with(user("sync_ngp_admin").roles("ADMIN"))
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.assignedCount").value(1))
+                .andExpect(jsonPath("$.data.acceptedCount").value(1))
+                .andExpect(jsonPath("$.data.totalFinals").value(0));
+
+        mockMvc.perform(get("/api/admin/contractors/" + multi.getId())
+                        .with(user("sync_pune_admin").roles("ADMIN"))
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.assignedCount").value(1))
+                .andExpect(jsonPath("$.data.acceptedCount").value(1))
+                .andExpect(jsonPath("$.data.totalInterestedLeads").value(1))
+                .andExpect(jsonPath("$.data.totalFinals").value(1));
     }
 }

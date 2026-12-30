@@ -67,7 +67,10 @@ public class ContractorApiController {
         if (name == null || name.trim().isEmpty() || description == null || description.trim().isEmpty()) {
             return ResponseEntity.badRequest().body(ApiResponse.error("name (or title) and description (or message) are required"));
         }
-        return ok("Note created", noteService.createNote(name, description));
+        String targetScope = body.getOrDefault("targetScope", "ALL");
+        String targetDistricts = body.getOrDefault("targetDistricts", "ALL");
+        String audienceType = body.getOrDefault("audienceType", "ALL");
+        return ok("Broadcast sent", noteService.createNote(name, description, targetScope, targetDistricts, audienceType));
     }
 
     @Autowired
@@ -237,6 +240,30 @@ public class ContractorApiController {
     @PutMapping("/{id}/subscription")
     public ResponseEntity<ApiResponse<ContractorResponse>> activateSubscription(@PathVariable Long id, @RequestBody SubscriptionRequest req) {
         return ok("Subscription activated", contractorService.activateSubscription(id, req));
+    }
+
+    // Admin payment/leads hold toggle (Point #13)
+    @PutMapping("/{id}/leads-hold")
+    public ResponseEntity<ApiResponse<ContractorResponse>> updateLeadsHold(
+            @PathVariable Long id,
+            @RequestBody(required = false) Map<String, Object> body) {
+        boolean onHold = body != null && body.get("leadsOnHold") != null
+                && Boolean.parseBoolean(String.valueOf(body.get("leadsOnHold")));
+        String reason = body != null && body.get("reason") != null ? String.valueOf(body.get("reason")) : null;
+        return ok(onHold ? "Leads placed on hold" : "Leads hold released",
+                contractorService.setLeadsHold(id, onHold, reason));
+    }
+
+    // Admin-only Site Final toggle on assignment (Point #18)
+    @PutMapping("/assignments/{assignmentId}/site-final")
+    public ResponseEntity<ApiResponse<AssignmentResponse>> markAssignmentSiteFinal(
+            @PathVariable Long assignmentId,
+            @RequestBody(required = false) Map<String, Object> body) {
+        boolean siteFinal = body == null || body.get("siteFinal") == null
+                || Boolean.parseBoolean(String.valueOf(body.get("siteFinal")));
+        String note = body != null && body.get("note") != null ? String.valueOf(body.get("note")) : null;
+        return ok(siteFinal ? "Lead marked as Site Final" : "Site Final removed",
+                assignmentService.adminMarkSiteFinal(assignmentId, siteFinal, note));
     }
 
     // Supports both /membership (Postman/original) and /free-year paths

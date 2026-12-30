@@ -421,6 +421,16 @@
                             'whatsapp_tpl_otp': { label: 'OTP Template Name', group: 'Integrations' },
 
                             'matching_radius_km': { label: 'Search Radius (Kilometers)', group: 'Business Logic' },
+                            'enforce_matching_radius': {
+                                label: 'Enforce Matching Radius Strictly',
+                                group: 'Business Logic',
+                                type: 'select',
+                                opts: [['false', 'Warn Only (Allow Out-of-Radius Override)'], ['true', 'Strict (Block Out-of-Radius Unless Allowed)']]
+                            },
+                            'msg_contractor_not_registered': { label: 'App Message: Not Registered (403)', group: 'App Messages' },
+                            'msg_contractor_rejected': { label: 'App Message: Rejected Account (403)', group: 'App Messages' },
+                            'msg_contractor_deactive': { label: 'App Message: Deactivated / Banned (403)', group: 'App Messages' },
+                            'msg_contractor_expired': { label: 'App Message: Package Expired (403)', group: 'App Messages' },
                             'admin_ip_whitelist': { label: 'Admin Login IP Whitelist', group: 'Security' },
                             'excel_download_delay_minutes': { label: 'Excel Download Security Timer (Minutes, Min 30)', group: 'Security' },
                             'excel_alert_whatsapp_mobile': { label: 'Excel Security Alert WhatsApp Numbers (Comma-Separated, Optional)', group: 'Security' },

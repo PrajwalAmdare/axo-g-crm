@@ -164,13 +164,48 @@
 
                 .detail-grid-2col {
                     display: grid;
-                    grid-template-columns: 1.35fr 1fr;
-                    gap: 16px;
+                    grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+                    gap: 18px;
                     align-items: start;
                 }
-                @media (max-width: 960px) {
+                .detail-grid-2col > .card {
+                    min-width: 0;
+                    max-width: 100%;
+                    overflow: hidden;
+                    transform: none !important;
+                }
+                .detail-grid-2col > .card:hover {
+                    transform: none !important;
+                }
+                #assignment-list {
+                    width: 100%;
+                    max-width: 100%;
+                    overflow-x: auto;
+                    overflow-y: visible;
+                    -webkit-overflow-scrolling: touch;
+                }
+                #assignment-list table.modern-table {
+                    width: 100%;
+                    min-width: 640px;
+                    table-layout: auto;
+                }
+                #assignment-list table.modern-table th {
+                    padding: 11px 10px;
+                    font-size: 10.5px;
+                    white-space: nowrap;
+                }
+                #assignment-list table.modern-table td {
+                    padding: 10px 10px;
+                    font-size: 12.5px;
+                    vertical-align: middle;
+                }
+                .detail-grid-2col .timeline-content {
+                    word-break: break-word;
+                    overflow-wrap: anywhere;
+                }
+                @media (max-width: 1240px) {
                     .detail-grid-2col {
-                        grid-template-columns: 1fr;
+                        grid-template-columns: minmax(0, 1fr) !important;
                     }
                 }
             
@@ -1165,7 +1200,7 @@
 
                                 el.innerHTML =
                                     '<table class="modern-table">'
-                                    + '<thead><tr><th style="width: 50px; text-align: center;">Rank</th><th style="width: 80px;">Assign ID</th><th>Contractor Name</th><th style="width: 110px;">Assigned Date</th><th style="width: 160px;">Contractor Update</th><th style="width: 110px; text-align: center;">Action</th><th style="width: 110px;">Status</th></tr></thead>'
+                                    + '<thead><tr><th style="width: 46px; text-align: center;">Rank</th><th style="width: 72px;">Assign ID</th><th style="min-width: 130px;">Contractor Name</th><th style="width: 98px;">Assigned Date</th><th style="min-width: 120px;">Contractor Update</th><th style="min-width: 120px; text-align: center;">Action</th><th style="width: 88px;">Status</th></tr></thead>'
                                     + '<tbody>'
                                     + list.map(function (a) {
 
@@ -1201,7 +1236,12 @@
                                             ? '<button class="btn btn-xs btn-outline" style="color: #ef4444; border-color: #fca5a5; margin-left: 4px;" onclick="recallAssignment(' + a.id + ')">Recall</button>'
                                             : '';
 
-                                        var actionHtml = '<div style="display:flex; align-items:center; justify-content:center; gap:6px;">' + chatBtn + recallBtn + '</div>';
+                                        var isSiteFinalRow = a.contractorAction === 'SITE_FINAL';
+                                        var siteFinalBtn = (a.assignmentStatus === 'ACCEPTED' || a.assignmentStatus === 'SENT' || a.assignmentStatus === 'SEND')
+                                            ? '<button class="btn btn-xs ' + (isSiteFinalRow ? 'btn-success' : 'btn-outline') + '" style="' + (isSiteFinalRow ? '' : 'border-color:#10b981;color:#059669;') + '" onclick="toggleAssignmentSiteFinal(' + a.id + ', ' + (!isSiteFinalRow) + ')">' + (isSiteFinalRow ? 'Unmark Final' : 'Site Final') + '</button>'
+                                            : '';
+
+                                        var actionHtml = '<div style="display:flex; align-items:center; justify-content:center; gap:6px; flex-wrap:wrap;">' + chatBtn + siteFinalBtn + recallBtn + '</div>';
 
                                         var statusText = a.assignmentStatus || '';
                                         var stStyle = 'background:var(--border-light);color:var(--text-muted);border:1px solid var(--border)';
@@ -1278,6 +1318,19 @@
                             })
                             .catch(function (e) {
                                 Toast.err(e.message);
+                            });
+                    }
+
+                    function toggleAssignmentSiteFinal(assignmentId, siteFinal) {
+                        var msg = siteFinal ? 'Mark this assignment as Site Final (Admin)?' : 'Remove Site Final from this assignment?';
+                        if (!confirm(msg)) return;
+                        API.put('/api/admin/contractors/assignments/' + assignmentId + '/site-final', { siteFinal: siteFinal })
+                            .then(function () {
+                                Toast.ok(siteFinal ? 'Marked Site Final!' : 'Site Final removed');
+                                loadLead();
+                            })
+                            .catch(function (e) {
+                                Toast.err(e.message || 'Failed to update Site Final');
                             });
                     }
 
@@ -1529,6 +1582,12 @@
                         var isUnavailable = (c.contractorAvailable === false) || !!inactiveReason;
                         var newTagHtml = renderNewContractorTagHtml(c, assignment);
                         var otherDistTagHtml = (typeof renderOtherDistrictTagHtml === 'function') ? renderOtherDistrictTagHtml(c) : '';
+                        var outOfRadiusTag = c.outOfRadius
+                            ? '<span class="badge" style="background:#fff7ed;color:#c2410c;border:1px solid #fdba74;font-size:9px;padding:1px 5px;border-radius:4px;" title="Beyond ' + (c.serviceRadiusKm || 100) + ' km radius">Out of Radius</span>'
+                            : '';
+                        var lazyTagHtml = (c.isLazy || c.lazyProfile || c.contractorStatus === 'LAZY_PROFILE')
+                            ? '<span class="badge" style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;font-size:9px;padding:1px 5px;border-radius:4px;">Lazy Profile</span>'
+                            : '';
                         var statusBadge = getMatchAssignmentStatusBadge(assignment, false);
                         var origIndex = matchCurrentContractors.findIndex(function(item) { return item.id === c.id; });
                         var displayNum = origIndex !== -1 ? (origIndex + 1) : (i + 1);
@@ -1547,6 +1606,8 @@
                                   + '<span style="word-break: break-word; color:' + nameColor + '; font-weight:' + nameWeight + ';" title="' + esc(titleTxt) + '">' + displayNum + '. ' + esc(c.contractorName || 'Unknown') + (inactiveReason ? ' [' + esc(inactiveReason) + ']' : '') + '</span>'
                                   + newTagHtml
                                   + otherDistTagHtml
+                                  + outOfRadiusTag
+                                  + lazyTagHtml
                                   + statusBadge
                                 + '</div>'
                                 + '<div class="muted small" style="font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px;" title="' + esc(c.firmName) + '">' + esc(c.firmName || '—') + '</div>'
@@ -1614,6 +1675,12 @@
                         var isUnavailable = (c.contractorAvailable === false) || !!inactiveReason;
                         var newTagHtml = renderNewContractorTagHtml(c, assignment);
                         var otherDistTagHtml = (typeof renderOtherDistrictTagHtml === 'function') ? renderOtherDistrictTagHtml(c) : '';
+                        var outOfRadiusTag = c.outOfRadius
+                            ? '<span class="badge" style="background:#fff7ed;color:#c2410c;border:1px solid #fdba74;font-size:9px;padding:1px 5px;border-radius:4px;" title="Beyond ' + (c.serviceRadiusKm || 100) + ' km radius">Out of Radius</span>'
+                            : '';
+                        var lazyTagHtml = (c.isLazy || c.lazyProfile || c.contractorStatus === 'LAZY_PROFILE')
+                            ? '<span class="badge" style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;font-size:9px;padding:1px 5px;border-radius:4px;">Lazy Profile</span>'
+                            : '';
                         var statusCol = getMatchAssignmentStatusBadge(assignment, true);
                         var origIndex = matchCurrentContractors.findIndex(function(item) { return item.id === c.id; });
                         var displayNum = origIndex !== -1 ? (origIndex + 1) : (i + 1);
@@ -1629,6 +1696,8 @@
                                     + '<span>' + esc(c.contractorName || 'Unknown') + (inactiveReason ? ' [' + esc(inactiveReason) + ']' : '') + '</span>'
                                     + newTagHtml
                                     + otherDistTagHtml
+                                    + outOfRadiusTag
+                                    + lazyTagHtml
                                 + '</div>'
                                 + (c.firmName ? '<div class="muted" style="font-size:10.5px; padding-left:13px; color:#64748b;">' + esc(c.firmName) + '</div>' : '')
                             + '</td>'
@@ -1674,9 +1743,17 @@
                 }
 
                 function assignContractor(cid) {
+                    var mc = (matchCurrentContractors || []).find(function (x) { return x.id === cid; });
+                    var allowOut = !!(mc && mc.outOfRadius);
+                    if (allowOut) {
+                        var radTxt = (mc.serviceRadiusKm || 100) + ' km';
+                        var distTxt = mc.distanceKm != null ? (mc.distanceKm + ' km') : 'beyond radius';
+                        if (!confirm((mc.contractorName || 'Contractor') + ' is Out of Radius (' + distTxt + ' > ' + radTxt + '). Assign anyway?')) return;
+                    }
                     API.post('/api/admin/leads/' + LEAD_ID + '/assign', {
                         contractorIds: [cid],
-                        note: 'Assigned via Lead Detail'
+                        note: 'Assigned via Lead Detail',
+                        allowOutOfRadius: allowOut
                     })
                     .then(function () {
                         Toast.ok('Lead assigned successfully!');

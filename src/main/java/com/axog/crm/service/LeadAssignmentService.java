@@ -8,8 +8,10 @@ import com.axog.crm.enums.AssignmentStatus;
 import com.axog.crm.enums.ContractorAction;
 import com.axog.crm.enums.LeadStatus;
 import com.axog.crm.exception.BadRequestException;
+import com.axog.crm.exception.ForbiddenException;
 import com.axog.crm.exception.ResourceNotFoundException;
 import com.axog.crm.repository.*;
+import com.axog.crm.util.DistanceCalculator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -49,6 +51,24 @@ public class LeadAssignmentService {
 
     @Autowired(required = false)
     private EmployeeRepository employeeRepo;
+
+    @Autowired(required = false)
+    private SettingsService settingsService;
+
+    private double getMaxRadiusKm() {
+        if (settingsService == null) return 100.0;
+        try {
+            double v = Double.parseDouble(settingsService.getConfig("matching_radius_km", "100").trim());
+            return v > 0 ? v : 100.0;
+        } catch (Exception e) {
+            return 100.0;
+        }
+    }
+
+    private boolean isRadiusStrictlyEnforced() {
+        return settingsService != null
+                && "true".equalsIgnoreCase(settingsService.getConfig("enforce_matching_radius", "false"));
+    }
 
     @Autowired
     public LeadAssignmentService(LeadAssignmentRepository assignRepo,
@@ -101,6 +121,14 @@ public class LeadAssignmentService {
                 throw new BadRequestException(contractor.getContractorName() + " not available");
             }
 
+            Double distKm = DistanceCalculator.calculateDistanceKm(lead, contractor);
+            double maxRadiusKm = getMaxRadiusKm();
+            boolean outOfRadius = distKm != null && distKm > maxRadiusKm;
+            if (outOfRadius && isRadiusStrictlyEnforced() && !Boolean.TRUE.equals(req.getAllowOutOfRadius())) {
+                throw new BadRequestException(contractor.getContractorName()
+                        + " is " + distKm + " km away, exceeding the configured " + maxRadiusKm + " km service radius");
+            }
+
             // Reactivate/resend the lead to this contractor
             existing.setStatus(AssignmentStatus.SEND);
             existing.setPhoneRevealed(false);
@@ -109,6 +137,8 @@ public class LeadAssignmentService {
             existing.setContractorNote(req.getNote());
             existing.setContractorAction(null); // Reset previous actions
             existing.setSeenAt(null); // Reset seen timestamp
+            existing.setIsViewed(false);
+            existing.setOpenedAt(null);
             existing.setAcceptedAt(null); // Reset accepted timestamp
             existing.setCreatedAt(LocalDateTime.now()); // ✅ Update creation timestamp so it shows at the top of the
                                                         // contractor's app!
@@ -142,7 +172,10 @@ public class LeadAssignmentService {
                 log.warn("[WhatsApp] Failed to send contractor assignment message: {}", e.getMessage());
             }
 
-            result.add(AssignmentResponse.from(saved, true));
+            AssignmentResponse ar = AssignmentResponse.from(saved, true);
+            ar.setOutOfRadius(outOfRadius);
+            ar.setServiceRadiusKm(maxRadiusKm);
+            result.add(ar);
             continue;
         }
 
@@ -153,11 +186,21 @@ public class LeadAssignmentService {
             throw new BadRequestException(contractor.getContractorName() + " not available");
         }
 
+        Double distKm = DistanceCalculator.calculateDistanceKm(lead, contractor);
+        double maxRadiusKm = getMaxRadiusKm();
+        boolean outOfRadius = distKm != null && distKm > maxRadiusKm;
+        if (outOfRadius && isRadiusStrictlyEnforced() && !Boolean.TRUE.equals(req.getAllowOutOfRadius())) {
+            throw new BadRequestException(contractor.getContractorName()
+                    + " is " + distKm + " km away, exceeding the configured " + maxRadiusKm + " km service radius");
+        }
+
         LeadAssignment assignment = new LeadAssignment();
         assignment.setLead(lead);
         assignment.setContractor(contractor);
         assignment.setStatus(AssignmentStatus.SEND);
         assignment.setPhoneRevealed(false);
+        assignment.setIsViewed(false);
+        assignment.setOpenedAt(null);
         assignment.setExpiresAt(LocalDateTime.now().plusHours(EXPIRY_HOURS));
         assignment.setAssignedBy(assignedBy);
         assignment.setContractorNote(req.getNote());
@@ -190,7 +233,10 @@ public class LeadAssignmentService {
             log.warn("[WhatsApp] Failed to send contractor assignment message: {}", e.getMessage());
         }
 
-        result.add(AssignmentResponse.from(saved, true));
+        AssignmentResponse ar = AssignmentResponse.from(saved, true);
+        ar.setOutOfRadius(outOfRadius);
+        ar.setServiceRadiusKm(maxRadiusKm);
+        result.add(ar);
     }
 
     if (!result.isEmpty()) {
@@ -207,16 +253,26 @@ public class LeadAssignmentService {
     public AssignmentResponse acceptLead(Long assignmentId, Long contractorId) {
 
         LeadAssignment a = findAndValidate(assignmentId, contractorId);
+        Contractor contractor = a.getContractor();
+        if (contractor != null && !contractor.isSubscriptionActive()) {
+            throw new ForbiddenException("Active subscription is required to accept leads.");
+        }
 
-        if (a.getStatus() == AssignmentStatus.EXPIRED)
-            throw new BadRequestException("Lead expired");
+        if (a.getStatus() == AssignmentStatus.EXPIRED
+                || ((a.getStatus() == AssignmentStatus.SEND || a.getStatus() == AssignmentStatus.SENT)
+                    && a.getExpiresAt() != null && !LocalDateTime.now().isBefore(a.getExpiresAt()))) {
+            if (a.getStatus() != AssignmentStatus.EXPIRED) {
+                a.setStatus(AssignmentStatus.EXPIRED);
+                assignRepo.save(a);
+            }
+            throw new BadRequestException("This lead assignment has expired after 48 hours and can no longer be accepted.");
+        }
 
         a.setStatus(AssignmentStatus.ACCEPTED);
         a.setPhoneRevealed(true);
+        a.setIsViewed(true);
+        if (a.getOpenedAt() == null) a.setOpenedAt(LocalDateTime.now());
         a.setAcceptedAt(LocalDateTime.now());
-
-        Contractor contractor = a.getContractor();
-
 
         Lead lead = a.getLead();
         lead.setAssignmentStatus(AssignmentStatus.ACCEPTED);
@@ -254,21 +310,25 @@ public class LeadAssignmentService {
             ContractorActionRequest req) {
 
         LeadAssignment a = findAndValidate(assignmentId, contractorId);
+        if (a.getContractor() != null && !a.getContractor().isSubscriptionActive()) {
+            throw new ForbiddenException("Active subscription is required to update leads.");
+        }
 
         ContractorAction action = req.getAction();
+
+        // Point #18: Site Final is strictly Admin-only in CRM (reject from Contractor App with 403)
+        if (action == ContractorAction.SITE_FINAL) {
+            throw new ForbiddenException("Site Final can only be marked by Admin in CRM.");
+        }
 
         // Validate allowed actions
         if (!ALLOWED_ACTIONS.contains(action)) {
             throw new BadRequestException("Invalid contractor action: " + action);
         }
 
-        // Prevent invalid flow
-        if (a.getStatus() == AssignmentStatus.SEND &&
-                action == ContractorAction.SITE_FINAL) {
-            throw new BadRequestException("Accept lead before finalizing");
-        }
-
-        // Save contractor action
+        // Save contractor action & mark viewed
+        a.setIsViewed(true);
+        if (a.getOpenedAt() == null) a.setOpenedAt(LocalDateTime.now());
         a.setContractorAction(action);
         a.setContractorNote(req.getNote());
 
@@ -337,37 +397,210 @@ public class LeadAssignmentService {
     return AssignmentResponse.from(saved, false);
 }
 
-// ───────────────── GET CONTRACTOR LEADS ─────────────────
-    public List<AssignmentResponse> getContractorLeads(Long contractorId,
-            int page,
-            int size) {
+    // ───────────────── ADMIN-ONLY SITE FINAL (Point #18) ─────────────────
+    @Transactional
+    public AssignmentResponse adminMarkSiteFinal(Long assignmentId, boolean siteFinal, String note) {
+        LeadAssignment a = assignRepo.findById(assignmentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Assignment", "id", assignmentId));
 
-        List<LeadAssignment> assignments = assignRepo.findActiveForContractor(contractorId,
-                PageRequest.of(page, size)).getContent();
+        if (a.getStatus() == AssignmentStatus.EXPIRED || a.getStatus() == AssignmentStatus.RECALLED) {
+            throw new BadRequestException("Cannot update Site Final for a recalled or expired assignment.");
+        }
 
-        LocalDateTime now = LocalDateTime.now();
-        for (LeadAssignment a : assignments) {
-            if (a.getSeenAt() == null) {
-                a.setSeenAt(now);
-                assignRepo.save(a);
+        Lead lead = a.getLead();
+        Contractor contractor = a.getContractor();
+        LeadStatus oldStatus = lead.getStatus();
+
+        if (siteFinal) {
+            if (a.getStatus() == AssignmentStatus.SEND || a.getStatus() == AssignmentStatus.SENT) {
+                a.setStatus(AssignmentStatus.ACCEPTED);
+                a.setPhoneRevealed(true);
+                a.setAcceptedAt(LocalDateTime.now());
+            }
+            a.setContractorAction(ContractorAction.SITE_FINAL);
+            if (note != null && !note.trim().isEmpty()) {
+                a.setContractorNote(note.trim());
+            }
+            lead.setStatus(LeadStatus.SITE_FINAL);
+            lead.setAssignmentStatus(a.getStatus());
+            lead.setLastContractorAction(ContractorAction.SITE_FINAL);
+            if (note != null && !note.trim().isEmpty()) {
+                lead.setLastContractorNote(note.trim());
+            }
+            audit.log("SITE_FINAL", "LEAD", lead.getId(),
+                    oldStatus != null ? oldStatus.name() : null,
+                    contractor != null ? contractor.getContractorName() : "ADMIN",
+                    note != null ? note : "Marked Site Final by Admin (" + currentUser() + ")");
+        } else {
+            if (a.getContractorAction() == ContractorAction.SITE_FINAL) {
+                a.setContractorAction(ContractorAction.CALLED);
+            }
+            if (lead.getStatus() == LeadStatus.SITE_FINAL) {
+                lead.setStatus(LeadStatus.INTERESTED);
+            }
+            lead.setLastContractorAction(a.getContractorAction());
+            audit.log("SITE_FINAL_REMOVED", "LEAD", lead.getId(),
+                    "SITE_FINAL", lead.getStatus().name(),
+                    note != null ? note : "Site Final removed by Admin (" + currentUser() + ")");
+        }
+
+        LeadAssignment saved = assignRepo.save(a);
+        leadRepo.save(lead);
+
+        if (siteFinal && contractor != null
+                && contractor.getPackagePlan() != com.axog.crm.enums.PackagePlan.FREE_5YEAR) {
+            long finalsCount = assignRepo.countActiveFinalsByContractorId(contractor.getId());
+            if (finalsCount >= 3) {
+                contractor.setPackagePlan(com.axog.crm.enums.PackagePlan.FREE_5YEAR);
+                contractor.setSubscriptionExpiry(java.time.LocalDate.now().plusYears(5));
+                contractor.setLeadsOnHold(false);
+                contractorRepo.save(contractor);
+                audit.log("FREE_MEMBERSHIP_AUTO", "CONTRACTOR", contractor.getId(),
+                        null, contractor.getContractorName(),
+                        "Automatically granted 5-Year Free Membership (" + finalsCount + " site finals)");
             }
         }
 
+        if (lead.getStatus() != oldStatus) {
+            recordHistory(lead, oldStatus, lead.getStatus(),
+                    siteFinal ? "Marked Site Final by Admin" : "Site Final removed by Admin",
+                    currentUser());
+        }
+
+        return AssignmentResponse.from(saved, false);
+    }
+
+    // ───────────────── GET CONTRACTOR LEADS ─────────────────
+    @Transactional(readOnly = true)
+    public List<AssignmentResponse> getContractorLeads(Long contractorId,
+            int page,
+            int size) {
+        return getContractorLeads(contractorId, null, page, size);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AssignmentResponse> getContractorLeads(Long contractorId,
+            String statusFilter,
+            int page,
+            int size) {
+
+        List<LeadAssignment> assignments;
+        if (statusFilter != null && !statusFilter.trim().isEmpty() && !"ALL".equalsIgnoreCase(statusFilter.trim())) {
+            String f = statusFilter.trim().toUpperCase();
+            List<AssignmentStatus> filterStatuses;
+            if ("PENDING".equals(f) || "SEND".equals(f) || "SENT".equals(f)) {
+                filterStatuses = Arrays.asList(AssignmentStatus.SEND, AssignmentStatus.SENT);
+            } else if ("EXPIRED".equals(f) || "NOT_ACCEPTED".equals(f)) {
+                filterStatuses = Collections.singletonList(AssignmentStatus.EXPIRED);
+            } else if ("ACCEPTED".equals(f)) {
+                filterStatuses = Collections.singletonList(AssignmentStatus.ACCEPTED);
+            } else if ("ACTIVE".equals(f)) {
+                filterStatuses = Arrays.asList(AssignmentStatus.SEND, AssignmentStatus.SENT, AssignmentStatus.ACCEPTED);
+            } else {
+                filterStatuses = Arrays.asList(AssignmentStatus.SEND, AssignmentStatus.SENT, AssignmentStatus.ACCEPTED, AssignmentStatus.EXPIRED);
+            }
+            assignments = assignRepo.findForContractorByStatuses(contractorId, filterStatuses,
+                    PageRequest.of(page, size)).getContent();
+        } else {
+            assignments = assignRepo.findForContractorApp(contractorId,
+                    PageRequest.of(page, size)).getContent();
+        }
+
+        // Do NOT mark isViewed = true here so pending counter only decrements on lead open (Point #17)
         return assignments.stream()
                 .map(a -> AssignmentResponse.from(a, true))
                 .collect(Collectors.toList());
     }
 
+    // ───────────────── CONTRACTOR LEADS SUMMARY COUNTS (Point #15 & #17) ─────────────────
+    @Transactional(readOnly = true)
+    public Map<String, Object> getContractorLeadSummary(Long contractorId) {
+        List<Object[]> rows = assignRepo.summarizeForContractorApp(contractorId);
+        Object[] r = (rows != null && !rows.isEmpty()) ? rows.get(0) : null;
+
+        long pending = r != null && r[1] != null ? ((Number) r[1]).longValue() : 0L;
+        long unopenedPending = r != null && r[2] != null ? ((Number) r[2]).longValue() : 0L;
+        long accepted = r != null && r[3] != null ? ((Number) r[3]).longValue() : 0L;
+        long expired = r != null && r[4] != null ? ((Number) r[4]).longValue() : 0L;
+        long recalled = r != null && r[5] != null ? ((Number) r[5]).longValue() : 0L;
+        long hot = r != null && r[6] != null ? ((Number) r[6]).longValue() : 0L;
+        long warm = r != null && r[7] != null ? ((Number) r[7]).longValue() : 0L;
+        long cold = r != null && r[8] != null ? ((Number) r[8]).longValue() : 0L;
+        long interested = r != null && r[9] != null ? ((Number) r[9]).longValue() : 0L;
+
+        long active = pending + accepted;
+        long allVisible = pending + accepted + expired;
+
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("all", allVisible);
+        summary.put("active", active);
+        summary.put("pending", pending);
+        summary.put("unopenedPending", unopenedPending);
+        summary.put("hot", hot);
+        summary.put("warm", warm);
+        summary.put("cold", cold);
+        summary.put("interested", interested);
+        summary.put("accepted", accepted);
+        summary.put("notAccepted", expired);
+        summary.put("expired", expired);
+        summary.put("recalled", recalled);
+        return summary;
+    }
+
+    // ───────────────── OPEN LEAD (Point #17: decrement unopened pending red counter) ─────────────────
+    @Transactional
+    public AssignmentResponse openLead(Long assignmentId, Long contractorId) {
+        LeadAssignment a = findAndValidate(assignmentId, contractorId);
+        if (a.getContractor() != null && !a.getContractor().isSubscriptionActive()) {
+            throw new ForbiddenException("Active subscription is required to view lead details.");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        boolean changed = false;
+        if (!Boolean.TRUE.equals(a.getIsViewed())) {
+            a.setIsViewed(true);
+            changed = true;
+        }
+        if (a.getOpenedAt() == null) {
+            a.setOpenedAt(now);
+            changed = true;
+        }
+        if (a.getSeenAt() == null) {
+            a.setSeenAt(now);
+            changed = true;
+        }
+        if (changed) {
+            a = assignRepo.save(a);
+        }
+        return AssignmentResponse.from(a, !Boolean.TRUE.equals(a.getPhoneRevealed()));
+    }
+
     // ───────────────── GET CONTRACTOR LEAD DETAIL ─────────────────
+    @Transactional
     public AssignmentResponse getContractorLeadDetail(Long assignmentId, Long contractorId) {
         LeadAssignment a = assignRepo.findById(assignmentId)
                 .orElseThrow(() -> new ResourceNotFoundException("LeadAssignment", "id", assignmentId));
         if (a.getContractor() == null || !a.getContractor().getId().equals(contractorId)) {
             throw new BadRequestException("Access denied to this assignment");
         }
+        if (a.getContractor() != null && !a.getContractor().isSubscriptionActive()) {
+            throw new ForbiddenException("Active subscription is required to view lead details.");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        boolean changed = false;
         if (a.getSeenAt() == null) {
-            a.setSeenAt(LocalDateTime.now());
-            assignRepo.save(a);
+            a.setSeenAt(now);
+            changed = true;
+        }
+        if (!Boolean.TRUE.equals(a.getIsViewed())) {
+            a.setIsViewed(true);
+            changed = true;
+        }
+        if (a.getOpenedAt() == null) {
+            a.setOpenedAt(now);
+            changed = true;
+        }
+        if (changed) {
+            a = assignRepo.save(a);
         }
         return AssignmentResponse.from(a, !Boolean.TRUE.equals(a.getPhoneRevealed()));
     }
@@ -441,6 +674,12 @@ public class LeadAssignmentService {
             } else {
                 lead.setAssignmentStatus(AssignmentStatus.EXPIRED);
                 leadRepo.save(lead);
+            }
+
+            try {
+                pushService.notifyLeadExpired(a);
+            } catch (Exception ex) {
+                log.warn("[FCM] Expiry push failed for assignment {}: {}", a.getId(), ex.getMessage());
             }
 
             count++;

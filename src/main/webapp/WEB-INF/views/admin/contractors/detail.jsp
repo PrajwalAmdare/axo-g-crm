@@ -774,11 +774,14 @@
                                             <div class="profile-actions-wrapper">
                                                 <!-- Action Row (Approved contractors) -->
                                                 <div id="action-row" style="display: none;">
-                                                    <div style="display: flex; gap: 10px; justify-content: center;">
+                                                    <div style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;">
                                                         <button class="btn btn-danger btn-sm" id="btn-block-toggle" onclick="openBlockModal()">&#128683;
                                                             Block</button>
                                                         <button class="btn btn-warning btn-sm" id="btn-lazy-toggle" onclick="markLazyProfile()">Lazy
                                                             Profile</button>
+                                                        <button class="btn btn-outline btn-sm" id="btn-warning-toggle" style="border-color:#f59e0b;color:#b45309;" onclick="openWarningModal()">&#9888;
+                                                            Warning</button>
+                                                        <button class="btn btn-outline btn-sm" id="btn-leads-hold-toggle" style="border-color:#64748b;color:#334155;" onclick="toggleLeadsHold()">Hold Leads</button>
                                                         <button class="btn btn-outline btn-sm" onclick="openEditModal()">Edit Grade/Plan</button>
                                                     </div>
                                                 </div>
@@ -992,6 +995,23 @@
                                                 </div>
                                             </div>
                                         </div>
+
+                                        <!-- Profile Edit Requests & Snapshot History -->
+                                        <div class="card" style="margin-top: 20px;">
+                                            <div class="card-head" style="display:flex;justify-content:space-between;align-items:center;">
+                                                <div class="card-title">Profile Edit Requests &amp; History</div>
+                                                <a id="pe-view-all-link" href="${pageContext.request.contextPath}/admin/contractors/profile-edits" class="btn btn-outline btn-xs">Open Review Queue</a>
+                                            </div>
+                                            <div class="card-body" style="padding: 12px;">
+                                                <div id="pe-req-list" class="mb-3">
+                                                    <div class="muted small">Loading edit requests...</div>
+                                                </div>
+                                                <div class="section-label" style="margin-top:8px;">Snapshot History</div>
+                                                <div id="pe-hist-list">
+                                                    <div class="muted small">Loading snapshot history...</div>
+                                                </div>
+                                            </div>
+                                        </div>
                                         </div>
                                         </div><!-- /content -->
                         </div>
@@ -1166,6 +1186,35 @@
             </div>
         </div>
         
+        <!-- Warning Level Modal -->
+        <div class="modal-bg" id="mod-warning">
+            <div class="modal" style="max-width: 440px;">
+                <div class="modal-hd">
+                    <div class="modal-title">&#9888; Set Contractor Warning Level</div>
+                    <div class="modal-x" onclick="Modal.close('mod-warning')">&#10005;</div>
+                </div>
+                <div class="modal-bd">
+                    <div class="form-row mb-2">
+                        <label class="form-label req">Warning Level (0–3)</label>
+                        <select id="wr-level" class="form-input">
+                            <option value="0">0 — Clear Warning (Normal)</option>
+                            <option value="1">1 — Warning 1 (Caution)</option>
+                            <option value="2">2 — Warning 2 (Strict)</option>
+                            <option value="3">3 — Warning 3 (Final Notice)</option>
+                        </select>
+                    </div>
+                    <div class="form-row">
+                        <label class="form-label">Reason / Note</label>
+                        <textarea id="wr-reason" class="form-input" rows="2" placeholder="Optional reason for warning..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-ft">
+                    <button class="btn btn-outline" onclick="Modal.close('mod-warning')">Cancel</button>
+                    <button class="btn btn-warning" onclick="submitWarning()">Save Warning</button>
+                </div>
+            </div>
+        </div>
+
         <!-- Edit Modal -->
         <div class="modal-bg" id="mod-edit">
             <div class="modal">
@@ -1183,6 +1232,18 @@
                             <option value="3">3 Stars</option>
                             <option value="4">4 Stars</option>
                             <option value="5">5 Stars</option>
+                        </select>
+                    </div>
+                    <div class="form-row">
+                        <label class="form-label">App Letter Grade (Optional)</label>
+                        <select id="ed-grade-label" class="form-input">
+                            <option value="">Auto / Stars Only</option>
+                            <option value="A">A</option>
+                            <option value="B">B</option>
+                            <option value="C+">C+</option>
+                            <option value="C++">C++</option>
+                            <option value="C+++">C+++</option>
+                            <option value="D">D</option>
                         </select>
                     </div>
                     <div class="form-row">
@@ -1433,6 +1494,7 @@
                                     render(r.data);
                                     loadLeadHistory();
                                     loadSubHistory();
+                                    loadProfileEditHistory();
                                     document.getElementById('loading').style.display = 'none';
                                     document.getElementById('content').style.display = 'block';
                                     document.getElementById('topbar-title').textContent = r.data.contractorName;
@@ -1444,7 +1506,14 @@
 
                             function render(c) {
                                 var newTagHtml = renderNewContractorTagHtml(c);
-                                document.getElementById('d-name').innerHTML = esc(c.contractorName || '—') + (newTagHtml ? ' ' + newTagHtml : '');
+                                var isLazyProfile = Boolean(c.isLazy || c.lazyProfile || c.status === 'LAZY_PROFILE');
+                                var warnLvl = c.warningLevel ? Number(c.warningLevel) : 0;
+                                var extraNameTags = (newTagHtml ? ' ' + newTagHtml : '')
+                                    + (isLazyProfile ? ' <span class="badge" style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;font-size:11px;vertical-align:middle;">(Lazy Profile)</span>' : '')
+                                    + (warnLvl > 0 ? ' <span class="badge" style="background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;font-size:11px;vertical-align:middle;">(Warning ' + warnLvl + ')</span>' : '')
+                                    + (c.leadsOnHold ? ' <span class="badge" style="background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;font-size:11px;vertical-align:middle;">[Leads On Hold]</span>'
+                                        : (c.isPaid === false && c.status === 'ACTIVE' ? ' <span class="badge" style="background:#fef2f2;color:#b91c1c;border:1px solid #fca5a5;font-size:11px;vertical-align:middle;">[Unpaid]</span>' : ''));
+                                document.getElementById('d-name').innerHTML = esc(c.contractorName || '—') + extraNameTags;
                                 document.getElementById('d-firm').querySelector('span').textContent = c.firmName || 'Independent';
 
                                 var avatarEl = document.getElementById('d-avatar');
@@ -1477,6 +1546,9 @@
                                 var stars = '';
                                 for (var i = 1; i <= 5; i++) {
                                     stars += '<span style="color:' + (i <= c.grade ? '#f59e0b' : '#d1d5db') + '">&#9733;</span>';
+                                }
+                                if (c.gradeLabel) {
+                                    stars += ' <span class="badge" style="background:#eef2ff;color:#4338ca;border:1px solid #c7d2fe;font-size:11px;margin-left:6px;">Grade: ' + esc(c.gradeLabel) + '</span>';
                                 }
                                 document.getElementById('d-grade-stars').innerHTML = stars;
 
@@ -1577,13 +1649,23 @@
                                     }
 
                                     if (lb) {
-                                        if (c.status === 'LAZY_PROFILE') {
+                                        if (isLazyProfile) {
                                             lb.innerHTML = 'Remove Lazy Profile';
                                             lb.className = 'btn btn-outline btn-sm';
                                         } else {
                                             lb.innerHTML = 'Lazy Profile';
                                             lb.className = 'btn btn-warning btn-sm';
                                         }
+                                    }
+                                    var wb = document.getElementById('btn-warning-toggle');
+                                    if (wb) {
+                                        wb.innerHTML = warnLvl > 0 ? ('&#9888; Warning (' + warnLvl + ')') : '&#9888; Warning';
+                                    }
+                                    var hb = document.getElementById('btn-leads-hold-toggle');
+                                    if (hb) {
+                                        hb.textContent = c.leadsOnHold ? 'Release Leads' : 'Hold Leads';
+                                        hb.style.borderColor = c.leadsOnHold ? '#16a34a' : '#64748b';
+                                        hb.style.color = c.leadsOnHold ? '#15803d' : '#334155';
                                     }
                                 }
 
@@ -1710,9 +1792,13 @@
                                         if (!l.isInterested && l.assignmentStatus === 'ACCEPTED') {
                                             btn += ' <button class="btn btn-xs btn-outline" style="margin-left: 4px; border-color: #a855f7; color: #a855f7;" onclick="markAsInterested(' + l.leadId + ', ' + C_ID + ')">Interested</button>';
                                         }
+                                        if (l.assignmentStatus === 'ACCEPTED' || l.assignmentStatus === 'SEND' || l.assignmentStatus === 'SENT') {
+                                            var isFinalizedRow = l.contractorAction === 'SITE_FINAL';
+                                            btn += ' <button class="btn btn-xs ' + (isFinalizedRow ? 'btn-success' : 'btn-outline') + '" style="margin-left: 4px;' + (isFinalizedRow ? '' : 'border-color:#10b981;color:#059669;') + '" onclick="toggleSiteFinal(' + l.id + ', ' + (!isFinalizedRow) + ')">' + (isFinalizedRow ? 'Unmark Final' : 'Site Final') + '</button>';
+                                        }
 
                                         var stStyle = l.assignmentStatus === 'ACCEPTED' ? 'background:rgba(16, 185, 129, 0.08);color:#10b981;border:1px solid rgba(16, 185, 129, 0.2)'
-                                            : l.assignmentStatus === 'REJECTED' ? 'background:rgba(239, 68, 68, 0.08);color:#ef4444;border:1px solid rgba(239, 68, 68, 0.2)'
+                                            : (l.assignmentStatus === 'REJECTED' || l.assignmentStatus === 'EXPIRED') ? 'background:rgba(239, 68, 68, 0.08);color:#ef4444;border:1px solid rgba(239, 68, 68, 0.2)'
                                                 : 'background:var(--border-light);color:var(--text-muted);border:1px solid var(--border)';
 
                                         var dateStr = l.createdAt ? l.createdAt.substring(0, 10) : '';
@@ -2085,7 +2171,15 @@
                                 var pkgId = document.getElementById('ap-package').value;
 
                                 if (!pkgId) {
-                                    Toast.warn('Please select a membership plan first');
+                                    API.put('/api/admin/contractors/' + C_ID + '/approve', {})
+                                        .then(function () {
+                                            Toast.ok('Approved as Unpaid / Pay Later!');
+                                            Modal.close('mod-approve');
+                                            loadContractor();
+                                        })
+                                        .catch(function (e) {
+                                            Toast.err(e.message || 'Failed to approve');
+                                        });
                                     return;
                                 }
 
@@ -2149,12 +2243,121 @@
                             }
 
                             function markLazyProfile() {
-                                if (currentContractor.status === 'LAZY_PROFILE') {
-                                    // Remove lazy profile (unblock puts them back to active)
-                                    API.put('/api/admin/contractors/' + C_ID + '/unblock', {}).then(function () { Toast.ok('Removed Lazy Profile'); loadContractor(); });
-                                } else {
-                                    API.put('/api/admin/contractors/' + C_ID + '/lazy-profile', {}).then(function () { Toast.ok('Marked as Lazy Profile'); loadContractor(); });
-                                }
+                                if (!currentContractor) return;
+                                var currentlyLazy = Boolean(currentContractor.isLazy || currentContractor.lazyProfile || currentContractor.status === 'LAZY_PROFILE');
+                                API.put('/api/admin/contractors/' + C_ID + '/lazy', { isLazy: !currentlyLazy })
+                                    .then(function () {
+                                        Toast.ok(currentlyLazy ? 'Removed Lazy Profile' : 'Marked as Lazy Profile');
+                                        loadContractor();
+                                    })
+                                    .catch(function (e) { Toast.err(e.message || 'Failed to update Lazy Profile'); });
+                            }
+
+                            function openWarningModal() {
+                                if (!currentContractor) return;
+                                document.getElementById('wr-level').value = String(currentContractor.warningLevel || 0);
+                                document.getElementById('wr-reason').value = '';
+                                Modal.open('mod-warning');
+                            }
+
+                            function submitWarning() {
+                                var lvl = parseInt(document.getElementById('wr-level').value, 10) || 0;
+                                var reason = (document.getElementById('wr-reason').value || '').trim();
+                                API.put('/api/admin/contractors/' + C_ID + '/warning', { warningLevel: lvl, reason: reason })
+                                    .then(function () {
+                                        Toast.ok(lvl > 0 ? ('Warning level ' + lvl + ' set') : 'Warning cleared');
+                                        Modal.close('mod-warning');
+                                        loadContractor();
+                                    })
+                                    .catch(function (e) { Toast.err(e.message || 'Failed to update warning'); });
+                            }
+
+                            function toggleLeadsHold() {
+                                if (!currentContractor) return;
+                                var nextHold = !Boolean(currentContractor.leadsOnHold);
+                                var msg = nextHold ? 'Put leads on hold for this contractor?' : 'Release leads hold for this contractor?';
+                                if (!confirm(msg)) return;
+                                API.put('/api/admin/contractors/' + C_ID + '/leads-hold', { leadsOnHold: nextHold })
+                                    .then(function () {
+                                        Toast.ok(nextHold ? 'Leads put on hold' : 'Leads hold released');
+                                        loadContractor();
+                                    })
+                                    .catch(function (e) { Toast.err(e.message || 'Failed to update leads hold'); });
+                            }
+
+                            function toggleSiteFinal(assignmentId, siteFinal) {
+                                var msg = siteFinal ? 'Mark this assignment as Site Final (Admin)?' : 'Remove Site Final status from this assignment?';
+                                if (!confirm(msg)) return;
+                                API.put('/api/admin/contractors/assignments/' + assignmentId + '/site-final', { siteFinal: siteFinal })
+                                    .then(function () {
+                                        Toast.ok(siteFinal ? 'Marked Site Final!' : 'Site Final removed');
+                                        loadLeadHistory();
+                                        loadContractor();
+                                    })
+                                    .catch(function (e) { Toast.err(e.message || 'Failed to update Site Final'); });
+                            }
+
+                            function loadProfileEditHistory() {
+                                var link = document.getElementById('pe-view-all-link');
+                                if (link) link.href = CTX + '/admin/contractors/profile-edits?contractorId=' + C_ID;
+                                var reqBox = document.getElementById('pe-req-list');
+                                var histBox = document.getElementById('pe-hist-list');
+                                API.get('/api/admin/profile-edits?contractorId=' + C_ID + '&page=0&size=10').then(function (r) {
+                                    var rows = (r.data && r.data.content) ? r.data.content : [];
+                                    if (!rows.length) {
+                                        reqBox.innerHTML = '<div class="muted small">No profile edit requests submitted.</div>';
+                                    } else {
+                                        reqBox.innerHTML = rows.map(function (req) {
+                                            var badgeBg = req.status === 'APPROVED' ? '#dcfce7;color:#166534'
+                                                : (req.status === 'REJECTED' ? '#fee2e2;color:#991b1b' : '#fef3c7;color:#92400e');
+                                            var btns = req.status === 'PENDING'
+                                                ? ' <button class="btn btn-success btn-xs" onclick="quickApproveProfileEdit(' + req.id + ')">Approve</button>'
+                                                + ' <button class="btn btn-danger btn-xs" onclick="quickRejectProfileEdit(' + req.id + ')">Reject</button>'
+                                                : '';
+                                            return '<div style="border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">'
+                                                + '<div><strong>Req #' + req.id + '</strong> <span class="badge" style="background:' + badgeBg + ';">' + esc(req.status) + '</span>'
+                                                + ' <span class="muted xsmall">' + fmtDT(req.createdAt) + '</span>'
+                                                + (req.rejectionReason ? '<div class="xsmall" style="color:#b91c1c;">Reason: ' + esc(req.rejectionReason) + '</div>' : '') + '</div>'
+                                                + '<div>' + btns + ' <a class="btn btn-outline btn-xs" href="' + CTX + '/admin/contractors/profile-edits?contractorId=' + C_ID + '&status=' + esc(req.status) + '">Diff</a></div>'
+                                                + '</div>';
+                                        }).join('');
+                                    }
+                                }).catch(function () {
+                                    reqBox.innerHTML = '<div class="muted small">Failed to load edit requests</div>';
+                                });
+
+                                API.get('/api/admin/profile-edits/history/' + C_ID).then(function (r) {
+                                    var list = r.data || [];
+                                    if (!list.length) {
+                                        histBox.innerHTML = '<div class="muted small">No saved profile snapshots yet.</div>';
+                                    } else {
+                                        histBox.innerHTML = list.slice(0, 5).map(function (h) {
+                                            return '<div style="border:1px solid #f1f5f9;background:#f8fafc;border-radius:6px;padding:6px 10px;margin-bottom:5px;font-size:12px;">'
+                                                + '<strong>Snapshot #' + h.id + '</strong> &middot; ' + esc(h.changedBy || 'System')
+                                                + ' <span class="muted xsmall">(' + fmtDT(h.createdAt) + ')</span>'
+                                                + '</div>';
+                                        }).join('');
+                                    }
+                                }).catch(function () {
+                                    histBox.innerHTML = '<div class="muted small">Failed to load snapshot history</div>';
+                                });
+                            }
+
+                            function quickApproveProfileEdit(id) {
+                                if (!confirm('Approve profile edit #' + id + '?')) return;
+                                API.post('/api/admin/profile-edits/' + id + '/approve', {}).then(function () {
+                                    Toast.ok('Profile edit approved!');
+                                    loadContractor();
+                                }).catch(function (e) { Toast.err(e.message || 'Approve failed'); });
+                            }
+
+                            function quickRejectProfileEdit(id) {
+                                var reason = prompt('Enter rejection reason:');
+                                if (!reason || !reason.trim()) return;
+                                API.post('/api/admin/profile-edits/' + id + '/reject', { reason: reason.trim() }).then(function () {
+                                    Toast.ok('Profile edit rejected');
+                                    loadProfileEditHistory();
+                                }).catch(function (e) { Toast.err(e.message || 'Reject failed'); });
                             }
 
                             function onEditPackageChange(isUserAction) {
@@ -2260,6 +2463,8 @@
                                 if (!currentContractor) return;
                                 var currGrade = (currentContractor.grade != null && currentContractor.grade !== '') ? Number(currentContractor.grade) : 0;
                                 document.getElementById('ed-grade').value = String(isNaN(currGrade) ? 0 : currGrade);
+                                var gLblEl = document.getElementById('ed-grade-label');
+                                if (gLblEl) gLblEl.value = currentContractor.gradeLabel || '';
 
                                 var sel = document.getElementById('ed-package');
                                 sel.innerHTML = '<option value="">Fetching packages...</option>';
@@ -2333,6 +2538,7 @@
 
                                     window._origEditState = {
                                         grade: isNaN(currGrade) ? 0 : currGrade,
+                                        gradeLabel: currentContractor.gradeLabel || '',
                                         pkgVal: sel.value || '',
                                         amount: parseInt(document.getElementById('ed-amount').value, 10) || 0,
                                         discount: parseFloat(document.getElementById('ed-discount').value) || 0,
@@ -2350,10 +2556,15 @@
 
                                 var gradeRaw = document.getElementById('ed-grade').value;
                                 var parsedGrade = parseInt(gradeRaw, 10);
+                                var gradeLabelEl = document.getElementById('ed-grade-label');
+                                var gradeLabelVal = gradeLabelEl ? (gradeLabelEl.value || '').trim() : '';
                                 var origGrade = (window._origEditState && window._origEditState.grade != null)
                                     ? window._origEditState.grade
                                     : (currentContractor.grade != null ? Number(currentContractor.grade) : 0);
-                                var gradeChanged = !isNaN(parsedGrade) && parsedGrade !== origGrade;
+                                var origGradeLabel = (window._origEditState && window._origEditState.gradeLabel != null)
+                                    ? window._origEditState.gradeLabel
+                                    : (currentContractor.gradeLabel || '');
+                                var gradeChanged = (!isNaN(parsedGrade) && parsedGrade !== origGrade) || (gradeLabelVal !== origGradeLabel);
 
                                 var pkgVal = document.getElementById('ed-package').value || '';
                                 var amountVal = parseInt(document.getElementById('ed-amount').value, 10) || 0;
@@ -2422,6 +2633,7 @@
                                 if (gradeChanged) {
                                     promises.push(API.put('/api/admin/contractors/' + C_ID + '/grade', {
                                         grade: parsedGrade,
+                                        gradeLabel: gradeLabelVal || null,
                                         reason: 'Admin update'
                                     }));
                                 }

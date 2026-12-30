@@ -21,7 +21,7 @@ public interface LeadAssignmentRepository
     @Query("SELECT a FROM LeadAssignment a JOIN FETCH a.contractor WHERE a.lead.id IN :leadIds ORDER BY a.createdAt DESC")
     List<LeadAssignment> findByLeadIdInOrderByCreatedAtDescWithContractor(@Param("leadIds") List<Long> leadIds);
 
-    // All active assignments for a contractor (for their app)
+    // All active assignments for a contractor
     @Query("SELECT a FROM LeadAssignment a " +
             "WHERE a.contractor.id = :contractorId " +
             "AND a.status IN ('SEND','SENT','ACCEPTED') " +
@@ -29,6 +29,40 @@ public interface LeadAssignmentRepository
     Page<LeadAssignment> findActiveForContractor(
             @Param("contractorId") Long contractorId,
             Pageable pageable);
+
+    // All non-recalled assignments for contractor app (includes active + EXPIRED/NOT_ACCEPTED)
+    @Query("SELECT a FROM LeadAssignment a " +
+            "WHERE a.contractor.id = :contractorId " +
+            "AND a.status IN ('SEND','SENT','ACCEPTED','EXPIRED') " +
+            "ORDER BY CASE WHEN a.status = com.axog.crm.enums.AssignmentStatus.EXPIRED THEN 1 ELSE 0 END ASC, " +
+            "a.priority DESC, a.createdAt DESC")
+    Page<LeadAssignment> findForContractorApp(
+            @Param("contractorId") Long contractorId,
+            Pageable pageable);
+
+    @Query("SELECT a FROM LeadAssignment a " +
+            "WHERE a.contractor.id = :contractorId " +
+            "AND a.status IN :statuses " +
+            "ORDER BY a.priority DESC, a.createdAt DESC")
+    Page<LeadAssignment> findForContractorByStatuses(
+            @Param("contractorId") Long contractorId,
+            @Param("statuses") List<AssignmentStatus> statuses,
+            Pageable pageable);
+
+    @Query("SELECT " +
+            "COUNT(a), " +
+            "SUM(CASE WHEN a.status IN ('SEND','SENT') THEN 1L ELSE 0L END), " +
+            "SUM(CASE WHEN a.status IN ('SEND','SENT') AND (a.isViewed = false OR a.isViewed IS NULL) THEN 1L ELSE 0L END), " +
+            "SUM(CASE WHEN a.status = com.axog.crm.enums.AssignmentStatus.ACCEPTED THEN 1L ELSE 0L END), " +
+            "SUM(CASE WHEN a.status = com.axog.crm.enums.AssignmentStatus.EXPIRED THEN 1L ELSE 0L END), " +
+            "SUM(CASE WHEN a.status = com.axog.crm.enums.AssignmentStatus.RECALLED THEN 1L ELSE 0L END), " +
+            "SUM(CASE WHEN a.status IN ('SEND','SENT','ACCEPTED') AND l.status = com.axog.crm.enums.LeadStatus.HOT THEN 1L ELSE 0L END), " +
+            "SUM(CASE WHEN a.status IN ('SEND','SENT','ACCEPTED') AND l.status = com.axog.crm.enums.LeadStatus.WARM THEN 1L ELSE 0L END), " +
+            "SUM(CASE WHEN a.status IN ('SEND','SENT','ACCEPTED') AND l.status = com.axog.crm.enums.LeadStatus.COLD THEN 1L ELSE 0L END), " +
+            "SUM(CASE WHEN a.status IN ('SEND','SENT','ACCEPTED') AND (a.isInterested = true OR l.status = com.axog.crm.enums.LeadStatus.INTERESTED) THEN 1L ELSE 0L END) " +
+            "FROM LeadAssignment a JOIN a.lead l " +
+            "WHERE a.contractor.id = :contractorId")
+    List<Object[]> summarizeForContractorApp(@Param("contractorId") Long contractorId);
 
     List<LeadAssignment> findByContractorIdOrderByPriorityDescCreatedAtDesc(Long contractorId);
     List<LeadAssignment> findByContractorIdOrderByCreatedAtDesc(Long contractorId);
@@ -40,9 +74,9 @@ public interface LeadAssignmentRepository
     // Count active (non-expired) assignments per lead
     long countByLeadIdAndStatusIn(Long leadId, List<AssignmentStatus> statuses);
 
-    // For auto-expiry scheduler
+    // For auto-expiry scheduler (both SEND and SENT pending assignments past 48h)
     @Query("SELECT a FROM LeadAssignment a " +
-            "WHERE a.status = 'SEND' " +
+            "WHERE a.status IN ('SEND', 'SENT') " +
             "AND a.expiresAt <= :now")
     List<LeadAssignment> findExpiredAssignments(
             @Param("now") LocalDateTime now);

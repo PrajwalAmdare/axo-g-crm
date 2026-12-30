@@ -95,10 +95,10 @@ public class WhatsAppService {
     }
 
     // ── OTP verification message ─────────────────────────────────────────
-    public void sendOtp(String mobile, String otp) {
+    public boolean sendOtp(String mobile, String otp) {
         if (!isEnabled()) {
             log.info("[WhatsApp-DEV] Simulated OTP verification message → {} (OTP: {})", mobile, otp);
-            return;
+            return false;
         }
 
         Map<String, Object> body = buildMessage(
@@ -106,7 +106,7 @@ public class WhatsAppService {
                 settings.getConfig("whatsapp_tpl_otp", "otp"),
                 Collections.singletonList(otp),
                 Collections.singletonList(otp));
-        send(body, mobile);
+        return sendWithStatus(body, mobile);
     }
 
     // ── Profile Approved Notification ────────────────────────────────────

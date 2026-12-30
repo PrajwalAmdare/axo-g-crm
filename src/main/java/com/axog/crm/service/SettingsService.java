@@ -44,8 +44,22 @@ public class SettingsService implements ApplicationRunner {
         initDefault("whatsapp_tpl_otp", "otp", "Template name for OTP verification");
 
         initDefault("matching_radius_km", "100", "Maximum distance for contractor matching");
+        initDefault("enforce_matching_radius", "false",
+                "Strictly block assigning leads when contractor distance exceeds matching_radius_km");
         initDefault("admin_ip_whitelist", "",
                 "Allowed IP addresses for administrative access (comma-separated, leave blank to disable)");
+        initDefault("msg_contractor_not_registered",
+                "Aapki registration ki process puri nahi hui hai, kripya AXO-G team ke sath contact kijiye.",
+                "App message shown for NOT_REGISTERED contractors");
+        initDefault("msg_contractor_rejected",
+                "Your registration was rejected. Contact AXO-G support for assistance.",
+                "App message shown for REJECTED contractors");
+        initDefault("msg_contractor_deactive",
+                "Your account has been deactivated. Contact AXO-G support for assistance.",
+                "App message shown for DEACTIVE contractors");
+        initDefault("msg_contractor_expired",
+                "आपका पैक समाप्त (Expire) हो गया है। ऐप की सेवाओं का लाभ जारी रखने के लिए AXO-G टीम से संपर्क करके अपना पैक रिन्यू करें।",
+                "App message shown for expired subscriptions");
         initDefault("excel_download_delay_minutes", "30",
                 "Mandatory security wait time in minutes (minimum 30) before Excel sheets can download");
         initDefault("excel_alert_whatsapp_mobile", "",

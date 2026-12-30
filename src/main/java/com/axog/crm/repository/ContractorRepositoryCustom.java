@@ -54,4 +54,20 @@ public interface ContractorRepositoryCustom {
             ContractorStatus status,
             boolean allDistricts,
             List<String> districts);
+
+    Page<Contractor> findUnpaidWithFilters(
+            String search,
+            String state,
+            String district,
+            String work,
+            Boolean hasInterested,
+            LocalDateTime fromDate,
+            LocalDateTime toDate,
+            boolean allDistricts,
+            List<String> districts,
+            Pageable pageable);
+
+    long countUnpaid(
+            boolean allDistricts,
+            List<String> districts);
 }

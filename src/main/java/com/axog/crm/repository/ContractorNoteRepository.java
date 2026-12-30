@@ -13,4 +13,6 @@ public interface ContractorNoteRepository extends JpaRepository<ContractorNote, 
 
     @Query(value = "SELECT * FROM contractor_notes n WHERE n.target_districts IS NULL OR n.target_districts = 'ALL' OR FIND_IN_SET(:district, n.target_districts) > 0 ORDER BY n.created_at DESC", nativeQuery = true)
     List<ContractorNote> findByDistrict(@Param("district") String district);
+
+    List<ContractorNote> findAllByOrderByCreatedAtDesc();
 }

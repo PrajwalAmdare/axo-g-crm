@@ -72,6 +72,7 @@ public class ProfileEditService {
         Map<String, Object> oldMap = new LinkedHashMap<>();
         oldMap.put("contractorName", c.getContractorName());
         oldMap.put("firmName", c.getFirmName());
+        oldMap.put("mobile", c.getMobile());
         oldMap.put("altMobile", c.getAltMobile());
         oldMap.put("email", c.getEmail());
         oldMap.put("homeAddress", c.getHomeAddress());
@@ -85,8 +86,22 @@ public class ProfileEditService {
         oldMap.put("pincode", c.getPincode());
         oldMap.put("district", c.getDistrict());
         oldMap.put("state", c.getState());
+        oldMap.put("servicePincodes", c.getServicePincodes());
+        oldMap.put("serviceDistricts", c.getServiceDistricts());
+        oldMap.put("latitude", c.getLatitude());
+        oldMap.put("longitude", c.getLongitude());
 
         // 2. Build new values map with input validation and address sanitization
+        String targetDistrict = (req.getDistrict() != null && !req.getDistrict().trim().isEmpty())
+                ? AddressSanitizer.cleanDistrictName(req.getDistrict())
+                : c.getDistrict();
+        String targetState = (req.getState() != null && !req.getState().trim().isEmpty())
+                ? req.getState().trim()
+                : c.getState();
+        String targetPincode = (req.getPincode() != null && !req.getPincode().trim().isEmpty())
+                ? req.getPincode().trim()
+                : c.getPincode();
+
         Map<String, Object> newMap = new LinkedHashMap<>();
         boolean hasChange = false;
 
@@ -98,8 +113,22 @@ public class ProfileEditService {
             newMap.put("firmName", req.getFirmName().trim());
             hasChange = true;
         }
+        if (req.getMobile() != null && !req.getMobile().trim().isEmpty()) {
+            String cleanMob = normalizeDigits(req.getMobile());
+            if (!cleanMob.equals(c.getMobile())
+                    && (!contractorRepo.findAllByMobile(cleanMob).isEmpty()
+                    || contractorRepo.findByAltMobile(cleanMob).isPresent())) {
+                throw new BadRequestException("Mobile number '" + cleanMob + "' is already registered by another contractor");
+            }
+            newMap.put("mobile", cleanMob);
+            hasChange = true;
+        }
         if (req.getAltMobile() != null && !req.getAltMobile().trim().isEmpty()) {
-            newMap.put("altMobile", req.getAltMobile().trim());
+            String cleanAlt = normalizeDigits(req.getAltMobile());
+            if (!cleanAlt.equals(c.getAltMobile()) && contractorRepo.findByAltMobile(cleanAlt).isPresent()) {
+                throw new BadRequestException("WhatsApp number '" + cleanAlt + "' is already registered by another contractor");
+            }
+            newMap.put("altMobile", cleanAlt);
             hasChange = true;
         }
         if (req.getEmail() != null) {
@@ -108,18 +137,43 @@ public class ProfileEditService {
         }
         if (req.getHomeAddress() != null) {
             String sanitizedHome = AddressSanitizer.sanitizeStreetAddress(
-                    req.getHomeAddress(), c.getDistrict(), c.getState(), c.getPincode());
+                    req.getHomeAddress(), targetDistrict, targetState, targetPincode);
             newMap.put("homeAddress", sanitizedHome);
             hasChange = true;
         }
         if (req.getOfficeAddress() != null) {
             String sanitizedOffice = AddressSanitizer.sanitizeStreetAddress(
-                    req.getOfficeAddress(), c.getDistrict(), c.getState(), c.getPincode());
+                    req.getOfficeAddress(), targetDistrict, targetState, targetPincode);
             newMap.put("officeAddress", sanitizedOffice);
             hasChange = true;
         }
+        if (req.getPincode() != null && !req.getPincode().trim().isEmpty()) {
+            newMap.put("pincode", targetPincode);
+            hasChange = true;
+        }
+        if (req.getDistrict() != null && !req.getDistrict().trim().isEmpty()) {
+            newMap.put("district", targetDistrict);
+            hasChange = true;
+        }
+        if (req.getState() != null && !req.getState().trim().isEmpty()) {
+            newMap.put("state", targetState);
+            hasChange = true;
+        }
+        if (req.getServiceDistricts() != null) {
+            newMap.put("serviceDistricts", AddressSanitizer.normalizeDistrictsList(req.getServiceDistricts()));
+            hasChange = true;
+        }
+        if (req.getServicePincodes() != null) {
+            newMap.put("servicePincodes", req.getServicePincodes().trim());
+            hasChange = true;
+        }
         if (req.getArea() != null) {
-            newMap.put("area", AddressSanitizer.deduplicateCityDistrict(req.getArea().trim(), c.getDistrict()));
+            newMap.put("area", AddressSanitizer.deduplicateCityDistrict(req.getArea().trim(), targetDistrict));
+            hasChange = true;
+        }
+        if (req.getLatitude() != null && req.getLongitude() != null) {
+            newMap.put("latitude", req.getLatitude());
+            newMap.put("longitude", req.getLongitude());
             hasChange = true;
         }
         if (req.getLandmark() != null) {
@@ -314,11 +368,16 @@ public class ProfileEditService {
         m.put("pincode", c.getPincode());
         m.put("district", c.getDistrict());
         m.put("state", c.getState());
+        m.put("servicePincodes", c.getServicePincodes());
+        m.put("serviceDistricts", c.getServiceDistricts());
+        m.put("latitude", c.getLatitude());
+        m.put("longitude", c.getLongitude());
         m.put("workCategories", c.getWorkCategories());
         m.put("workingPattern", c.getWorkingPattern());
         m.put("experienceYears", c.getExperienceYears());
         m.put("gstNumber", c.getGstNumber());
         m.put("grade", c.getGrade());
+        m.put("gradeLabel", c.getGradeLabel());
         m.put("isLazy", c.getIsLazy());
         m.put("warningLevel", c.getWarningLevel());
         m.put("packagePlan", c.getPackagePlan() != null ? c.getPackagePlan().name() : null);
@@ -335,11 +394,29 @@ public class ProfileEditService {
         if (newValues.containsKey("firmName") && newValues.get("firmName") != null) {
             c.setFirmName(String.valueOf(newValues.get("firmName")).trim());
         }
+        if (newValues.containsKey("mobile") && newValues.get("mobile") != null) {
+            c.setMobile(normalizeDigits(String.valueOf(newValues.get("mobile"))));
+        }
         if (newValues.containsKey("altMobile") && newValues.get("altMobile") != null) {
-            c.setAltMobile(String.valueOf(newValues.get("altMobile")).trim());
+            c.setAltMobile(normalizeDigits(String.valueOf(newValues.get("altMobile"))));
         }
         if (newValues.containsKey("email") && newValues.get("email") != null) {
             c.setEmail(String.valueOf(newValues.get("email")).trim());
+        }
+        if (newValues.containsKey("pincode") && newValues.get("pincode") != null) {
+            c.setPincode(String.valueOf(newValues.get("pincode")).trim());
+        }
+        if (newValues.containsKey("district") && newValues.get("district") != null) {
+            c.setDistrict(AddressSanitizer.cleanDistrictName(String.valueOf(newValues.get("district")).trim()));
+        }
+        if (newValues.containsKey("state") && newValues.get("state") != null) {
+            c.setState(String.valueOf(newValues.get("state")).trim());
+        }
+        if (newValues.containsKey("serviceDistricts") && newValues.get("serviceDistricts") != null) {
+            c.setServiceDistricts(AddressSanitizer.normalizeDistrictsList(String.valueOf(newValues.get("serviceDistricts")).trim()));
+        }
+        if (newValues.containsKey("servicePincodes") && newValues.get("servicePincodes") != null) {
+            c.setServicePincodes(String.valueOf(newValues.get("servicePincodes")).trim());
         }
         if (newValues.containsKey("homeAddress") && newValues.get("homeAddress") != null) {
             String raw = String.valueOf(newValues.get("homeAddress")).trim();
@@ -352,11 +429,15 @@ public class ProfileEditService {
         if (newValues.containsKey("area") && newValues.get("area") != null) {
             c.setArea(AddressSanitizer.deduplicateCityDistrict(String.valueOf(newValues.get("area")).trim(), c.getDistrict()));
         }
-        if (newValues.containsKey("district") && newValues.get("district") != null) {
-            c.setDistrict(AddressSanitizer.cleanDistrictName(String.valueOf(newValues.get("district")).trim()));
+        if (newValues.containsKey("latitude") && newValues.get("latitude") != null) {
+            try {
+                c.setLatitude(new java.math.BigDecimal(String.valueOf(newValues.get("latitude")).trim()));
+            } catch (Exception ignored) {}
         }
-        if (newValues.containsKey("serviceDistricts") && newValues.get("serviceDistricts") != null) {
-            c.setServiceDistricts(AddressSanitizer.normalizeDistrictsList(String.valueOf(newValues.get("serviceDistricts")).trim()));
+        if (newValues.containsKey("longitude") && newValues.get("longitude") != null) {
+            try {
+                c.setLongitude(new java.math.BigDecimal(String.valueOf(newValues.get("longitude")).trim()));
+            } catch (Exception ignored) {}
         }
         if (newValues.containsKey("landmark") && newValues.get("landmark") != null) {
             c.setLandmark(String.valueOf(newValues.get("landmark")).trim());
@@ -375,6 +456,17 @@ public class ProfileEditService {
                 c.setExperienceYears(Integer.parseInt(String.valueOf(newValues.get("experienceYears")).trim()));
             } catch (NumberFormatException ignored) {}
         }
+    }
+
+    private String normalizeDigits(String raw) {
+        if (raw == null) return "";
+        String d = raw.trim().replaceAll("\\D", "");
+        if (d.startsWith("91") && d.length() == 12) {
+            d = d.substring(2);
+        } else if (d.startsWith("0") && d.length() == 11) {
+            d = d.substring(1);
+        }
+        return d;
     }
 
     private void validateEnglishOnly(String... inputs) {

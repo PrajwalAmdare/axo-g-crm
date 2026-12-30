@@ -17,8 +17,11 @@ public class ContractorResponse {
     private String name;
     private String displayName;
     private Boolean isLazy;
+    private Boolean lazyProfile;
     private Boolean isNewContractor;
     private Integer warningLevel;
+    private String warningStatus;
+    private String inactiveStatusReason;
     private String firmName;
     private String mobile;
     private String altMobile;
@@ -39,6 +42,8 @@ public class ContractorResponse {
     private String workCategories;
     private String workingPattern;
     private Integer grade;
+    private String gradeLabel;
+    private String displayGrade;
     private PackagePlan packagePlan;
     private Long packageId;
     private String packageName;
@@ -49,6 +54,9 @@ public class ContractorResponse {
     private LocalDate subscriptionStart;
     private LocalDate subscriptionExpiry;
     private boolean subscriptionActive;
+    @com.fasterxml.jackson.annotation.JsonProperty("isPaid")
+    private boolean isPaid;
+    private Boolean leadsOnHold;
     private Integer totalLeadsSent;
     private Integer hotLeadsSent;
     private Integer warmLeadsSent;
@@ -83,8 +91,11 @@ public class ContractorResponse {
         r.contractorName = c.getContractorName();
         r.name = c.getContractorName();
         r.isLazy = Boolean.TRUE.equals(c.getIsLazy());
+        r.lazyProfile = Boolean.TRUE.equals(c.getIsLazy()) || c.getStatus() == ContractorStatus.LAZY_PROFILE;
         r.isNewContractor = c.isNewContractor();
         r.warningLevel = c.getWarningLevel();
+        r.warningStatus = (c.getWarningLevel() != null && c.getWarningLevel() > 0) ? ("Warning " + c.getWarningLevel()) : null;
+        r.inactiveStatusReason = c.getInactiveStatusReason();
         r.displayName = Boolean.TRUE.equals(c.getIsLazy())
                 ? (c.getContractorName() != null ? c.getContractorName() : "") + " (Lazy Profile)"
                 : c.getContractorName();
@@ -109,6 +120,8 @@ public class ContractorResponse {
         r.workCategories = c.getWorkCategories();
         r.workingPattern = c.getWorkingPattern();
         r.grade = c.getGrade();
+        r.gradeLabel = c.getGradeLabel();
+        r.displayGrade = c.getEffectiveGradeString();
         r.packagePlan = c.getPackagePlan();
         if (c.getCurrentPackage() != null) {
             r.packageId = c.getCurrentPackage().getId();
@@ -128,6 +141,8 @@ public class ContractorResponse {
         r.subscriptionStart = c.getSubscriptionStart();
         r.subscriptionExpiry = c.getSubscriptionExpiry();
         r.subscriptionActive = c.isSubscriptionActive();
+        r.isPaid = c.isPaid();
+        r.leadsOnHold = Boolean.TRUE.equals(c.getLeadsOnHold());
         r.totalLeadsSent = c.getTotalLeadsSent();
         r.hotLeadsSent = c.getHotLeadsSent();
         r.warmLeadsSent = c.getWarmLeadsSent();
@@ -143,7 +158,7 @@ public class ContractorResponse {
         r.hotLeadsCount = c.getHotLeadsSent() != null ? c.getHotLeadsSent().longValue() : 0L;
         r.warmLeadsCount = c.getWarmLeadsSent() != null ? c.getWarmLeadsSent().longValue() : 0L;
         r.coldLeadsCount = c.getColdLeadsSent() != null ? c.getColdLeadsSent().longValue() : 0L;
-        if (c.getStatus() == ContractorStatus.ACTIVE && !c.isSubscriptionActive()) {
+        if (c.getStatus() == ContractorStatus.ACTIVE && c.isExpired()) {
             r.status = ContractorStatus.SUBSCRIPTION_EXPIRED;
         } else {
             r.status = c.getStatus();

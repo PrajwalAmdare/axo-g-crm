@@ -17,8 +17,13 @@ public class ContractorAuthResponse {
     private PackagePlan     packagePlan;
     private LocalDate       subscriptionExpiry;
     private boolean         subscriptionActive;
-    private Integer         grade;
+    @com.fasterxml.jackson.annotation.JsonProperty("isPaid")
+    private boolean         isPaid;
+    private String          grade;
+    private Integer         gradeStars;
     private String          displayName;
     private Boolean         isLazy;
+    private Boolean         lazyProfile;
     private Integer         warningLevel;
+    private String          warningStatus;
 }

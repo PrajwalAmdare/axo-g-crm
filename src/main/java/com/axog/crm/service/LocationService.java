@@ -20,13 +20,19 @@ public class LocationService {
 
     public List<StateDistrict> getDistrictsByState(Long stateId) {
         List<StateDistrict> list = repository.findByStateId(stateId);
-        if (list != null) {
-            list.forEach(d -> {
-                if (d.getDistrictName() != null) {
-                    d.setDistrictName(com.axog.crm.util.AddressSanitizer.cleanDistrictName(d.getDistrictName()));
-                }
-            });
+        if (list == null) {
+            return java.util.Collections.emptyList();
         }
-        return list;
+        java.util.Map<String, StateDistrict> deduped = new java.util.LinkedHashMap<>();
+        for (StateDistrict d : list) {
+            if (d.getDistrictName() != null) {
+                String clean = com.axog.crm.util.AddressSanitizer.cleanDistrictName(d.getDistrictName());
+                d.setDistrictName(clean);
+                if (clean != null && !clean.isEmpty()) {
+                    deduped.putIfAbsent(clean.toLowerCase(), d);
+                }
+            }
+        }
+        return new java.util.ArrayList<>(deduped.values());
     }
 }

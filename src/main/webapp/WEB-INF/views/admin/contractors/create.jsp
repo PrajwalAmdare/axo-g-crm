@@ -177,6 +177,18 @@
                                                 <option value="5">5 &#9733;&#9733;&#9733;&#9733;&#9733;</option>
                                             </select>
                                         </div>
+                                        <div class="form-row">
+                                            <label class="form-label">App Letter Grade (Optional)</label>
+                                            <select id="f-grade-label" class="form-input">
+                                                <option value="">Auto / Stars Only</option>
+                                                <option value="A">A</option>
+                                                <option value="B">B</option>
+                                                <option value="C+">C+</option>
+                                                <option value="C++">C++</option>
+                                                <option value="C+++">C+++</option>
+                                                <option value="D">D</option>
+                                            </select>
+                                        </div>
                                     </div>
 
                                     <div class="form-actions">
@@ -562,7 +574,8 @@
                         packageAmount: parseInt(v('amount')) || 0,
                         subscriptionStart: v('substart') || null,
                         subscriptionExpiry: v('subexpiry') || null,
-                        grade: parseInt(v('grade')) || 0
+                        grade: parseInt(v('grade')) || 0,
+                        gradeLabel: v('grade-label') || null
                     }).then(function (r) {
                         Toast.ok('Contractor registered!');
                         setTimeout(function () { window.location.href = '/admin/contractors/' + r.data.id; }, 600);

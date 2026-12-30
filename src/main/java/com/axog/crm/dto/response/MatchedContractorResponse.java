@@ -10,6 +10,7 @@ public class MatchedContractorResponse {
     private String name;
     private String displayName;
     private Boolean isLazy;
+    private Boolean lazyProfile;
     private Integer warningLevel;
     private ContractorStatus contractorStatus;
     private String contractorStatusReason;
@@ -22,6 +23,8 @@ public class MatchedContractorResponse {
     private String district;
     private Boolean otherDistrict;
     private Integer grade;
+    private String gradeLabel;
+    private String displayGrade;
     private String packageName;
     private Integer packageAmount;
     private Double distanceKm;
@@ -30,6 +33,8 @@ public class MatchedContractorResponse {
     private Integer experienceYears;
     private String workCategories;
     private boolean subscriptionActive;
+    private Boolean outOfRadius;
+    private Double serviceRadiusKm;
     private Integer totalFinals;
     private Integer totalLeadsSent;
     private Integer hotLeadsSent;

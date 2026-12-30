@@ -1,6 +1,7 @@
 package com.axog.crm.dto.request;
 
 import com.axog.crm.enums.PackagePlan;
+import com.fasterxml.jackson.annotation.JsonSetter;
 import lombok.Data;
 
 import javax.validation.constraints.*;
@@ -52,6 +53,7 @@ public class ContractorCreateRequest {
     private String workingPattern;
 
     private Integer grade;
+    private String gradeLabel;
     private PackagePlan packagePlan;
     private Integer packageAmount;
 
@@ -61,4 +63,28 @@ public class ContractorCreateRequest {
 
     private Boolean isLazy;
     private Integer warningLevel;
+    private Boolean leadsOnHold;
+
+    @JsonSetter("grade")
+    public void setGrade(Object val) {
+        if (val == null) {
+            this.grade = null;
+            return;
+        }
+        if (val instanceof Number) {
+            this.grade = ((Number) val).intValue();
+            return;
+        }
+        String str = val.toString().trim();
+        if (str.isEmpty()) {
+            this.grade = null;
+            return;
+        }
+        try {
+            this.grade = Integer.parseInt(str);
+        } catch (NumberFormatException e) {
+            this.gradeLabel = str;
+            this.grade = GradeUpdateRequest.mapLabelToStars(str);
+        }
+    }
 }
