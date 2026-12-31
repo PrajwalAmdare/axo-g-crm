@@ -266,10 +266,12 @@ public class ContractorRegistrationController {
         }
 
         contractorRepo.save(contractor);
-        otpService.clearVerified("reg_" + persistedMobile);
-        otpService.clearVerified("reg_" + persistedAltMobile);
-        otpService.clearVerified("reg_" + rawMobile);
-        if (rawAltMobile != null) otpService.clearVerified("reg_" + rawAltMobile);
+        otpService.clearOtp(
+                "reg_" + persistedMobile,
+                "reg_" + persistedAltMobile,
+                "reg_" + rawMobile,
+                rawAltMobile != null ? "reg_" + rawAltMobile : null
+        );
 
         Map<String, Object> data = new HashMap<>();
         data.put("contractorName", contractor.getContractorName());
@@ -279,7 +281,12 @@ public class ContractorRegistrationController {
     }
 
     private String saveFile(MultipartFile file) throws IOException {
-        String filename = UUID.randomUUID().toString() + "_" + file.getOriginalFilename();
+        String original = file.getOriginalFilename();
+        String leaf = (original != null && !original.trim().isEmpty())
+                ? Paths.get(original.trim()).getFileName().toString()
+                : "file";
+        String safeName = leaf.replaceAll("[^a-zA-Z0-9\\.\\-]", "_");
+        String filename = UUID.randomUUID().toString() + "_" + safeName;
         Path uploadPath = Paths.get(uploadDir);
         if (!Files.exists(uploadPath)) {
             Files.createDirectories(uploadPath);

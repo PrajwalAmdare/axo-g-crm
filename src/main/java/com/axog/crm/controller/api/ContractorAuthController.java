@@ -284,10 +284,7 @@ public class ContractorAuthController {
             c.setMobileVerified(true);
             contractorRepo.save(c);
         }
-        otpService.clearVerified(req.getMobile());
-        otpService.clearVerified(cleanMobile);
-        otpService.clearVerified(c.getMobile());
-        otpService.clearVerified(c.getAltMobile());
+        otpService.clearOtp(rawMobile, cleanMobile, c.getMobile(), c.getAltMobile());
         otpService.clearVerified("reg_" + cleanMobile);
 
         // Generate JWT with role CONTRACTOR (90-day expiry)

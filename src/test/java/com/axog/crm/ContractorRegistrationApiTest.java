@@ -5,7 +5,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.axog.crm.entity.Contractor;
+import com.axog.crm.repository.ContractorRepository;
 import com.axog.crm.service.OtpService;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -13,11 +16,15 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import com.axog.crm.service.WhatsAppService;
+import java.util.List;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyString;
 
@@ -31,6 +38,12 @@ public class ContractorRegistrationApiTest {
 
     @Autowired
     private OtpService otpService;
+
+    @Autowired
+    private ContractorRepository contractorRepo;
+
+    @Autowired
+    private ObjectMapper objectMapper;
 
     @MockBean
     private WhatsAppService whatsAppService;
@@ -95,6 +108,52 @@ public class ContractorRegistrationApiTest {
                 .param("state", "Maharashtra")
                 .param("workCategories", "Civil")
                 .contentType(MediaType.MULTIPART_FORM_DATA))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    public void testSelfRegister_SanitizesFilenameAndEvictsOtpAliases() throws Exception {
+        String mobile = "6555544444";
+        String altMobile = "6444433333";
+
+        when(whatsAppService.sendOtp(anyString(), anyString())).thenReturn(true);
+
+        MvcResult sendRes = mockMvc.perform(post("/api/public/contractor/register/send-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mobile\": \"" + mobile + "\", \"altMobile\": \"" + altMobile + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        String otp = objectMapper.readTree(sendRes.getResponse().getContentAsString())
+                .path("data").path("devOtp").asText();
+
+        MockMultipartFile unsafeProfile = new MockMultipartFile(
+                "profileImage", "../bad name (1).jpg", "image/jpeg", "img".getBytes());
+
+        mockMvc.perform(multipart("/api/public/contractor/register")
+                        .file(unsafeProfile)
+                        .param("mobile", mobile)
+                        .param("altMobile", altMobile)
+                        .param("otp", otp)
+                        .param("contractorName", "Sanitize Test Contractor")
+                        .param("pincode", "440001")
+                        .param("district", "Nagpur")
+                        .param("state", "Maharashtra")
+                        .contentType(MediaType.MULTIPART_FORM_DATA))
+                .andExpect(status().isOk());
+
+        List<Contractor> saved = contractorRepo.findAllByMobile(mobile);
+        assertFalse(saved.isEmpty());
+        String savedImg = saved.get(0).getProfileImage();
+        assertNotNull(savedImg);
+        assertFalse(savedImg.contains(".."));
+        assertFalse(savedImg.contains("/"));
+        assertFalse(savedImg.contains(" "));
+
+        // Replay using altMobile must fail after registration completes
+        mockMvc.perform(post("/api/public/contractor/register/verify-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mobile\": \"" + altMobile + "\", \"otp\": \"" + otp + "\"}"))
                 .andExpect(status().isUnauthorized());
     }
 }

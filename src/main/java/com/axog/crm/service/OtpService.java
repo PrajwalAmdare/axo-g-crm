@@ -184,6 +184,16 @@ public class OtpService {
         }
     }
 
+    public void clearOtp(String... keys) {
+        if (keys == null) return;
+        for (String key : keys) {
+            for (String k : buildScopedKeys(key)) {
+                storage.remove(k);
+                verifiedStorage.remove(k);
+            }
+        }
+    }
+
     // Check if OTP exists (not expired)
     public boolean hasActiveOtp(String mobile) {
         if (mobile == null) return false;
